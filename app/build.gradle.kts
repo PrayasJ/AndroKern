@@ -23,6 +23,8 @@ android {
     }
     // proot and the compositor library are staged by scripts/stage-native.sh
     sourceSets["main"].jniLibs.srcDir("../build/native")
+    // catalog/ ships inside the APK (assets/catalog/...), staged by the task below.
+    sourceSets["main"].assets.srcDir("../build/assets")
     buildFeatures { compose = true }
     // proot and the compositor are executed from the native library directory, so they must be extracted.
     packaging { jniLibs { useLegacyPackaging = true } }
@@ -42,3 +44,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.13.0")
 }
+
+val stageCatalog = tasks.register<Sync>("stageCatalog") {
+    from("../catalog")
+    into("../build/assets/catalog")
+}
+tasks.named("preBuild") { dependsOn(stageCatalog) }

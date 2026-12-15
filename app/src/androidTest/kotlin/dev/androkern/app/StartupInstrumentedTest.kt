@@ -105,8 +105,8 @@ class StartupInstrumentedTest {
     }
 
     @Test fun stateFileIsNeverTornWhenAnotherProcessIsKilledMidWrite() {
-        // The writer service belongs to the test APK (own uid), so use the test APK's context and cache.
-        val testContext = InstrumentationRegistry.getInstrumentation().context
+        // The writer service is in the app's debug build (same uid), so use the app's context and cache.
+        val testContext = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = File(testContext.cacheDir, "kill-${System.nanoTime()}").also { it.mkdirs() }
         val target = File(dir, "state.bin")
         dev.androkern.installer.AtomicFile.writeText(target, "seed\n${"seed".hashCode()}\n")
