@@ -1,33 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! AndroKern compositor crate.
+//! AndroKern compositor: a Smithay 0.7 Wayland compositor that runs inside the Android app, renders with
+//! GLES on the app's `Surface` and serves clients running in the proot guest over a Unix socket.
 //!
-//! Phase 1 skeleton: the library loads in the app, reports its version, and is built, tested and packaged by CI.
-//! The working Smithay compositor from the S3/S4 spikes (`spikes/s3-compositor`) moves in here in Phase 3.
+//! The pure logic (layout, pacing, statistics, handle table) and the protocol state compile and are tested on the
+//! host; everything that touches Android (EGL on an `ANativeWindow`, Choreographer, the compositor thread) is in
+//! the `android` module.
 
-use jni::objects::JClass;
-use jni::sys::jstring;
-use jni::JNIEnv;
+pub mod handles;
+pub mod host;
+pub mod input;
+pub mod layout;
+pub mod pacing;
+pub mod render;
+pub mod state;
+pub mod stats;
+
+#[cfg(target_os = "android")]
+pub mod android;
+pub mod jni_api;
 
 /// Crate version, reported to the app so `doctor` can show which compositor build is installed.
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_CompositorBridge_nativeVersion(
-    env: JNIEnv,
-    _class: JClass,
-) -> jstring {
-    #[cfg(target_os = "android")]
-    android_logger::init_once(
-        android_logger::Config::default()
-            .with_max_level(log::LevelFilter::Info)
-            .with_tag("AndroKernCompositor"),
-    );
-    log::info!("compositor library {} loaded", version());
-    env.new_string(version())
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
 }
 
 #[cfg(test)]

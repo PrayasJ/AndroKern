@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The single compositor state type and the Wayland protocol handlers.
+//!
+//! Globals: wl_compositor + wl_subcompositor, xdg_wm_base (toplevels and popups), wl_shm, wl_seat (pointer, touch and,
+//! when xkb data is available, keyboard), wl_output + xdg_output, wl_data_device_manager, wp_viewporter,
+//! wp_fractional_scale_manager_v1 and wp_presentation. Coordinates in this file are logical unless a name says `_px`.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use log::{info, warn};
+use smithay::delegate_compositor;
+use smithay::delegate_data_device;
+use smithay::delegate_fractional_scale;
+use smithay::delegate_output;
+use smithay::delegate_presentation;
+use smithay::delegate_seat;
+use smithay::delegate_shm;
+use smithay::delegate_viewporter;
+use smithay::delegate_xdg_shell;
+use smithay::desktop::{PopupKind, PopupManager};
+use smithay::input::pointer::CursorImageStatus;
+use smithay::input::{Seat, SeatHandler, SeatState};
+use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+use smithay::reexports::wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use smithay::reexports::wayland_server::protocol::wl_buffer;
+use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{Client, DisplayHandle, Resource};
+use smithay::utils::{Serial, Transform, SERIAL_COUNTER};
+use smithay::wayland::buffer::BufferHandler;
+use smithay::wayland::compositor::{with_states, CompositorClientState, CompositorHandler, CompositorState};
+use smithay::wayland::fractional_scale::{with_fractional_scale, FractionalScaleHandler, FractionalScaleManagerState};
+use smithay::wayland::output::{OutputHandler, OutputManagerState};
+use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::selection::data_device::{
+    set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
+};
+use smithay::wayland::selection::SelectionHandler;
+use smithay::wayland::shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState};
+use smithay::wayland::shm::{ShmHandler, ShmState};
+use smithay::wayland::viewporter::ViewporterState;
+use smithay::backend::renderer::utils::on_commit_buffer_handler;
+
+use crate::layout::{layout, Rect};
+use crate::stats::FrameStats;
+
+pub struct ClientState {
+    pub compositor: CompositorClientState,
+    /// Number of connected clients, shared with `nativeStats`.
+    count: Arc<AtomicUsize>,
+}
+
+impl ClientData for ClientState {
+    fn initialized(&self, _id: ClientId) {
+        self.count.fetch_add(1, Ordering::Relaxed);
+    }
+    fn disconnected(&self, _id: ClientId, _reason: DisconnectReason) {
+        self.count.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// A toplevel and where the layout policy put it (logical pixels).
+pub struct Win {
+    pub toplevel: ToplevelSurface,
+    pub rect: Rect,
+}
+
+pub struct State {
+    pub dh: DisplayHandle,
+    pub compositor_state: CompositorState,
+    pub xdg_shell_state: XdgShellState,
+    pub shm_state: ShmState,
+    pub seat_state: SeatState<State>,
+    pub data_device_state: DataDeviceState,
+    pub output_manager_state: OutputManagerState,
+    pub viewporter_state: ViewporterState,
+    pub fractional_scale_state: FractionalScaleManagerState,
+    pub presentation_state: PresentationState,
+    pub popups: PopupManager,
+    pub seat: Seat<State>,
+    pub output: Output,
+    /// Bottom to top: the last entry is the focused, topmost window.
+    pub windows: Vec<Win>,
+    pub size_px: (i32, i32),
+    pub scale: f64,
+    /// Set by handlers when the next vsync needs a frame; the loop reads and clears it.
+    pub dirty: bool,
+    /// Shared with `nativeStats`, which reads it from the JNI thread.
+    pub stats: Arc<Mutex<FrameStats>>,
+    /// Touch -> pointer emulation for apps without touch support. A stub: first finger only, off by default.
+    pub pointer_emulation: bool,
+}
+
+/// 1/120 steps, the granularity wp_fractional_scale uses.
+pub fn snap_scale(s: f64) -> f64 {
+    ((s.clamp(1.0, 4.0)) * 120.0).round() / 120.0
+}
+
+/// Android density (dpi) to a compositor scale: 160 dpi is 1.0.
+pub fn scale_for_dpi(dpi: i32) -> f64 {
+    if dpi <= 0 { 1.0 } else { snap_scale(dpi as f64 / 160.0) }
+}
+
+impl State {
+    /// `xkb_root` is searched for keyboard data when the environment does not provide it (see `keyboard`).
+    pub fn new(dh: &DisplayHandle, size_px: (i32, i32), dpi: i32, refresh_hz: f32, xkb_root: Option<&str>) -> State {
+        let output = Output::new(
+            "android-0".into(),
+            PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: "AndroKern".into(), model: "Display".into() },
+        );
+        let _ = output.create_global::<State>(dh);
+        let mut seat_state = SeatState::new();
+        let mut seat = seat_state.new_wl_seat(dh, "seat0");
+        let _ = seat.add_pointer();
+        seat.add_touch();
+        add_keyboard(&mut seat, xkb_root);
+
+        let mut s = State {
+            dh: dh.clone(),
+            compositor_state: CompositorState::new::<State>(dh),
+            xdg_shell_state: XdgShellState::new::<State>(dh),
+            shm_state: ShmState::new::<State>(dh, vec![]),
+            seat_state,
+            data_device_state: DataDeviceState::new::<State>(dh),
+            output_manager_state: OutputManagerState::new_with_xdg_output::<State>(dh),
+            viewporter_state: ViewporterState::new::<State>(dh),
+            fractional_scale_state: FractionalScaleManagerState::new::<State>(dh),
+            // CLOCK_MONOTONIC: the clock of Choreographer timestamps.
+            presentation_state: PresentationState::new::<State>(dh, libc::CLOCK_MONOTONIC as u32),
+            popups: PopupManager::default(),
+            seat,
+            output,
+            windows: Vec::new(),
+            size_px: (0, 0),
+            scale: 1.0,
+            dirty: false,
+            stats: Arc::new(Mutex::new(FrameStats::new())),
+            pointer_emulation: false,
+        };
+        s.set_output(size_px, dpi, refresh_hz);
+        s
+    }
+
+    pub fn logical_size(&self) -> (i32, i32) {
+        ((self.size_px.0 as f64 / self.scale).round() as i32, (self.size_px.1 as f64 / self.scale).round() as i32)
+    }
+
+    /// New physical size, density or refresh rate: updates the output, tells clients their preferred scale and
+    /// re-lays out the windows.
+    pub fn set_output(&mut self, size_px: (i32, i32), dpi: i32, refresh_hz: f32) {
+        self.size_px = (size_px.0.max(1), size_px.1.max(1));
+        self.scale = scale_for_dpi(dpi);
+        let hz = if refresh_hz >= 1.0 { refresh_hz } else { 60.0 };
+        let mode = Mode { size: self.size_px.into(), refresh: (hz * 1000.0).round() as i32 };
+        self.output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(self.scale)), Some((0, 0).into()));
+        self.output.set_preferred(mode);
+        let scale = self.scale;
+        for w in &self.windows {
+            announce_scale(w.toplevel.wl_surface(), scale);
+        }
+        self.relayout();
+        self.dirty = true;
+        info!("output {}x{} px, scale {:.3}, {:.1} Hz", self.size_px.0, self.size_px.1, self.scale, hz);
+    }
+
+    /// Applies the layout policy and sends configures for windows whose size or state changed.
+    pub fn relayout(&mut self) {
+        let placements = layout(self.logical_size(), self.windows.len());
+        let top = self.windows.len().saturating_sub(1);
+        for (i, (w, p)) in self.windows.iter_mut().zip(placements).enumerate() {
+            w.rect = p.rect;
+            let active = i == top;
+            w.toplevel.with_pending_state(|s| {
+                s.size = Some((p.rect.w, p.rect.h).into());
+                if p.maximized { s.states.set(xdg_toplevel::State::Maximized) } else { s.states.unset(xdg_toplevel::State::Maximized) };
+                if active { s.states.set(xdg_toplevel::State::Activated) } else { s.states.unset(xdg_toplevel::State::Activated) };
+            });
+            if w.toplevel.is_initial_configure_sent() {
+                w.toplevel.send_pending_configure();
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// Gives keyboard focus to the topmost window (or nobody).
+    pub fn refocus(&mut self) {
+        let focus = self.windows.last().map(|w| w.toplevel.wl_surface().clone());
+        if let Some(kb) = self.seat.get_keyboard() {
+            kb.set_focus(self, focus, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    /// Brings the window owning `surface` to the top.
+    pub fn raise(&mut self, surface: &WlSurface) {
+        if let Some(i) = self.windows.iter().position(|w| w.toplevel.wl_surface() == surface) {
+            if i + 1 != self.windows.len() {
+                let w = self.windows.remove(i);
+                self.windows.push(w);
+                self.relayout();
+                self.refocus();
+            }
+        }
+    }
+}
+
+/// Keyboard needs xkb data files at runtime. Android has none, so look in `XKB_CONFIG_ROOT`, then the guest's
+/// `/usr/share/X11/xkb` (the xkb-data package comes with the desktop add-on). Without data the seat simply has no
+/// keyboard capability; `nativeKey` is then ignored.
+fn add_keyboard(seat: &mut Seat<State>, xkb_root: Option<&str>) {
+    if std::env::var_os("XKB_CONFIG_ROOT").is_none() {
+        if let Some(root) = xkb_root.filter(|r| std::path::Path::new(r).join("rules").is_dir()) {
+            std::env::set_var("XKB_CONFIG_ROOT", root);
+        }
+    }
+    match seat.add_keyboard(Default::default(), 300, 30) {
+        Ok(_) => info!("keyboard ready"),
+        Err(e) => warn!("no keyboard (xkb data missing?): {e:?}"),
+    }
+}
+
+fn announce_scale(surface: &WlSurface, scale: f64) {
+    with_states(surface, |states| with_fractional_scale(states, |fs| fs.set_preferred_scale(scale)));
+}
+
+// ---------------------------------------------------------------- compositor, buffers, shm
+
+impl CompositorHandler for State {
+    fn compositor_state(&mut self) -> &mut CompositorState {
+        &mut self.compositor_state
+    }
+
+    fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        match client.get_data::<ClientState>() {
+            Some(c) => &c.compositor,
+            // Every client is inserted with ClientState (see the accept loop); anything else is a bug, not a crash.
+            None => {
+                static FALLBACK: std::sync::OnceLock<CompositorClientState> = std::sync::OnceLock::new();
+                FALLBACK.get_or_init(CompositorClientState::default)
+            }
+        }
+    }
+
+    fn commit(&mut self, surface: &WlSurface) {
+        on_commit_buffer_handler::<Self>(surface);
+        self.popups.commit(surface);
+        self.stats.lock().unwrap_or_else(|e| e.into_inner()).commits += 1;
+        self.dirty = true;
+    }
+}
+
+impl BufferHandler for State {
+    fn buffer_destroyed(&mut self, _buffer: &wl_buffer::WlBuffer) {}
+}
+
+impl ShmHandler for State {
+    fn shm_state(&self) -> &ShmState {
+        &self.shm_state
+    }
+}
+
+impl OutputHandler for State {}
+
+// ---------------------------------------------------------------- seat and selection
+
+impl SeatHandler for State {
+    type KeyboardFocus = WlSurface;
+    type PointerFocus = WlSurface;
+    type TouchFocus = WlSurface;
+
+    fn seat_state(&mut self) -> &mut SeatState<State> {
+        &mut self.seat_state
+    }
+
+    fn focus_changed(&mut self, seat: &Seat<State>, focused: Option<&WlSurface>) {
+        let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
+        set_data_device_focus(&self.dh, seat, client);
+    }
+
+    fn cursor_image(&mut self, _seat: &Seat<State>, _image: CursorImageStatus) {}
+}
+
+impl SelectionHandler for State {
+    type SelectionUserData = ();
+}
+
+impl DataDeviceHandler for State {
+    fn data_device_state(&self) -> &DataDeviceState {
+        &self.data_device_state
+    }
+}
+
+impl ClientDndGrabHandler for State {}
+impl ServerDndGrabHandler for State {}
+
+impl FractionalScaleHandler for State {
+    fn new_fractional_scale(&mut self, surface: WlSurface) {
+        announce_scale(&surface, self.scale);
+    }
+}
+
+// ---------------------------------------------------------------- xdg shell
+
+impl XdgShellHandler for State {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg_shell_state
+    }
+
+    fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        announce_scale(surface.wl_surface(), self.scale);
+        self.windows.push(Win { toplevel: surface.clone(), rect: Rect { x: 0, y: 0, w: 0, h: 0 } });
+        self.relayout();
+        // relayout only sends for windows that already had their first configure; this is the first one.
+        surface.send_configure();
+        self.refocus();
+        info!("new toplevel ({} windows)", self.windows.len());
+    }
+
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.windows.retain(|w| w.toplevel != surface);
+        self.relayout();
+        self.refocus();
+        info!("toplevel destroyed ({} windows)", self.windows.len());
+    }
+
+    fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        surface.with_pending_state(|s| s.geometry = positioner.get_geometry());
+        if let Err(e) = self.popups.track_popup(PopupKind::Xdg(surface)) {
+            warn!("popup not tracked: {e}");
+        }
+        self.dirty = true;
+    }
+
+    fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
+        surface.with_pending_state(|s| {
+            s.geometry = positioner.get_geometry();
+            s.positioner = positioner;
+        });
+        surface.send_repositioned(token);
+        self.dirty = true;
+    }
+
+    fn grab(&mut self, _surface: PopupSurface, _seat: WlSeat, _serial: Serial) {
+        // Popup grabs (click outside to dismiss) arrive with the real input work in Phase 4.
+    }
+}
+
+delegate_compositor!(State);
+delegate_shm!(State);
+delegate_xdg_shell!(State);
+delegate_output!(State);
+delegate_seat!(State);
+delegate_data_device!(State);
+delegate_viewporter!(State);
+delegate_fractional_scale!(State);
+delegate_presentation!(State);
+
+/// Per-client data for a freshly accepted connection; `count` tracks how many clients are connected.
+pub fn new_client_state(count: Arc<AtomicUsize>) -> Arc<ClientState> {
+    Arc::new(ClientState { compositor: CompositorClientState::default(), count })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scale_snaps_to_120ths_and_clamps() {
+        assert_eq!(scale_for_dpi(160), 1.0);
+        assert_eq!(scale_for_dpi(0), 1.0);
+        assert_eq!(scale_for_dpi(-5), 1.0);
+        assert_eq!(scale_for_dpi(100), 1.0, "never below 1");
+        assert!((scale_for_dpi(420) - 2.625).abs() < 1.0 / 240.0);
+        assert_eq!(scale_for_dpi(10_000), 4.0);
+        let s = scale_for_dpi(333);
+        assert!(((s * 120.0).round() - s * 120.0).abs() < 1e-9);
+    }
+}

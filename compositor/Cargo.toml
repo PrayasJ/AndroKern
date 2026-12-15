@@ -11,6 +11,10 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 jni = "0.21"
 log = "0.4"
+libc = "0.2"
+smithay = { version = "0.7", default-features = false, features = ["wayland_frontend", "renderer_gl", "desktop"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = "0.14"
+ndk = { version = "0.9", features = ["api-level-29"] }
+ndk-sys = "0.6"
