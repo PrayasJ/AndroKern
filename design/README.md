@@ -1,7 +1,7 @@
 # Design
 
 Screen designs for AndroKern: logo, loader, splash, and every planned screen on phone and tablet
-(dark and light themes, portrait and landscape, error and edge states). 54 boards in total.
+(dark and light themes, portrait and landscape, error and edge states). 63 boards in total, including nine for moving a setup to another device (Phase 7c: send, receive, progress, problems, light theme; phone and tablet).
 
 - `canvas/`: the boards as `*.dc.html` files plus `canvas.json` (board positions and section titles).
   They are plain HTML with inline CSS, so any one of them opens in a browser. They are also a

@@ -120,6 +120,41 @@
       "x": 0,
       "y": 15240
     },
+    "PhoneMigrateLight.dc.html": {
+      "h": 1040,
+      "title": "Phone: move to another device, light theme",
+      "w": 2238,
+      "x": 0,
+      "y": 35300
+    },
+    "PhoneMigrateMore.dc.html": {
+      "h": 1040,
+      "title": "Phone: sending progress, summary and sheets",
+      "w": 2676,
+      "x": 0,
+      "y": 32980
+    },
+    "PhoneMigrateReceive.dc.html": {
+      "h": 1040,
+      "title": "Phone: move to another device, receiving",
+      "w": 2238,
+      "x": 0,
+      "y": 31820
+    },
+    "PhoneMigrateSend.dc.html": {
+      "h": 1040,
+      "title": "Phone: move to another device, sending",
+      "w": 2238,
+      "x": 0,
+      "y": 30660
+    },
+    "PhoneMigrateStates.dc.html": {
+      "h": 1040,
+      "title": "Phone: move to another device, problems",
+      "w": 2676,
+      "x": 0,
+      "y": 34140
+    },
     "PhoneSessions.dc.html": {
       "h": 1040,
       "title": "Phone: sessions",
@@ -260,6 +295,34 @@
       "x": 0,
       "y": 26320
     },
+    "TabletMigrateLight.dc.html": {
+      "h": 1180,
+      "title": "Tablet: move to another device, light theme",
+      "w": 1500,
+      "x": 0,
+      "y": 41520
+    },
+    "TabletMigrateReceive.dc.html": {
+      "h": 1180,
+      "title": "Tablet: move to another device, receiving",
+      "w": 1500,
+      "x": 0,
+      "y": 38920
+    },
+    "TabletMigrateSend.dc.html": {
+      "h": 1180,
+      "title": "Tablet: move to another device, sending",
+      "w": 1500,
+      "x": 0,
+      "y": 37620
+    },
+    "TabletMigrateStates.dc.html": {
+      "h": 1180,
+      "title": "Tablet: move to another device, problems",
+      "w": 1500,
+      "x": 0,
+      "y": 40220
+    },
     "TabletOverview.dc.html": {
       "h": 800,
       "title": "Tablet: window overview",
@@ -389,6 +452,13 @@
     "view": "canvas"
   },
   "notes": {
+    "p7c": {
+      "kind": "title1",
+      "maxW": 2238,
+      "text": "Phase 7c: Move to another device",
+      "x": 0,
+      "y": 30460
+    },
     "t1": {
       "kind": "title1",
       "maxW": 5600,
@@ -524,7 +594,16 @@
     "TabletTerminalLight.dc.html",
     "TabletSettingsLight.dc.html",
     "TabletPortraitHome.dc.html",
-    "TabletPortraitDesktop.dc.html"
+    "TabletPortraitDesktop.dc.html",
+    "PhoneMigrateSend.dc.html",
+    "PhoneMigrateReceive.dc.html",
+    "PhoneMigrateMore.dc.html",
+    "PhoneMigrateStates.dc.html",
+    "PhoneMigrateLight.dc.html",
+    "TabletMigrateSend.dc.html",
+    "TabletMigrateReceive.dc.html",
+    "TabletMigrateStates.dc.html",
+    "TabletMigrateLight.dc.html"
   ],
   "pages": [],
   "title": "AndroKern: logo and screen concepts",
