@@ -1,0 +1,51 @@
+# shellcheck shell=sh
+# AndroKern: GPU environment for the desktop session. SOURCE this file (". androkern-gpu-env"); do not run it.
+#
+# Gate: if the private Mesa build (Turnip + Zink) is installed and a Vulkan GPU enumerates, export the Zink/Turnip
+# environment validated in spike S2; otherwise export the software (llvmpipe) environment. The user can force software
+# rendering with an empty file ~/.config/androkern/gpu-off (the per-user opt-out). Sets ANDROKERN_GPU to "turnip-zink",
+# "llvmpipe" or "llvmpipe-optout" so callers and logs can say what was chosen.
+
+ANDROKERN_GPU_PREFIX="${ANDROKERN_GPU_PREFIX:-/opt/androkern-gpu}"
+
+# Prints nothing; returns 0 only if a real (non-CPU) Vulkan device enumerates through the private Mesa ICD.
+androkern_vkprobe() {
+    _icd="$ANDROKERN_GPU_PREFIX/share/vulkan/icd.d/freedreno_icd.aarch64.json"
+    [ -r "$_icd" ] || return 1
+    command -v vulkaninfo >/dev/null 2>&1 || return 1
+    VK_DRIVER_FILES="$_icd" timeout 30 vulkaninfo --summary 2>/dev/null |
+        grep -Eq 'deviceType *= *PHYSICAL_DEVICE_TYPE_(INTEGRATED|DISCRETE)_GPU'
+}
+
+androkern_gpu_select() {
+    if [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/androkern/gpu-off" ]; then
+        ANDROKERN_GPU=llvmpipe-optout
+    elif androkern_vkprobe; then
+        ANDROKERN_GPU=turnip-zink
+    else
+        ANDROKERN_GPU=llvmpipe
+    fi
+    export ANDROKERN_GPU
+    case "$ANDROKERN_GPU" in
+        turnip-zink)
+            # Env validated in S2/S3. Without a DRM render node Zink only works through the software-WSI "kopper" path.
+            export VK_DRIVER_FILES="$ANDROKERN_GPU_PREFIX/share/vulkan/icd.d/freedreno_icd.aarch64.json"
+            export __EGL_VENDOR_LIBRARY_FILENAMES="$ANDROKERN_GPU_PREFIX/share/glvnd/egl_vendor.d/50_androkern.json"
+            export __GLX_VENDOR_LIBRARY_NAME=androkern
+            export MESA_LOADER_DRIVER_OVERRIDE=zink
+            export LIBGL_KOPPER_DRI2=1
+            export MESA_VK_WSI_DEBUG=sw
+            # Not needed (rpath is set) and it would shadow distro libraries: make sure it is not inherited.
+            unset LD_LIBRARY_PATH
+            # Quirk hook: UBWC caused black blocks in some apps on Adreno (see RESEARCH.md); set ANDROKERN_TU_NOUBWC=1 to disable it.
+            if [ "${ANDROKERN_TU_NOUBWC:-0}" = 1 ]; then export TU_DEBUG="${TU_DEBUG:+$TU_DEBUG,}noubwc"; fi
+            ;;
+        *)
+            export LIBGL_ALWAYS_SOFTWARE=1
+            export GALLIUM_DRIVER=llvmpipe
+            unset VK_DRIVER_FILES __EGL_VENDOR_LIBRARY_FILENAMES __GLX_VENDOR_LIBRARY_NAME MESA_LOADER_DRIVER_OVERRIDE LIBGL_KOPPER_DRI2 MESA_VK_WSI_DEBUG
+            ;;
+    esac
+}
+
+androkern_gpu_select
