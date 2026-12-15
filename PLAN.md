@@ -1,0 +1,201 @@
+# AndroKern: Full Project Plan
+
+## Context
+
+AndroKern is a single Android app (sideload / F-Droid first, GPL-3.0) that installs Debian without root and offers a **GPU-accelerated, touch-first, responsive Linux desktop** (XFCE) plus a **terminal session**. Existing projects each cover part of this: Local Desktop (smooth render path, weak compositor, no layouts), Tessera (per-app windows, real touch, X11 fork burden), tawc (strong compositor, libhybris GPU), Andronix (setup UX, no GPU). Nobody combines single-app setup, smooth GPU rendering, real touch, phone/tablet-adaptive layout and update-safe data handling.
+
+Inputs: `RESEARCH.md` (findings, sections 1-22) and `BASELINE.md` (architecture, decisions) in the repo. This plan turns them into ordered phases with concrete tasks, exit criteria and verification.
+
+## Settled decisions (from discussion)
+
+- Compositor: own Rust compositor on **Smithay 0.7, spike first**; own module for buffers/render/presentation; fall back to hand-built `wayland-server` only if the spike fails.
+- GPU: **Turnip + Zink, software-WSI (CPU-copy) present** on Adreno first; llvmpipe fallback; libhybris/zero-copy is a later spike.
+- Responsive (continuous) layout, single Android surface with an inner window manager first; per-app Android tasks later.
+- v1: Debian + XFCE only; audio, clipboard sharing, Android file access; terminal session inside the app (no separate icon).
+- Min Android 13; test devices OnePlus 13 (SD 8 Elite, Adreno 830, Android 15) and Brave Ark tablet (SD 8s Gen 3, Android 15, desktop mode).
+- Data in app-private storage, prompted backups; sideload now, F-Droid-style repo later; one permanent signing key; no telemetry.
+- Update-safe layered storage (runtime / rootfs / home), schema-versioned migrations, safe mode (BASELINE.md section 11).
+
+## Current environment (checked read-only)
+
+Present: adb (`~/platform-tools`), Rust 1.96.1 with `aarch64-linux-android` target, Java 25, Docker 29, ninja, zstd, python3, git. 12 cores, 14 GB RAM (about 4 GB free), 134 GB disk free.
+Missing: Android SDK and NDK (`~/Android/Sdk` is empty), cargo-ndk, Gradle, clang, meson. No device connected over adb.
+Scratch clones of the studied repos may exist under `/tmp/claude-1000/s/091589594401/scratchpad/{ld,tawc,awb,tessera,tx11}`; they can be cleared, re-clone with `git clone --depth 1` if needed.
+
+## Repo layout (to create)
+
+```
+AndroKern/
+  app/            Kotlin + Compose Android app (Gradle): setup UI, sessions, services, IME bridge
+  compositor/     Rust cdylib (Smithay 0.7): compositor, responsive policy, inner WM, input
+  runtime/        proot build, Mesa/Turnip build (Docker), guest helper scripts, rootfs build
+  catalog/        distros/*.conf, addons/*.conf, desktops/*.conf (data-driven, Andronix-style)
+  installer/      resumable checksum-verified rootfs installer + migrations (Rust, shared lib)
+  tests/          unit, integration (on-device), upgrade/migration tests
+  docs/           RESEARCH.md, BASELINE.md, design notes (notes/*.md like tawc)
+  scripts/        dev tooling (adb install, perf capture, bench)
+```
+Build: Gradle drives `cargo ndk` (tawc approach), not a custom APK builder (Local Desktop's `cargo apk`), because we need a Kotlin/Compose shell, services and manifests.
+
+## Phase 0: Environment and spikes (go/no-go)
+
+Goal: retire the biggest risks cheaply before real code. Each spike has a written result in `docs/spikes/`.
+
+Setup (needs user approval for downloads): install Android SDK (platform 35+, build-tools), NDK (r27+), cargo-ndk, Gradle wrapper; connect OnePlus 13 and Brave Ark over adb; enable developer options.
+
+- **S0 Baselines:** install Local Desktop and Tessera on both devices; record frame pacing, glmark2/glxgears, idle CPU/battery, touch feel, rotation behavior. These are the "smooth" targets to beat.
+- **S1 Exec and proot:** minimal APK with proot as `lib*.so` in jniLibs (`useLegacyPackaging=true`), run a Debian rootfs from app-private storage at **targetSdk 28 and 34+** on Android 15. Answer: does exec from app data work, what breaks on Android 14/15 restrictions, which proot flags are needed (`--link2symlink`, `--change-id`), phantom-process-killer behavior, how the native lib path changes across `adb install -r` updates.
+- **S2 GPU stack:** build Mesa Turnip + Zink for the guest (Docker, Debian aarch64 glibc target); run `vkprobe`-style device enumeration and glxgears/glmark2 on **Adreno 830** and the Brave Ark's GPU; test Turnip KGSL support for both; try the Local Desktop and Tessera Mesa patches. Record needed env vars (`MESA_VK_WSI_DEBUG=sw`, `LIBGL_KOPPER_DRI2=1`, `TU_DEBUG=noubwc`, etc.) and any black-window GPU quirks.
+- **S3 Smithay on Android:** Smithay 0.7 compositor in a Rust cdylib in an Android surface; solve `xkbcommon` (bundle libxkbcommon + xkb data like tawc); render one wl_shm client (weston-terminal or foot) via GLES with AHardwareBuffer upload and Choreographer pacing. Decision output: keep Smithay or switch to hand-built `wayland-server`.
+- **S4 Frame-path microbenchmark:** wl_shm to AHardwareBuffer damage-copy cost vs frame size at 60/120 Hz on both devices, to size the CPU-copy ceiling (OnePlus 13 panel is 120 Hz).
+
+Exit criteria: S1 works on both devices (else redesign execution model); S2 gives GPU-rendered glxgears on at least the OnePlus 13 (else Phase 3 launches on llvmpipe and GPU is a milestone); S3 renders a client at the display refresh rate; documented list of per-device quirks.
+
+## Phase 1: Foundations and update-safety scaffolding
+
+- Project skeleton: Gradle app (Kotlin/Compose), Rust workspace, CI (build, lint, unit tests, cargo-ndk, Docker for Mesa/rootfs builds).
+- **Signing key and package ID** created and securely backed up before the first shareable build (ask the user; never generated silently). Version codes monotonic.
+- On-disk layout: `runtime/<version>/` + atomic `current` symlink, `rootfs/`, `home/` (bind-mounted, outside rootfs), `state/` (schema-versioned config + journal).
+- Libraries (in `installer/`): atomic file writes (temp, fsync, rename), journal for multi-step operations, schema-versioned state, forward-only idempotent migrations with pre-migration backup, downgrade guard, runtime-path resolution at every launch (no hardcoded install paths).
+- `doctor` scaffold: checks layers, storage space, proot execution, Vulkan probe, compositor startup; safe-mode flag and crash-loop detector.
+- Logging with local-only reports (no telemetry).
+- Tests: unit tests for atomic writes, journal replay, migrations (fixtures), downgrade guard.
+
+Exit: app launches, creates layout, runs a no-op migration, survives kill -9 mid-operation, `doctor` reports.
+
+## Phase 2: Runtime, installer and terminal session
+
+- Bundle proot (`libproot*.so`, loader, talloc static) built reproducibly in `runtime/`; launcher builds the argv (binds for /dev /proc /sys /tmp /dev/shm, `/proc` shims, `env -i`), resolved at launch.
+- **Debian rootfs pipeline:** CI builds Debian arm64 rootfs tarball (+ XFCE profile), sha256, hosted on GitHub releases; installer is resumable (HTTP range, verify, extract with journal), checks free space, fallback mirror. Catalog files `catalog/distros/debian.conf`, `catalog/desktops/xfce.conf` (data-driven so more entries need no code).
+- First-run setup UI: choose username/password, progress, error recovery, storage warnings.
+- **Terminal-only by default; GUI is a separate, optional step.** The default install is a minimal Debian base plus the account and shell setup, which gives a working terminal session. Everything the desktop needs is a separate **"Set up desktop" add-on step**, offered at the end of first run ("now / later") and available any time from settings. A GUI session stays disabled until the add-on is installed. This keeps the first install small and fast (Andronix's numbers for reference: about 0.5 GB for CLI against 1.5 to 2 GB for a desktop) and makes the terminal a complete product on its own.
+  - The catalog is layered: `catalog/distros/debian.conf` (base) and `catalog/addons/gui-xfce.conf` (add-on); an add-on lists its guest packages, files, post-install steps, disk and RAM estimates and the minimum runtime version it needs.
+  - The installer handles add-ons as resumable, journaled, idempotent stages, records installed components and versions in the schema-versioned state, shows size and free-space checks before starting, and supports removing the GUI add-on without touching `home/` or the base system.
+- **First-run account and shell setup:** the setup flow asks for a **username and password** (validated, no default password; the password is passed to `chpasswd` inside the guest and never stored or logged by the app; the user is created with a home under the persistent `home/` layer and added to `sudo`). It then asks which shell to use: **zsh (default)** or bash.
+  - **If zsh:** install zsh, **Oh My Zsh** and a common plugin set (git, sudo, `zsh-autosuggestions`, `zsh-syntax-highlighting`, `zsh-completions`, history-substring-search, **fzf** and **z**; final list agreed later), with sources pinned to specific tags/commits and downloaded with checksum or commit verification, resumable if the network drops, and an offline fallback to plain zsh with a note.
+  - **Powerlevel10k:** offer to configure it natively right after install: install the theme and launch the `p10k configure` wizard in the terminal session (skippable, re-runnable from settings). It needs a Nerd Font, so bundle **MesloLGS NF** (the font p10k recommends) in the app's terminal view and install it in the guest for the desktop terminals; licensing of the font and the theme is checked in the licensing audit. Note: Powerlevel10k's maintenance status is limited; keep the theme choice swappable (for example starship) behind the same setup step.
+  - **Update-safety:** these dotfiles (`.zshrc`, `.p10k.zsh`, `.oh-my-zsh`) belong to the user. Setup writes them only on first run (marker file) and never overwrites them on app updates; "re-run shell setup" is an explicit user action that backs up existing files first.
+  - **Tests:** setup completes on both devices with zsh and with bash; interrupted network mid-plugin install resumes; the account works for `sudo`; the wizard renders correctly with the bundled font on phone and tablet sizes.
+- Session manager: terminal and GUI session types; foreground service with notification; graceful shutdown (SIGTERM, flush, sync); multiple sessions/tabs.
+- **Terminal session:** PTY + terminal view (evaluate Termux terminal libraries, license check, vs Rust `alacritty_terminal`/`vte`), extra-keys row, hardware keyboard modifiers, resize with IME inset.
+- Phantom process killer: detect and guide (adb/developer-options instructions) with a clear help screen; foreground service type.
+- **Backup/restore v1:** export/import of `home/` (optionally rootfs) to a user-chosen folder via Storage Access Framework, checksummed, with prompts before migrations.
+- `doctor`/`tune` commands, apt-update guidance, package-manager compatibility range check.
+
+Exit: fresh install to a working Debian shell on both devices in a few steps (account created, zsh + Oh My Zsh + plugins installed, p10k wizard offered; terminal-only by default, with the desktop add-on offered as a separate step); backup, wipe, restore verified; app update (`adb install -r`) keeps data and sessions restart cleanly.
+
+## Phase 3: Compositor core and GPU render path
+
+- Smithay compositor service (calloop loop, Wayland display fd, `TawcState`-like single state type), separate from the Activity lifecycle (service pattern from tawc); socket in app-private dir bound into the guest.
+- Protocols: xdg-shell, wl_shm, seat, output + xdg-output, data-device, viewporter, fractional-scale, presentation-time, text-input-v3 (stub), subcompositor, popups, input regions; Xwayland (required for X11 apps and clipboard bridging).
+- **Buffer path (own module):** wl_shm to AHardwareBuffer (RGBA8, CPU-write + GPU-sample) bound as EGLImage; damage-only row copies with merged damage; per-slot fences so a buffer is not overwritten while the GPU reads it (idea from Local Desktop `hardware_buffer.rs`).
+- **Pacing:** Choreographer thread (ALooper + `AChoreographer_postFrameCallback64`), frame-done callbacks first then render, sleep when idle, timer fallback if a callback is lost (Local Desktop `frame_clock.rs`, tawc `vsync.rs`); `wp_presentation` feedback from vsync timestamps.
+- **GUI add-on install step (separate from the base install):** installs XFCE, Xwayland, fonts, audio (PipeWire) and the other guest packages the desktop needs, activates the GPU stack (`/opt/androkern/<ver>`, vkprobe gate and env scripts), and registers the desktop session. Re-runnable and repairable; failures roll back to the terminal-only state, never to a broken base.
+- **GPU in guest:** bundled Mesa Turnip + Zink under `/opt/androkern/<ver>`, `vkprobe` gate (pass = Zink, fail = llvmpipe), env scripts, device quirk table (UBWC, Adreno model whitelist/blacklist, black-window handling), user opt-out switch.
+- Guest session bring-up: XFCE under a nested session (labwc or direct Wayland/X11 clients), launched by the session manager; Xwayland socket wiring.
+- Perf tooling: frame stats via `dumpsys gfxinfo`/SurfaceFlinger latency, Perfetto traces, in-guest glmark2, idle CPU/battery capture scripts.
+
+Exit: XFCE desktop renders on both devices at display refresh rate during window drag; GPU-accelerated glmark2 on Adreno via Zink; idle CPU near zero; meets or beats S0 Local Desktop baseline.
+
+## Phase 4: Input and IME
+
+- Real `wl_touch` multitouch routed through placement/transform and input regions; per-app pointer-emulation modes (None/Hover/Full) as in tawc, with `MOZ_USE_XINPUT2=1` for Firefox real touch.
+- Gestures (compositor-private, since Wayland has none for touchscreens): tap/long-press right click, two-finger scroll (value120 high-res), pinch, edge swipes for switcher/keyboard, drag with long press; trackpad mode for external display.
+- Hardware mouse/trackpad (pointer capture, relative pointer, constraints), keyboard with xkb layouts (bundled xkb data), Alt+Tab/Meta handling, stylus pressure/tilt/eraser (ideas from Termux:X11 `StylusListener`).
+- **IME:** `zwp_text_input_v3` bridged to an Android InputConnection (preedit, commit, delete; convert standalone deletes to Backspace for terminals), honor `show_input_panel` (GTK 4.24) and Qt v2 `disable` semantics, report keyboard rectangle.
+- Input-mode detection by last-used device, debounced (about 1 s), manual override.
+
+Exit: Firefox and a GTK and a Qt app scroll/pinch/type correctly by touch on both devices; Gboard composes text; hardware keyboard/mouse work on the tablet.
+
+## Phase 5: Responsive engine and window manager
+
+- `decide(Env, prev) -> Layout` pure function in `compositor/`: scale from density (1/120 snap, logical width at least 360), size classes (compact < 600, medium 600-840, expanded 840+, about 20 dp hysteresis), input mode, window mode, insets. Unit-tested with table cases (rotation, split-screen, IME on/off, mouse plugged in, fold posture).
+- Live resize pipeline: send `preferred_scale` then configure, one coalesced configure per frame, **synced resize** (withhold frames until ack_configure commit, 100 ms timeout; idea from android-wayland-bridge), debounce IME-animation resize storms, rotation transform handling, no scale/size change in the same frame.
+- Inner window manager: maximized (compact), tiled/split (medium), floating (expanded); touch-sized chrome vs compact chrome by input mode; touch-friendly panel/dock/switcher; snap, move, resize by touch handles.
+- Apps that will not shrink: do not trust min-size hints; scale-to-fit via viewporter or letterbox/scroll after the first commit reveals true minimum; per-app overrides.
+- IME inset handling: resize or pan to keep text cursor visible (`set_cursor_rectangle`), per-app toggle.
+- Android integration: `configChanges`, WindowMetrics, Jetpack WindowManager for fold posture, window size classes, split-screen, multi-window, external display via Presentation API, Brave Ark desktop mode behavior.
+- Overrides and decision logging for debugging.
+
+Exit: rotation, split-screen, fold and keyboard show/hide never leave blurry, tiny or stale-scale frames; phone portrait and tablet landscape both usable with touch; the layout engine's unit tests and on-device resize torture tests pass.
+
+## Phase 6: Integrations (v1 extras)
+
+- **Audio:** PipeWire (or PulseAudio compat) in the guest to an AAudio sink on the Android side (Local Desktop pattern), latency tuning, USB audio later.
+- **Clipboard:** Smithay data-device to Android ClipboardManager bridge, text first (images later), Xwayland selection bridging, privacy: no background clipboard reads.
+- **Android file access:** bind Android shared storage into the guest respecting scoped storage on Android 13+ (SAF/MediaStore/all-files decision), document picker for import/export, open Linux files from Android and the reverse; symlink/permission limitations documented.
+- Notifications from guest apps (later), URL opening from guest to Android browser.
+
+Exit: YouTube/audio in Firefox works, copy/paste both directions, files shared both ways, none of it breaks updates or backups.
+
+## Phase 7: Hardening and release
+
+- Update tests in CI: upgrade from each of the last N versions with fixture rootfs/home, kill mid-migration, downgrade attempts, low storage, interrupted install; rollback via runtime layer and safe mode verified.
+- Performance and battery: thermal throttling behavior, 120 Hz handling, wakeups when idle, memory use, low-RAM behavior; regression benchmarks vs S0 baselines.
+- Security review: proot is not a sandbox (document), exported components and intents, backup file handling, rootfs download integrity (sha256 pinned), no PII logging, no telemetry.
+- Crash recovery: compositor service restart, session restore, stale socket cleanup, guest process cleanup.
+- Accessibility and UX polish; first-run help; error messages; docs (user guide, developer notes in `docs/notes/`, architecture).
+- Licensing audit: GPL-3.0 headers, third-party notices (proot GPL-2.0+, talloc LGPL-3.0, Mesa MIT, Xwayland MIT, reused LD/tawc/Tessera code with attribution, Termux libraries if used).
+- Release engineering (auto-update comes later in Phase 7b): signing key backup verified, F-Droid-style repo (or GitHub releases) with reproducible-ish builds, changelog, version policy.
+
+Exit: v1.0 candidate passes the upgrade matrix and performance gates on both devices.
+
+## Phase 7b: Auto-update via GitHub Releases (future, after v1 stabilizes)
+
+Goal: the app can check GitHub Releases for newer versions and install them safely, without breaking data (builds on the update-safe design, BASELINE.md section 11).
+
+- **Release pipeline:** CI publishes a signed APK as a GitHub Release asset with a version tag, a `sha256` file (and a small JSON manifest: version name/code, minimum supported previous version, changelog, channel). Signing key stays the permanent one; version codes only increase.
+- **Update check:** app queries the GitHub Releases API over HTTPS (unauthenticated limit is 60 requests/hour per IP, so check at most every few hours and cache with ETag), compares version codes, supports `stable` and optional `beta` channels, user-controlled (off / notify / auto-download).
+- **Verify before install:** download to private storage, verify sha256 against the release manifest, verify the APK signing certificate matches the installed app's pinned cert, refuse downgrades, refuse if the manifest's minimum-from version is newer than the installed one (then require an intermediate release).
+- **Install:** Android `PackageInstaller` session API with the `REQUEST_INSTALL_PACKAGES` permission and the user's "install unknown apps" grant for AndroKern. Android verifies that an update is signed with the same key as the installed app. Whether Android 12+ allows updates without a confirmation prompt (installer-of-record, `USER_ACTION_NOT_REQUIRED`) must be verified on the Brave Ark and OnePlus 13; plan for a one-tap confirmation as the default.
+- **Update-safety integration:** before applying, prompt for a backup if the new version carries a data migration; stop sessions gracefully (SIGTERM guest, flush, sync) or ask the user to; after update, run migrations, `doctor` health check, and safe-mode rollback to the previous runtime layer on failure. Never update while an install/migration/backup is running.
+- **Two build flavors:** a `github` flavor with the updater, and an `fdroid` flavor without it (F-Droid policy does not allow in-app updaters; verify current F-Droid inclusion rules before choosing the F-Droid route).
+- **Security and privacy:** HTTPS only, no tokens embedded, no telemetry (only the release query to GitHub, disclosed in settings), pinned signing cert, optional separate update-manifest signature, clear UI showing version, changelog and source.
+- **Tests:** update from each of the last N versions through the real installer path on both devices, interrupted download, corrupted download (bad hash), wrong-signature APK, downgrade attempt, low storage, offline, API rate limit.
+
+Exit: a release published on GitHub is detected, verified, installed and migrated on both devices with data intact, and a deliberately bad release (wrong hash/signature) is rejected.
+
+## Phase 8: Post-v1 research and expansion
+
+- Zero-copy buffer path (dmabuf / AHardwareBuffer from guest GPU client; tawc `android_wlegl` and Termux:X11 AHardwareBuffer ideas) to remove the CPU copy.
+- Non-Adreno GPUs (Mali, PowerVR, Xclipse): libhybris vendor-driver route, ANGLE-over-Vulkan; probe and per-SoC support matrix.
+- Per-app Android tasks / freeform windows (tawc and Tessera pattern), hybrid with the inner WM by size class; DeX and Brave Ark desktop mode polish.
+- More distros (Arch, Ubuntu, Fedora) via the catalog, more desktops (LXQt, KDE Plasma for tablets), prebuilt images.
+- x86/x86_64 app translation (FEX/box64), Flatpak-like app store limited by proot, root/chroot optional mode, VM backend via AVF, play-store-compatible execution model if one becomes viable.
+
+## Cross-cutting: performance targets (to calibrate after S0)
+
+Proposed, to be set against measured Local Desktop/Tessera baselines on the two devices: p95 frame time under the refresh budget during window drag; near-zero idle CPU (compositor sleeps when nothing changes); input-to-photon latency no worse than baseline; cold start to desktop; battery drain per hour idle and active. Targets are placeholders until S0 numbers exist.
+
+## Key risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Exec from app storage fails or changes on Android 15+ (targetSdk 28 trick) | S1 first; alternate execution model before building more |
+| Turnip lacks support for Adreno 830 / Brave Ark GPU | S2; llvmpipe fallback; quirk table; Mesa version bump or patches |
+| CPU-copy present too slow at 120 Hz | S4 numbers; damage-only copies; later zero-copy spike |
+| Smithay on Android pain (xkbcommon, forks) | S3; keep own buffer module; hand-built fallback decided at the spike |
+| IME/toolkit differences (GTK, Qt) | Dedicated IME test matrix in Phase 4 |
+| Apps with large fixed minimum sizes on phones | Scale-to-fit/letterbox policy, per-app overrides |
+| Phantom process killer / background kills | Foreground service, guided setup, doctor checks |
+| Data loss on uninstall/clear data | Prompted backups, clear warnings, home outside rootfs |
+| Signing key lost or changed | Generated with user approval, backed up from day one |
+| Brave Ark software unfinished / no update promise | Use OnePlus 13 as primary; treat the tablet as a second target |
+| Auto-updater installs a bad or malicious APK | sha256 + pinned signing cert + HTTPS, Android's same-signature rule, downgrade refusal, tested bad-release rejection |
+| Scope creep (Wayland protocols, Xwayland) | Phase exits are measurable; extras deferred to Phase 8 |
+
+## Verification (end to end)
+
+- **Each phase:** run the phase exit criteria on both devices via `adb` (install, launch, capture logs/traces).
+- **Rendering and pacing:** `adb shell dumpsys gfxinfo <pkg> framestats`, `dumpsys SurfaceFlinger --latency`, Perfetto trace of a window-drag session, in-guest glmark2/glxgears; compare with S0 baselines.
+- **Input:** manual touch/keyboard/stylus checklist on Firefox, a GTK4 app, a Qt app, a terminal; automated InputConnection and gesture tests where possible.
+- **Responsive:** unit tests for `decide`; on-device resize torture (rotate, split-screen, fold, keyboard toggle, DeX/external display) checking for stale scale or blurry frames.
+- **Update safety:** CI upgrade matrix (N-1, N-2, N-3 fixtures), kill -9 during install and migration, downgrade guard, low-storage, backup/restore round trip, runtime rollback and safe mode.
+- **Install flow:** wipe-and-install from scratch on each device; time and step count; recovery from interrupted download.
+- **Security/licensing:** third-party notice review, exported-component audit, checksum verification tests.
+
+## Immediate next steps after approval
+
+1. Ask the user to approve installing the Android SDK/NDK/cargo-ndk/Gradle here and to connect the OnePlus 13 and Brave Ark over adb.
+2. Run S0 baselines and S1 (proot exec) first; write results to `docs/spikes/`.
+3. Decide, with the user, the S2/S3 results before starting Phase 1 code.

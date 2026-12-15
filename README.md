@@ -1,0 +1,99 @@
+# AndroKern
+
+A single Android app that installs Debian **without root** and gives you a terminal session plus an optional **GPU-accelerated, touch-first Linux desktop** (XFCE) that adapts to phones and tablets.
+
+> **Status: early development (Phase 0 complete, Phase 1 next).** There is no usable release yet. The repository currently holds research, the project plan and working proof-of-concept spikes. See [Status](#status).
+
+## Goals
+
+- **One app, simple setup.** Install, create an account, choose a shell (zsh by default, with Oh My Zsh and optional Powerlevel10k, or bash), and get a Debian terminal. The desktop is a separate, optional add-on step.
+- **Smooth GPU desktop.** Turnip (Vulkan on Adreno) plus Zink (OpenGL), presented through our own Rust Wayland compositor.
+- **Touch first, responsive.** A continuous responsive layout for phones and tablets (size classes, rotation, split screen, hardware keyboard and mouse), not fixed display modes.
+- **Update-safe.** An app update never breaks the installation or loses data: layered storage, schema-versioned migrations, safe mode, prompted backups. Later, signed updates through GitHub Releases.
+- **Private.** No telemetry. Data stays in app-private storage.
+
+## Status
+
+Phase 0 proof-of-concept spikes ran on a Snapdragon 8s Gen 3 tablet (Adreno 735, Android 16):
+
+| Spike | Result |
+|---|---|
+| Run Debian arm64 under proot from app storage, no root | Works, incl. `apt` over the network |
+| Vulkan 1.4 and OpenGL 4.6 / GLES 3.2 in the guest (Turnip + Zink) | Works |
+| Smithay 0.7 compositor in an Android app rendering guest Wayland clients | Works |
+| Frame path (CPU copy): full-screen 2880x1840 | 60 FPS at 60 Hz, about 100 FPS at 120 Hz (touch active) |
+| proot overhead | None for compute; 13x to 22x slower on syscall-heavy file work |
+
+Not done yet: input and IME, real desktop apps (XFCE, Firefox), the setup UI, backups, the update mechanism, and testing on other devices (a Snapdragon 8 Elite / Adreno 830 phone is planned). Read [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) for results, risks and the go/no-go.
+
+## Documents
+
+| File | Contents |
+|---|---|
+| [`PLAN.md`](PLAN.md) | Phases 0 to 8 with tasks, exit criteria and verification |
+| [`BASELINE.md`](BASELINE.md) | Architecture, feasibility and decisions, update-safe design |
+| [`RESEARCH.md`](RESEARCH.md) | Survey of Local Desktop, Termux:X11, Tessera, tawc, Andronix, AVF and others; measured device facts |
+| [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) | Spike results and go/no-go |
+| [`docs/spikes/`](docs/spikes/) | One write-up per spike (S1 to S4) |
+
+## Architecture (planned)
+
+```
+Android app (Kotlin)  ──  setup UI, sessions, services, IME bridge
+        │
+        ├─ proot (shipped as lib*.so) ── Debian arm64 rootfs ── XFCE, apps (Wayland / Xwayland)
+        │                                      │ Turnip (Vulkan, KGSL) + Zink (OpenGL)
+        │                                      ▼
+        └─ Rust compositor (Smithay 0.7, cdylib) ◄── Wayland socket ── wl_shm frames (CPU copy)
+                 │
+                 ▼
+           EGL / GLES on the app's Surface (vsync paced)
+```
+
+Storage layers (so updates cannot break data): `runtime/<version>/` (atomic `current` link), `rootfs/`, `home/` (outside the rootfs), `state/` (versioned, with migrations).
+
+## Repository layout
+
+```
+runtime/     Reproducible builds of what we ship: proot, Mesa (Turnip + Zink), libxkbcommon
+spikes/      Phase 0 proof-of-concept apps (s1-exec, s2-gpu, s3-compositor); not production code
+docs/        Spike write-ups and the Phase 0 summary
+scripts/     Developer environment (scripts/env.sh)
+```
+
+The production app, `installer/` library and `compositor/` crate arrive in Phase 1 to 3 (see the plan).
+
+## Building the spikes
+
+Requirements: Linux x86_64, Android SDK (platform 36, build-tools 36.0.0), NDK 27.3.13750724, Rust with the `aarch64-linux-android` target and `cargo-ndk`, Java 17+, Docker (for the Mesa build), `python3`, `bison`, `flex`. Adjust `scripts/env.sh` to your paths, then `. scripts/env.sh`.
+
+```sh
+runtime/proot/build.sh            # proot  -> build/jniLibs
+runtime/xkbcommon/build.sh        # static libxkbcommon for the compositor
+runtime/mesa/build.sh             # Mesa Turnip + Zink for the guest (Docker, about 5 min)
+spikes/s3-compositor/compositor/prepare-deps.sh && spikes/s3-compositor/compositor/build.sh
+cd spikes/s2-gpu && ./gradlew assembleDebug
+```
+
+The spikes also need a Debian arm64 rootfs asset and the Mesa package pushed to the device; see `docs/spikes/` for the exact steps. The spike apps are debug builds for development devices only. Build outputs under `build/` are not committed.
+
+## Contributing
+
+The project is at the design and proof-of-concept stage. Issues and discussion about the plan are welcome; code contributions will make more sense once the Phase 1 skeleton lands.
+
+## License
+
+GPL-3.0-or-later. See [`LICENSE`](LICENSE). Third-party components keep their own licenses (see `runtime/*/NOTICE`): proot (GPL-2.0-or-later), talloc (LGPL-3.0), Mesa (MIT), libxkbcommon (MIT), Smithay (MIT). Code adapted from other projects is attributed in the file headers and NOTICE files.
+
+## Acknowledgements
+
+AndroKern builds on ideas and code studied from these projects:
+
+- [Local Desktop](https://github.com/localdesktop/localdesktop.github.io) (GPL-3.0): the Mesa patch that lets Zink run without a DRM render node, and the overall GPU approach.
+- [tawc](https://github.com/wmww/tawc) (GPL-3.0 / MIT): Smithay on Android, EGL setup, window handling.
+- [Tessera](https://github.com/daryan044/tessera-linux) (GPL-3.0-or-later): proot and Mesa build scripts, per-app touch handling.
+- [Termux:X11](https://github.com/termux/termux-x11) and Termux (proot).
+- [android-wayland-bridge](https://github.com/JoolsHattey/android-wayland-bridge): synchronized resize ideas.
+- [Smithay](https://github.com/Smithay/smithay) and [Mesa](https://www.mesa3d.org/) (Turnip, Zink).
+
+See `RESEARCH.md` for the full survey.

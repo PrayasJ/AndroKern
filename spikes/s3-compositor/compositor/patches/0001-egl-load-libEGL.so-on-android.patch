@@ -1,0 +1,11 @@
+--- a/src/backend/egl/ffi.rs	2026-12-15 22:32:56.172660029 +0530
++++ b/src/backend/egl/ffi.rs	2026-12-15 22:32:56.176373808 +0530
+@@ -145,7 +145,7 @@
+     use std::sync::{LazyLock, Once};
+ 
+     pub static LIB: LazyLock<Library> =
+-        LazyLock::new(|| unsafe { Library::new("libEGL.so.1") }.expect("Failed to load LibEGL"));
++        LazyLock::new(|| unsafe { Library::new("libEGL.so.1").or_else(|_| Library::new("libEGL.so")) }.expect("Failed to load LibEGL"));
+ 
+     pub static LOAD: Once = Once::new();
+     pub static DEBUG: Once = Once::new();

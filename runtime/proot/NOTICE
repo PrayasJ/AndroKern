@@ -1,0 +1,4 @@
+build.sh, talloc-config.h and talloc-compat.c are adapted from tessera-linux
+(https://github.com/daryan044/tessera-linux, scripts/proot/), GPL-3.0-or-later;
+talloc-compat.c is adapted from Samba lib/replace (LGPL-3.0-or-later).
+PRoot (termux/proot) is GPL-2.0-or-later; talloc is LGPL-3.0-or-later.
