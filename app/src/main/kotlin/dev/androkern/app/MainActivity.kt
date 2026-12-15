@@ -42,6 +42,9 @@ class MainActivity : ComponentActivity() {
         startActivity(android.content.Intent.createChooser(send, "Share AndroKern report"))
     }
 
+    private var backupController: dev.androkern.app.setup.BackupController? = null
+    private val pickBackupTarget = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/gzip")) { uri -> uri?.let { backupController?.backupTo(it) } }
+    private val pickBackupSource = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { backupController?.restoreFrom(it) } }
     private val notificationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     var setupVersion by remember { mutableStateOf(0) }
                     val account = remember(outcome, setupVersion) { TerminalSessions.account(startup.layout) }
                     val addonController = remember { dev.androkern.app.setup.AddonController(this@MainActivity, startup.layout) }
+                    val backup = remember { dev.androkern.app.setup.BackupController(this@MainActivity, startup.layout).also { backupController = it } }
                     val installer = remember { dev.androkern.app.setup.InstallController(this@MainActivity, startup.layout) }
                     val current = tabs.firstOrNull { it.id == selectedId } ?: tabs.lastOrNull()
                     fun newTab() { account?.let { selectedId = SessionRegistry.open(this@MainActivity, startup.layout, it).id } }
@@ -87,7 +91,13 @@ class MainActivity : ComponentActivity() {
                                 showTerminal = true
                             },
                             onShareReport = { shareReport(outcome) },
-                            addon = { dev.androkern.app.setup.AddonCard(addonController) },
+                            addon = {
+                                dev.androkern.app.setup.AddonCard(addonController)
+                                Spacer(Modifier.height(24.dp))
+                                dev.androkern.app.setup.BackupCard(backup, sessionsOpen = tabs.isNotEmpty(),
+                                    onBackup = { pickBackupTarget.launch("androkern-home-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.tar.gz") },
+                                    onRestore = { pickBackupSource.launch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream")) })
+                            },
                         ) {
                             startup.leaveSafeMode()
                             outcome = startup.run()
