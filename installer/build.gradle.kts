@@ -21,6 +21,7 @@ dependencies {
 }
 
 // Resolve everything against android.jar only (no JDK classes), so non-Android APIs fail to compile.
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+// Main sources only: unit tests run on the host JVM and may use JDK-only helpers (local HTTP server, ProcessHandle).
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().matching { !it.name.contains("UnitTest", ignoreCase = true) && !it.name.contains("AndroidTest", ignoreCase = true) }.configureEach {
     compilerOptions.freeCompilerArgs.add("-no-jdk")
 }

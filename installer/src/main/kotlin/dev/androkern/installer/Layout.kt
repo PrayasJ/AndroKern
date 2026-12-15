@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption
  *   home/                the user's files, OUTSIDE the rootfs, bind-mounted at /home/<user>
  *   state/               versioned app state, journal, backups
  *   tmp/                 scratch (cleared at start)
+ *   downloads/           partial and finished downloads (resumable; never cleared automatically)
  */
 class Layout(val root: File) {
     val runtimeRoot = File(root, "runtime")
@@ -21,6 +22,8 @@ class Layout(val root: File) {
     val home = File(root, "home")
     val state = File(root, "state")
     val tmp = File(root, "tmp")
+    /** Survives restarts (unlike tmp), so interrupted downloads can resume. */
+    val downloads = File(root, "downloads")
     val backups = File(state, "backups")
     val stateFile = File(state, "state.properties")
     val journalFile = File(state, "journal.log")
@@ -28,7 +31,7 @@ class Layout(val root: File) {
     fun runtimeDir(version: String) = File(runtimeRoot, version)
 
     fun ensure() {
-        for (d in listOf(runtimeRoot, rootfs, home, state, tmp, backups)) {
+        for (d in listOf(runtimeRoot, rootfs, home, state, tmp, backups, downloads)) {
             if (!d.isDirectory && !d.mkdirs()) throw java.io.IOException("cannot create $d")
         }
     }
