@@ -236,20 +236,32 @@ impl Wm {
             (Axis::Horizontal, Some(h)) => {
                 let lw = (h.x - u.x).max(1);
                 let rx = (h.right()).min(u.right() - 1);
-                [Rect::new(u.x, u.y, lw, u.h), Rect::new(rx, u.y, (u.right() - rx).max(1), u.h)]
+                [
+                    Rect::new(u.x, u.y, lw, u.h),
+                    Rect::new(rx, u.y, (u.right() - rx).max(1), u.h),
+                ]
             }
             (Axis::Vertical, Some(h)) => {
                 let th = (h.y - u.y).max(1);
                 let by = (h.bottom()).min(u.bottom() - 1);
-                [Rect::new(u.x, u.y, u.w, th), Rect::new(u.x, by, u.w, (u.bottom() - by).max(1))]
+                [
+                    Rect::new(u.x, u.y, u.w, th),
+                    Rect::new(u.x, by, u.w, (u.bottom() - by).max(1)),
+                ]
             }
             (Axis::Horizontal, None) => {
                 let lw = (u.w - gap) / 2;
-                [Rect::new(u.x, u.y, lw, u.h), Rect::new(u.x + lw + gap, u.y, u.w - lw - gap, u.h)]
+                [
+                    Rect::new(u.x, u.y, lw, u.h),
+                    Rect::new(u.x + lw + gap, u.y, u.w - lw - gap, u.h),
+                ]
             }
             (Axis::Vertical, None) => {
                 let th = (u.h - gap) / 2;
-                [Rect::new(u.x, u.y, u.w, th), Rect::new(u.x, u.y + th + gap, u.w, u.h - th - gap)]
+                [
+                    Rect::new(u.x, u.y, u.w, th),
+                    Rect::new(u.x, u.y + th + gap, u.w, u.h - th - gap),
+                ]
             }
         }
     }
@@ -302,7 +314,12 @@ impl Wm {
     // ------------------------------------------------------------------ hit testing
 
     fn button_rects(&self, frame: Rect) -> (Rect, Rect, Rect) {
-        let b = self.layout.chrome.button.min(self.layout.chrome.title_h).max(1);
+        let b = self
+            .layout
+            .chrome
+            .button
+            .min(self.layout.chrome.title_h)
+            .max(1);
         let y = frame.y;
         let close = Rect::new(frame.right() - b, y, b, b);
         let max = Rect::new(close.x - b, y, b, b);
@@ -319,7 +336,12 @@ impl Wm {
         let c = self.layout.chrome;
         let b = c.border as f64;
         let inner = ((c.border / 4).max(2)) as f64;
-        let (l, r, t, bt) = (frame.x as f64, frame.right() as f64, frame.y as f64, frame.bottom() as f64);
+        let (l, r, t, bt) = (
+            frame.x as f64,
+            frame.right() as f64,
+            frame.y as f64,
+            frame.bottom() as f64,
+        );
         if x < l - b || x >= r + b || y < t - b || y >= bt + b {
             return Edges::default();
         }
@@ -370,7 +392,11 @@ impl Wm {
                 if self.layout.wm == WmMode::Floating && m.contains(x, y) {
                     return Hit::Maximize(p.id);
                 }
-                let nrect = if self.layout.wm == WmMode::Floating { n } else { m };
+                let nrect = if self.layout.wm == WmMode::Floating {
+                    n
+                } else {
+                    m
+                };
                 if nrect.contains(x, y) {
                     return Hit::Minimize(p.id);
                 }
@@ -395,7 +421,10 @@ impl Wm {
     }
 
     fn frame_of(&self, id: WinId) -> Option<Rect> {
-        self.place().into_iter().find(|p| p.id == id).map(|p| p.frame)
+        self.place()
+            .into_iter()
+            .find(|p| p.id == id)
+            .map(|p| p.frame)
     }
 
     /// Starts moving a floating window (a no-op, returning false, in the other modes).
@@ -440,14 +469,23 @@ impl Wm {
             Drag::Move { id, grab, start } => {
                 let dx = (x - grab.0).round() as i32;
                 let dy = (y - grab.1).round() as i32;
-                (id, clamp_rect(Rect::new(start.x + dx, start.y + dy, start.w, start.h), u))
+                (
+                    id,
+                    clamp_rect(Rect::new(start.x + dx, start.y + dy, start.w, start.h), u),
+                )
             }
-            Drag::Resize { id, edges, from, start } => {
+            Drag::Resize {
+                id,
+                edges,
+                from,
+                start,
+            } => {
                 let (mw, mh) = self.min_content(id);
                 let (minw, minh) = (mw, mh + t);
                 let dx = (x - from.0).round() as i32;
                 let dy = (y - from.1).round() as i32;
-                let (mut l, mut r, mut tp, mut b) = (start.x, start.right(), start.y, start.bottom());
+                let (mut l, mut r, mut tp, mut b) =
+                    (start.x, start.right(), start.y, start.bottom());
                 if edges.left {
                     l = (l + dx).min(r - minw).max(u.x);
                 }
@@ -492,14 +530,23 @@ pub fn switcher_cards(area: Rect, n: usize, touch_min: i32) -> Vec<Rect> {
         return Vec::new();
     }
     let pad = (touch_min / 2).max(8);
-    let inner = Rect::new(area.x + pad, area.y + pad, (area.w - 2 * pad).max(1), (area.h - 2 * pad).max(1));
+    let inner = Rect::new(
+        area.x + pad,
+        area.y + pad,
+        (area.w - 2 * pad).max(1),
+        (area.h - 2 * pad).max(1),
+    );
     let mut best: (i64, usize, i32, i32) = (-1, 1, 1, 1);
     for cols in 1..=n {
         let rows = n.div_ceil(cols);
         let cw = (inner.w - pad * (cols as i32 - 1)) / cols as i32;
         let ch = (inner.h - pad * (rows as i32 - 1)) / rows as i32;
         // fit a 16:10 card into the cell
-        let (w, h) = if cw * 10 > ch * 16 { (ch * 16 / 10, ch) } else { (cw, cw * 10 / 16) };
+        let (w, h) = if cw * 10 > ch * 16 {
+            (ch * 16 / 10, ch)
+        } else {
+            (cw, cw * 10 / 16)
+        };
         if w >= 1 && h >= 1 && (w as i64) * (h as i64) > best.0 {
             best = ((w as i64) * (h as i64), cols, w, h);
         }
@@ -509,12 +556,19 @@ pub fn switcher_cards(area: Rect, n: usize, touch_min: i32) -> Vec<Rect> {
     let rows = n.div_ceil(cols);
     let total_w = cols as i32 * w + pad * (cols as i32 - 1);
     let total_h = rows as i32 * h + pad * (rows as i32 - 1);
-    let (ox, oy) = (inner.x + (inner.w - total_w) / 2, inner.y + (inner.h - total_h) / 2);
+    let (ox, oy) = (
+        inner.x + (inner.w - total_w) / 2,
+        inner.y + (inner.h - total_h) / 2,
+    );
     (0..n)
         .map(|i| {
             let (c, r) = ((i % cols) as i32, (i / cols) as i32);
             // The last row is centred when it is not full.
-            let in_row = if (i / cols) == rows - 1 { n - (rows - 1) * cols } else { cols } as i32;
+            let in_row = if (i / cols) == rows - 1 {
+                n - (rows - 1) * cols
+            } else {
+                cols
+            } as i32;
             let row_w = in_row * w + pad * (in_row - 1);
             let shift = (total_w - row_w) / 2;
             Rect::new(ox + shift + c * (w + pad), oy + r * (h + pad), w, h)
@@ -525,14 +579,27 @@ pub fn switcher_cards(area: Rect, n: usize, touch_min: i32) -> Vec<Rect> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::responsive::{decide, Env, PxRect, Posture, InputMode};
+    use crate::responsive::{decide, Env, InputMode, Posture, PxRect};
 
     fn layout(w: i32, h: i32, dpi: i32) -> Layout {
-        decide(&Env { width_px: w, height_px: h, density_dpi: dpi, ..Env::default() }, None)
+        decide(
+            &Env {
+                width_px: w,
+                height_px: h,
+                density_dpi: dpi,
+                ..Env::default()
+            },
+            None,
+        )
     }
 
     fn inside(r: Rect, u: Rect) -> bool {
-        r.x >= u.x && r.y >= u.y && r.right() <= u.right() && r.bottom() <= u.bottom() && r.w > 0 && r.h > 0
+        r.x >= u.x
+            && r.y >= u.y
+            && r.right() <= u.right()
+            && r.bottom() <= u.bottom()
+            && r.w > 0
+            && r.h > 0
     }
 
     fn visible_count(wm: &Wm) -> usize {
@@ -565,7 +632,11 @@ mod tests {
         assert_eq!(l.wm, WmMode::Tiled);
         let mut wm = Wm::new(l);
         wm.add(1, None);
-        assert_eq!(wm.place()[0].frame, l.usable, "a single window fills the area");
+        assert_eq!(
+            wm.place()[0].frame,
+            l.usable,
+            "a single window fills the area"
+        );
         wm.add(2, None);
         wm.add(3, None);
         let p = wm.place();
@@ -574,7 +645,10 @@ mod tests {
         assert_eq!(p[1].state, PlaceState::Tiled);
         let (a, b) = (p[1].frame, p[2].frame);
         assert!(inside(a, l.usable) && inside(b, l.usable));
-        assert!(a.right() <= b.x || a.bottom() <= b.y, "tiles do not overlap: {a:?} {b:?}");
+        assert!(
+            a.right() <= b.x || a.bottom() <= b.y,
+            "tiles do not overlap: {a:?} {b:?}"
+        );
         // After minimizing the focused one the previous pair shifts
         wm.minimize(3);
         let p = wm.place();
@@ -586,7 +660,12 @@ mod tests {
     #[test]
     fn tiles_stack_in_portrait_and_follow_a_hinge() {
         let l = layout(900, 2400, 320); // 450 dp: compact, force medium via env
-        let mut e = Env { width_px: 1400, height_px: 2400, density_dpi: 320, ..Env::default() };
+        let mut e = Env {
+            width_px: 1400,
+            height_px: 2400,
+            density_dpi: 320,
+            ..Env::default()
+        };
         let l2 = decide(&e, None);
         assert_eq!(l2.wm, WmMode::Tiled);
         let mut wm = Wm::new(l2);
@@ -597,7 +676,12 @@ mod tests {
         let _ = l;
 
         e.posture = Posture::Tabletop;
-        e.hinge = Some(PxRect { x: 0, y: 1200, w: 1400, h: 40 });
+        e.hinge = Some(PxRect {
+            x: 0,
+            y: 1200,
+            w: 1400,
+            h: 40,
+        });
         e.height_px = 2400;
         let lt = decide(&e, None);
         let mut wm = Wm::new(lt);
@@ -605,10 +689,18 @@ mod tests {
         wm.add(2, None);
         let p = wm.place();
         let h = lt.hinge.unwrap();
-        assert!(p[0].frame.bottom() <= h.y && p[1].frame.y >= h.bottom(), "panes avoid the hinge");
+        assert!(
+            p[0].frame.bottom() <= h.y && p[1].frame.y >= h.bottom(),
+            "panes avoid the hinge"
+        );
 
         e.posture = Posture::Book;
-        e.hinge = Some(PxRect { x: 680, y: 0, w: 40, h: 2400 });
+        e.hinge = Some(PxRect {
+            x: 680,
+            y: 0,
+            w: 40,
+            h: 2400,
+        });
         let lb = decide(&e, None);
         let mut wm = Wm::new(lb);
         wm.add(1, None);
@@ -657,7 +749,12 @@ mod tests {
 
     #[test]
     fn keyboard_inset_moves_floating_windows_up() {
-        let base = Env { width_px: 2880, height_px: 1840, density_dpi: 320, ..Env::default() };
+        let base = Env {
+            width_px: 2880,
+            height_px: 1840,
+            density_dpi: 320,
+            ..Env::default()
+        };
         let off = decide(&base, None);
         let mut wm = Wm::new(off);
         wm.add(1, Some((800, 500)));
@@ -665,7 +762,13 @@ mod tests {
         wm.drag_to(0.0, 5000.0); // bottom of the screen
         wm.end_drag();
         let bottom_before = wm.place()[0].frame.bottom();
-        let on = decide(&Env { ime_px: 900, ..base }, Some(&off));
+        let on = decide(
+            &Env {
+                ime_px: 900,
+                ..base
+            },
+            Some(&off),
+        );
         wm.set_layout(on);
         assert!(wm.place()[0].frame.bottom() <= on.usable.bottom());
         assert!(wm.place()[0].frame.bottom() < bottom_before);
@@ -704,14 +807,29 @@ mod tests {
         let f = wm.place()[0].frame;
         let t = l.chrome.title_h;
         // content
-        assert_eq!(wm.hit((f.x + 50) as f64, (f.y + t + 50) as f64), Hit::Content(1));
+        assert_eq!(
+            wm.hit((f.x + 50) as f64, (f.y + t + 50) as f64),
+            Hit::Content(1)
+        );
         // title
-        assert_eq!(wm.hit((f.x + 50) as f64, (f.y + t / 2) as f64), Hit::Title(1));
+        assert_eq!(
+            wm.hit((f.x + 50) as f64, (f.y + t / 2) as f64),
+            Hit::Title(1)
+        );
         // buttons
         let (c, m, n) = wm.buttons(f);
-        assert_eq!(wm.hit((c.x + c.w / 2) as f64, (c.y + c.h / 2) as f64), Hit::Close(1));
-        assert_eq!(wm.hit((m.x + m.w / 2) as f64, (m.y + m.h / 2) as f64), Hit::Maximize(1));
-        assert_eq!(wm.hit((n.x + n.w / 2) as f64, (n.y + n.h / 2) as f64), Hit::Minimize(1));
+        assert_eq!(
+            wm.hit((c.x + c.w / 2) as f64, (c.y + c.h / 2) as f64),
+            Hit::Close(1)
+        );
+        assert_eq!(
+            wm.hit((m.x + m.w / 2) as f64, (m.y + m.h / 2) as f64),
+            Hit::Maximize(1)
+        );
+        assert_eq!(
+            wm.hit((n.x + n.w / 2) as f64, (n.y + n.h / 2) as f64),
+            Hit::Minimize(1)
+        );
         // outside
         assert_eq!(wm.hit(1.0, 1.0), Hit::None);
         // bottom-right corner just outside the frame is a grip
@@ -729,7 +847,16 @@ mod tests {
     #[test]
     fn touch_grips_are_bigger_than_pointer_grips() {
         let touch = layout(2880, 1840, 320);
-        let ptr = decide(&Env { width_px: 2880, height_px: 1840, density_dpi: 320, mouse: true, ..Env::default() }, None);
+        let ptr = decide(
+            &Env {
+                width_px: 2880,
+                height_px: 1840,
+                density_dpi: 320,
+                mouse: true,
+                ..Env::default()
+            },
+            None,
+        );
         assert_eq!(touch.input, InputMode::Touch);
         let mut a = Wm::new(touch);
         let mut b = Wm::new(ptr);
@@ -737,7 +864,10 @@ mod tests {
         b.add(1, Some((800, 500)));
         let probe = |wm: &Wm, d: i32| {
             let f = wm.place()[0].frame;
-            matches!(wm.hit((f.right() + d) as f64, (f.y + f.h / 2) as f64), Hit::Resize(..))
+            matches!(
+                wm.hit((f.right() + d) as f64, (f.y + f.h / 2) as f64),
+                Hit::Resize(..)
+            )
         };
         assert!(probe(&a, 15));
         assert!(!probe(&b, 15));
@@ -773,7 +903,11 @@ mod tests {
 
         // shrink from the bottom-right way past the minimum
         let f = wm.place()[0].frame;
-        let e = Edges { right: true, bottom: true, ..Default::default() };
+        let e = Edges {
+            right: true,
+            bottom: true,
+            ..Default::default()
+        };
         assert!(wm.begin_resize(1, e, f.right() as f64, f.bottom() as f64));
         wm.drag_to(-9000.0, -9000.0);
         let small = wm.place()[0].frame;
@@ -787,7 +921,11 @@ mod tests {
 
         // top-left resize keeps the bottom-right corner
         let f = wm.place()[0].frame;
-        let e = Edges { left: true, top: true, ..Default::default() };
+        let e = Edges {
+            left: true,
+            top: true,
+            ..Default::default()
+        };
         assert!(wm.begin_resize(1, e, f.x as f64, f.y as f64));
         wm.drag_to(f.x as f64 + 100.0, f.y as f64 + 100.0);
         let g = wm.place()[0].frame;
@@ -801,7 +939,15 @@ mod tests {
         let mut wm = Wm::new(layout(1080, 2400, 420));
         wm.add(1, None);
         assert!(!wm.begin_move(1, 0.0, 0.0));
-        assert!(!wm.begin_resize(1, Edges { left: true, ..Default::default() }, 0.0, 0.0));
+        assert!(!wm.begin_resize(
+            1,
+            Edges {
+                left: true,
+                ..Default::default()
+            },
+            0.0,
+            0.0
+        ));
         assert!(!wm.drag_to(5.0, 5.0));
         assert_eq!(wm.end_drag(), None);
         // and chrome buttons: compact shows minimize where floating shows maximize
@@ -845,7 +991,8 @@ mod tests {
             for (i, c) in cards.iter().enumerate() {
                 assert!(inside(*c, area), "n {n} card {i} {c:?}");
                 for d in &cards[i + 1..] {
-                    let overlap = c.x < d.right() && d.x < c.right() && c.y < d.bottom() && d.y < c.bottom();
+                    let overlap =
+                        c.x < d.right() && d.x < c.right() && c.y < d.bottom() && d.y < c.bottom();
                     assert!(!overlap, "n {n}: {c:?} {d:?}");
                 }
             }

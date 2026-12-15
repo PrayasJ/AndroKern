@@ -6,8 +6,10 @@
 //! host; everything that touches Android (EGL on an `ANativeWindow`, Choreographer, the compositor thread) is in
 //! the `android` module.
 
+pub mod chrome;
 pub mod handles;
 pub mod host;
+pub mod inner;
 pub mod input;
 pub mod layout;
 pub mod pacing;

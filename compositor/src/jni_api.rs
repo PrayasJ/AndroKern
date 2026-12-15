@@ -216,6 +216,71 @@ pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeKey(
     })
 }
 
+/// Phase 5: display facts the compositor cannot see (kept apart from the Phase 3/4 entry points).
+/// `window_mode`: 0 fullscreen, 1 split-screen, 2 freeform, 3 picture-in-picture; `posture`: 0 flat, 1 tabletop, 2 book;
+/// the hinge strip is `hingeLeft..hingeRight` x `hingeTop..hingeBottom` in window pixels (all zero for none).
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeSetEnvironment(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    rotation: jint,
+    inset_left: jint,
+    inset_top: jint,
+    inset_right: jint,
+    inset_bottom: jint,
+    ime_px: jint,
+    mouse: jboolean,
+    hw_keyboard: jboolean,
+    window_mode: jint,
+    posture: jint,
+    hinge_left: jint,
+    hinge_top: jint,
+    hinge_right: jint,
+    hinge_bottom: jint,
+) {
+    guard("nativeSetEnvironment", (), || {
+        with_handle(h, |s| {
+            s.push(Cmd::SetEnv(crate::inner::EnvUpdate {
+                rotation,
+                insets: [inset_left, inset_top, inset_right, inset_bottom],
+                ime_px,
+                mouse: mouse != 0,
+                hw_keyboard: hw_keyboard != 0,
+                window_mode,
+                posture,
+                hinge: [hinge_left, hinge_top, hinge_right, hinge_bottom],
+            }))
+        })
+    })
+}
+
+/// Selects the window manager (true = inner, false = nested labwc); ignored once a window exists.
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeSetWindowManager(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    inner: jboolean,
+) {
+    guard("nativeSetWindowManager", (), || {
+        with_handle(h, |s| s.push(Cmd::SetWmInner(inner != 0)))
+    })
+}
+
+/// Inner window manager action: 0 toggle the switcher, 1 close, 2 minimize, 3 maximize/restore, 4 next window.
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeWmAction(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    action: jint,
+) {
+    guard("nativeWmAction", (), || {
+        with_handle(h, |s| s.push(Cmd::WmAction(action)))
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStats(
     env: JNIEnv,

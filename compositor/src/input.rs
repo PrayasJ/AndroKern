@@ -44,6 +44,10 @@ impl State {
 
     /// `x`, `y` are physical pixels as Android reports them.
     pub fn touch_event(&mut self, action: i32, id: i32, x: f32, y: f32, time_ms: u32) {
+        if self.inner.active {
+            self.inner_touch(action, id, x, y, time_ms);
+            return;
+        }
         let Some(touch) = self.seat.get_touch() else {
             return;
         };

@@ -110,6 +110,16 @@ impl WinSync {
         *self = WinSync::default();
     }
 
+    /// The frame rectangle drawn last (what a hit test must use while holding).
+    pub fn shown(&self) -> Option<Rect> {
+        self.shown
+    }
+
+    /// A configure was due but nothing changed on the wire (the client already has that size): count it as answered.
+    pub fn assume_settled(&mut self, size: Size) {
+        self.settled = Some(size);
+    }
+
     pub fn settled(&self) -> Option<Size> {
         self.settled
     }
@@ -227,7 +237,13 @@ impl<T: PartialEq + Copy> Debounce<T> {
 
     /// When `poll` will next have something, for the event loop's timeout.
     pub fn deadline(&self) -> Option<u64> {
-        self.pending.map(|(_, since)| if self.immediate { 0 } else { since + self.quiet_ns })
+        self.pending.map(|(_, since)| {
+            if self.immediate {
+                0
+            } else {
+                since + self.quiet_ns
+            }
+        })
     }
 
     pub fn last(&self) -> Option<T> {
@@ -257,7 +273,10 @@ pub fn fit(content: Size, buf: Size) -> Fit {
         };
     }
     let s = (cw as f64 / bw as f64).min(ch as f64 / bh as f64);
-    let (w, h) = ((bw as f64 * s).round() as i32, (bh as f64 * s).round() as i32);
+    let (w, h) = (
+        (bw as f64 * s).round() as i32,
+        (bh as f64 * s).round() as i32,
+    );
     Fit {
         offset: ((cw - w) / 2, (ch - h) / 2),
         scale: s,
@@ -312,7 +331,10 @@ mod tests {
         assert!(!w.on_commit(Some(4)));
         assert!(!w.on_commit(None));
         assert!(w.holding(1));
-        assert!(w.on_commit(Some(6)), "a later ack covers the earlier configure");
+        assert!(
+            w.on_commit(Some(6)),
+            "a later ack covers the earlier configure"
+        );
         assert!(!w.holding(1));
     }
 
@@ -347,7 +369,11 @@ mod tests {
         w.sent(1, (10, 10), 0);
         w.want((20, 20));
         assert_eq!(w.next_configure(99 * MS), None);
-        assert_eq!(w.next_configure(100 * MS), Some((20, 20)), "an unresponsive client does not block resizing");
+        assert_eq!(
+            w.next_configure(100 * MS),
+            Some((20, 20)),
+            "an unresponsive client does not block resizing"
+        );
     }
 
     #[test]
@@ -363,20 +389,43 @@ mod tests {
     fn scale_and_size_never_change_in_the_same_frame() {
         let mut o = OutputSync::new(2.0, (1000, 600));
         // nothing to do
-        assert_eq!(o.plan(2.0, (1000, 600)).0, OutputPlan { announce_scale: None, apply_size: None });
+        assert_eq!(
+            o.plan(2.0, (1000, 600)).0,
+            OutputPlan {
+                announce_scale: None,
+                apply_size: None
+            }
+        );
         // size only: applied at once
         let (p, more) = o.plan(2.0, (900, 600));
-        assert_eq!((p.announce_scale, p.apply_size, more), (None, Some((900, 600)), false));
+        assert_eq!(
+            (p.announce_scale, p.apply_size, more),
+            (None, Some((900, 600)), false)
+        );
         // scale and size together: scale first, size on the next frame
         let (p, more) = o.plan(3.0, (600, 400));
-        assert_eq!((p.announce_scale, p.apply_size, more), (Some(3.0), None, true));
+        assert_eq!(
+            (p.announce_scale, p.apply_size, more),
+            (Some(3.0), None, true)
+        );
         let (p, more) = o.plan(3.0, (600, 400));
-        assert_eq!((p.announce_scale, p.apply_size, more), (None, Some((600, 400)), false));
+        assert_eq!(
+            (p.announce_scale, p.apply_size, more),
+            (None, Some((600, 400)), false)
+        );
         // scale only
         let (p, more) = o.plan(2.5, (600, 400));
-        assert_eq!((p.announce_scale, p.apply_size, more), (Some(2.5), None, false));
+        assert_eq!(
+            (p.announce_scale, p.apply_size, more),
+            (Some(2.5), None, false)
+        );
         // a plan never has both
-        for (s, z) in [(1.0, (10, 10)), (2.0, (20, 20)), (2.0, (30, 30)), (4.0, (30, 30))] {
+        for (s, z) in [
+            (1.0, (10, 10)),
+            (2.0, (20, 20)),
+            (2.0, (30, 30)),
+            (4.0, (30, 30)),
+        ] {
             let (p, _) = o.plan(s, z);
             assert!(p.announce_scale.is_none() || p.apply_size.is_none());
         }
@@ -426,9 +475,21 @@ mod tests {
     #[test]
     fn fit_cases() {
         // exact
-        assert_eq!(fit((800, 600), (800, 600)), Fit { offset: (0, 0), scale: 1.0 });
+        assert_eq!(
+            fit((800, 600), (800, 600)),
+            Fit {
+                offset: (0, 0),
+                scale: 1.0
+            }
+        );
         // smaller buffer: unscaled at the top-left
-        assert_eq!(fit((800, 600), (400, 300)), Fit { offset: (0, 0), scale: 1.0 });
+        assert_eq!(
+            fit((800, 600), (400, 300)),
+            Fit {
+                offset: (0, 0),
+                scale: 1.0
+            }
+        );
         // too wide: scaled to the width, centred vertically
         let f = fit((400, 600), (800, 600));
         assert_eq!(f.scale, 0.5);
@@ -441,9 +502,16 @@ mod tests {
         let f = fit((0, 0), (0, 0));
         assert_eq!(f.scale, 1.0);
         // the scaled buffer always fits inside the content
-        for (c, b) in [((300, 200), (1280, 720)), ((1000, 100), (50, 500)), ((7, 9), (999, 3))] {
+        for (c, b) in [
+            ((300, 200), (1280, 720)),
+            ((1000, 100), (50, 500)),
+            ((7, 9), (999, 3)),
+        ] {
             let f = fit(c, b);
-            assert!((b.0 as f64 * f.scale).round() as i32 <= c.0 && (b.1 as f64 * f.scale).round() as i32 <= c.1);
+            assert!(
+                (b.0 as f64 * f.scale).round() as i32 <= c.0
+                    && (b.1 as f64 * f.scale).round() as i32 <= c.1
+            );
             assert!(f.offset.0 >= 0 && f.offset.1 >= 0);
         }
     }

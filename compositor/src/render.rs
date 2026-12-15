@@ -5,12 +5,25 @@
 //! the surface damage (it uploads only the damaged rectangles with `glTexSubImage2D`), which is the damage-only copy
 //! the plan asks for. S4's AHardwareBuffer path would be a second `FramePath` that supplies its own textures.
 
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use smithay::backend::egl::EGLSurface;
 use smithay::backend::renderer::damage::OutputDamageTracker;
-use smithay::backend::renderer::element::surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement};
+use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
+use smithay::backend::renderer::element::surface::{
+    render_elements_from_surface_tree, WaylandSurfaceRenderElement,
+};
+use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
 use smithay::backend::renderer::element::Kind;
+use smithay::render_elements;
+use smithay::utils::{Rectangle, Scale};
+use smithay::wayland::shell::wlr_layer::Layer;
+
+use crate::chrome::{self, Color, Quad};
+use crate::inner::client_geometry;
+use crate::pacing::{Clock, MonotonicClock};
+use crate::responsive::Rect;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::Bind;
 use smithay::desktop::utils::{send_frames_surface_tree, take_presentation_feedback_surface_tree, OutputPresentationFeedback};
@@ -40,6 +53,14 @@ impl FramePath for ShmUpload {
 
 type Element = WaylandSurfaceRenderElement<GlesRenderer>;
 
+render_elements! {
+    /// What the inner window manager draws: client surfaces, scaled and clipped client windows, solid chrome quads.
+    pub InnerElement<=GlesRenderer>;
+    Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    Win=CropRenderElement<RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>>,
+    Solid=SolidColorRenderElement,
+}
+
 /// Background behind the windows.
 const CLEAR: [f32; 4] = [0.055, 0.063, 0.086, 1.0];
 
@@ -50,6 +71,9 @@ pub struct SceneRenderer {
     /// has its origin at the bottom left (the real output stays `Normal` so clients are not told to pre-rotate).
     flipped: Output,
     pub path: Box<dyn FramePath + Send>,
+    /// Stable solid-colour buffers (ids must persist for damage tracking), keyed by (window, slot).
+    solids: HashMap<u64, SolidColorBuffer>,
+    used: HashSet<u64>,
 }
 
 fn window_geometry_offset(surface: &WlSurface) -> Point<i32, smithay::utils::Logical> {
@@ -85,6 +109,8 @@ impl SceneRenderer {
             tracker: OutputDamageTracker::from_output(&flipped),
             flipped,
             path: Box::new(ShmUpload),
+            solids: HashMap::new(),
+            used: HashSet::new(),
         }
     }
 
@@ -121,6 +147,231 @@ impl SceneRenderer {
         out
     }
 
+    fn draw<E: smithay::backend::renderer::element::RenderElement<GlesRenderer>>(
+        &mut self,
+        target: &mut EGLSurface,
+        age: usize,
+        elements: &[E],
+    ) -> Result<Option<Vec<Rectangle<i32, Physical>>>, String> {
+        let mut fb = self.gles.bind(target).map_err(|e| format!("bind: {e}"))?;
+        let res = self
+            .tracker
+            .render_output(&mut self.gles, &mut fb, age, elements, CLEAR)
+            .map_err(|e| format!("render: {e:?}"))?;
+        Ok(res.damage.cloned())
+    }
+
+    fn solid(&mut self, key: u64, r: Rect, color: Color, scale: f64) -> SolidColorRenderElement {
+        self.used.insert(key);
+        let buf = self
+            .solids
+            .entry(key)
+            .or_insert_with(|| SolidColorBuffer::new((r.w.max(1), r.h.max(1)), color));
+        buf.update((r.w.max(1), r.h.max(1)), color);
+        let loc: Point<i32, Physical> =
+            Point::<f64, smithay::utils::Logical>::from((r.x as f64, r.y as f64))
+                .to_physical_precise_round(scale);
+        SolidColorRenderElement::from_buffer(buf, loc, scale, 1.0, Kind::Unspecified)
+    }
+
+    fn quads(&mut self, out: &mut Vec<InnerElement>, base: u64, quads: Vec<Quad>, scale: f64) {
+        // Front to back: later quads (glyphs) first.
+        for (i, q) in quads.into_iter().enumerate().rev() {
+            out.push(self.solid(base + i as u64, q.rect, q.color, scale).into());
+        }
+    }
+
+    /// A window's surface tree scaled by `fit_scale` about `anchor` (logical) and clipped to `clip` (logical).
+    #[allow(clippy::too_many_arguments)]
+    fn window_surface(
+        &mut self,
+        out: &mut Vec<InnerElement>,
+        surface: &WlSurface,
+        origin: Point<f64, smithay::utils::Logical>,
+        anchor: Point<f64, smithay::utils::Logical>,
+        fit_scale: f64,
+        clip: Rect,
+        scale: f64,
+    ) {
+        let loc: Point<i32, Physical> = origin.to_physical_precise_round(scale);
+        let anchor_px: Point<i32, Physical> = anchor.to_physical_precise_round(scale);
+        let clip_px: Rectangle<i32, Physical> = Rectangle::new(
+            Point::<f64, smithay::utils::Logical>::from((clip.x as f64, clip.y as f64))
+                .to_physical_precise_round(scale),
+            smithay::utils::Size::<i32, smithay::utils::Logical>::from((clip.w, clip.h))
+                .to_physical_precise_round(scale),
+        );
+        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            render_elements_from_surface_tree(
+                &mut self.gles,
+                surface,
+                loc,
+                scale,
+                1.0,
+                Kind::Unspecified,
+            );
+        for e in elems {
+            let r = RescaleRenderElement::from_element(e, anchor_px, Scale::from(fit_scale));
+            if let Some(c) = CropRenderElement::from_element(r, scale, clip_px) {
+                out.push(c.into());
+            }
+        }
+    }
+
+    fn popups_of(
+        &mut self,
+        out: &mut Vec<InnerElement>,
+        root: &WlSurface,
+        origin: Point<f64, smithay::utils::Logical>,
+        scale: f64,
+    ) {
+        for (popup, off) in PopupManager::popups_for_surface(root) {
+            let loc = origin + (off - popup.geometry().loc).to_f64();
+            let phys: Point<i32, Physical> = loc.to_physical_precise_round(scale);
+            out.extend(render_elements_from_surface_tree::<_, InnerElement>(
+                &mut self.gles,
+                popup.wl_surface(),
+                phys,
+                scale,
+                1.0,
+                Kind::Unspecified,
+            ));
+        }
+    }
+
+    fn layers_front_to_back(
+        &mut self,
+        out: &mut Vec<InnerElement>,
+        state: &State,
+        layers: &[Layer],
+        scale: f64,
+    ) {
+        for l in layers {
+            for (ls, g) in state.layers_on(*l).into_iter().rev() {
+                let origin: Point<f64, smithay::utils::Logical> = (g.x as f64, g.y as f64).into();
+                self.popups_of(out, ls.wl_surface(), origin, scale);
+                let phys: Point<i32, Physical> = origin.to_physical_precise_round(scale);
+                out.extend(render_elements_from_surface_tree::<_, InnerElement>(
+                    &mut self.gles,
+                    ls.wl_surface(),
+                    phys,
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                ));
+            }
+        }
+    }
+
+    /// Everything of the inner window manager, front to back: overlay and top layers, the task switcher, windows with
+    /// their chrome, bottom and background layers.
+    fn inner_elements(&mut self, state: &mut State) -> Vec<InnerElement> {
+        self.used.clear();
+        let scale = state.scale;
+        let now = MonotonicClock.now_ns();
+        let mut out: Vec<InnerElement> = Vec::new();
+        self.layers_front_to_back(&mut out, state, &[Layer::Overlay, Layer::Top], scale);
+        let layout = *state.inner.wm.layout();
+        let places = state.inner.wm.place();
+
+        if state.inner.switcher {
+            let cards = state.switcher_rects();
+            let focused = state.inner.wm.focused();
+            for (id, r) in cards.iter().rev() {
+                let Some(w) = state.windows.iter().find(|w| w.id == *id) else {
+                    continue;
+                };
+                let surface = w.toplevel.wl_surface().clone();
+                let accent = chrome::accent_for(&crate::inner::app_id_of(&surface));
+                let b = layout.chrome.button.max(24).min(r.w / 2);
+                let stripe = (b / 4).max(4);
+                let key = 0x1_0000_0000 + id * 64;
+                let close = Rect::new(r.right() - b, r.y, b, b);
+                let mut quads = vec![Quad {
+                    rect: close,
+                    color: chrome::CLOSE_BG,
+                }];
+                quads.extend(chrome::close_glyph(close));
+                quads.push(Quad {
+                    rect: Rect::new(r.x, r.y, r.w - b, stripe),
+                    color: accent,
+                });
+                self.quads(&mut out, key, quads, scale);
+                // live thumbnail, scaled to fit under the stripe
+                let inner = Rect::new(r.x, r.y + stripe.max(b), r.w, (r.h - stripe.max(b)).max(1));
+                let (geo, client) = client_geometry(&surface);
+                let s = (inner.w as f64 / client.0 as f64)
+                    .min(inner.h as f64 / client.1 as f64)
+                    .min(1.0);
+                let (tw, th) = (
+                    (client.0 as f64 * s).round() as i32,
+                    (client.1 as f64 * s).round() as i32,
+                );
+                let anchor: Point<f64, smithay::utils::Logical> = (
+                    (inner.x + (inner.w - tw) / 2) as f64,
+                    (inner.y + (inner.h - th) / 2) as f64,
+                )
+                    .into();
+                let origin = anchor
+                    - Point::<f64, smithay::utils::Logical>::from((geo.x as f64, geo.y as f64));
+                self.window_surface(
+                    &mut out,
+                    &surface,
+                    origin,
+                    anchor,
+                    s,
+                    Rect::new(anchor.x as i32, anchor.y as i32, tw.max(1), th.max(1)),
+                    scale,
+                );
+                let bg = if Some(*id) == focused {
+                    chrome::CARD_ACTIVE
+                } else {
+                    chrome::CARD_BG
+                };
+                out.push(self.solid(key + 40, *r, bg, scale).into());
+            }
+            out.push(
+                self.solid(0x1_0000_0000 - 1, layout.usable, chrome::SCRIM, scale)
+                    .into(),
+            );
+        }
+
+        for p in places.iter().rev().filter(|p| p.visible) {
+            let Some(v) = state.visual_of(p.id, p, now) else {
+                continue;
+            };
+            let Some(w) = state.windows.iter().find(|w| w.id == p.id) else {
+                continue;
+            };
+            let surface = w.toplevel.wl_surface().clone();
+            let accent = chrome::accent_for(&crate::inner::app_id_of(&surface));
+            let origin = State::origin_of(&v);
+            let anchor = State::anchor_of(&v);
+            self.popups_of(&mut out, &surface, origin, scale);
+            self.window_surface(
+                &mut out,
+                &surface,
+                origin,
+                anchor,
+                v.fit.scale,
+                v.content,
+                scale,
+            );
+            // chrome follows the displayed frame (the old one while a synced resize is pending)
+            let shown = crate::wm::Placement {
+                frame: v.frame,
+                ..*p
+            };
+            let quads = chrome::window_chrome(&state.inner.wm, &layout, &shown, accent);
+            self.quads(&mut out, p.id * 64, quads, scale);
+        }
+        self.layers_front_to_back(&mut out, state, &[Layer::Bottom, Layer::Background], scale);
+        let used = std::mem::take(&mut self.used);
+        self.solids.retain(|k, _| used.contains(k));
+        self.used = used;
+        out
+    }
+
     /// Draws one frame into `target`, swaps, then sends frame callbacks and presentation feedback.
     /// `vsync_ns` is the Choreographer timestamp (CLOCK_MONOTONIC) of the frame being produced.
     pub fn render_frame(
@@ -129,7 +380,6 @@ impl SceneRenderer {
         target: &mut EGLSurface,
         vsync_ns: u64,
     ) -> Result<(), String> {
-        let elements = self.elements(state);
         let (mode, scale) = (state.output.current_mode(), state.output.current_scale());
         if self.flipped.current_mode() != mode
             || self.flipped.current_scale().fractional_scale() != scale.fractional_scale()
@@ -138,13 +388,12 @@ impl SceneRenderer {
                 .change_current_state(mode, Some(Transform::Flipped180), Some(scale), None);
         }
         let age = target.buffer_age().unwrap_or(0).max(0) as usize;
-        let damage = {
-            let mut fb = self.gles.bind(target).map_err(|e| format!("bind: {e}"))?;
-            let res = self
-                .tracker
-                .render_output(&mut self.gles, &mut fb, age, &elements, CLEAR)
-                .map_err(|e| format!("render: {e:?}"))?;
-            res.damage.cloned()
+        let damage = if state.inner.active {
+            let elements = self.inner_elements(state);
+            self.draw(target, age, &elements)?
+        } else {
+            let elements = self.elements(state);
+            self.draw(target, age, &elements)?
         };
         match damage {
             Some(mut d) if !d.is_empty() => target.swap_buffers(Some(&mut d)),
@@ -171,6 +420,10 @@ impl SceneRenderer {
                 std::iter::once(s).chain(popups)
             })
             .collect();
+        let mut surfaces = surfaces;
+        if state.inner.active {
+            surfaces.extend(state.inner_layer_surfaces());
+        }
         for s in &surfaces {
             take_presentation_feedback_surface_tree(
                 s,

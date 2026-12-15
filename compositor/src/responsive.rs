@@ -285,7 +285,10 @@ pub fn decide(env: &Env, prev: Option<&Layout>) -> Layout {
     let width_px = env.width_px.max(1);
     let height_px = env.height_px.max(1);
     let scale = scale_for(env.density_dpi, width_px, env.scale_override);
-    let logical = (to_logical(width_px, scale).max(1), to_logical(height_px, scale).max(1));
+    let logical = (
+        to_logical(width_px, scale).max(1),
+        to_logical(height_px, scale).max(1),
+    );
     // dp of the window: physical / (density/160), independent of the user's scale override.
     let dp_per_px = if env.density_dpi > 0 {
         160.0 / env.density_dpi as f64
@@ -299,14 +302,39 @@ pub fn decide(env: &Env, prev: Option<&Layout>) -> Layout {
     } else {
         InputMode::Touch
     };
-    let hinge_active = matches!(env.posture, Posture::Tabletop | Posture::Book) && env.hinge.is_some();
-    let wm = wm_for(class, env.window_mode, if hinge_active { env.posture } else { Posture::Flat });
-    let dp_to_logical = |dp: i32| ((dp as f64 / scale) * (env.density_dpi.max(1) as f64 / 160.0)).round().max(1.0) as i32;
+    let hinge_active =
+        matches!(env.posture, Posture::Tabletop | Posture::Book) && env.hinge.is_some();
+    let wm = wm_for(
+        class,
+        env.window_mode,
+        if hinge_active {
+            env.posture
+        } else {
+            Posture::Flat
+        },
+    );
+    let dp_to_logical = |dp: i32| {
+        ((dp as f64 / scale) * (env.density_dpi.max(1) as f64 / 160.0))
+            .round()
+            .max(1.0) as i32
+    };
     let base = chrome_for(input, wm, env.window_mode);
     let chrome = Chrome {
-        title_h: if base.title_h == 0 { 0 } else { dp_to_logical(base.title_h) },
-        border: if base.border == 0 { 0 } else { dp_to_logical(base.border) },
-        button: if base.button == 0 { 0 } else { dp_to_logical(base.button) },
+        title_h: if base.title_h == 0 {
+            0
+        } else {
+            dp_to_logical(base.title_h)
+        },
+        border: if base.border == 0 {
+            0
+        } else {
+            dp_to_logical(base.border)
+        },
+        button: if base.button == 0 {
+            0
+        } else {
+            dp_to_logical(base.button)
+        },
     };
 
     // The keyboard covers the bottom; it replaces the bottom system inset when it is taller (it already sits above it).
@@ -377,16 +405,23 @@ mod tests {
             (420, 1080, 2.625),
             (320, 2880, 2.0),
             (440, 2880, 2.75),
-            (640, 1080, 3.0),  // 4.0 by density, capped so the logical width stays >= 360
-            (640, 360, 1.0),   // already at the minimum
-            (640, 200, 1.0),   // narrower than the minimum: scale never below 1
+            (640, 1080, 3.0), // 4.0 by density, capped so the logical width stays >= 360
+            (640, 360, 1.0),  // already at the minimum
+            (640, 200, 1.0),  // narrower than the minimum: scale never below 1
             (10_000, 8000, 4.0),
         ] {
             let got = scale_for(dpi, w, None);
-            assert!((got - want).abs() < 1.0 / 120.0 + 1e-9, "dpi {dpi} w {w}: {got} vs {want}");
+            assert!(
+                (got - want).abs() < 1.0 / 120.0 + 1e-9,
+                "dpi {dpi} w {w}: {got} vs {want}"
+            );
             assert!(((got * 120.0).round() - got * 120.0).abs() < 1e-9);
             if w >= 360 {
-                assert!(w as f64 / got >= 359.0, "logical width {} at dpi {dpi}", w as f64 / got);
+                assert!(
+                    w as f64 / got >= 359.0,
+                    "logical width {} at dpi {dpi}",
+                    w as f64 / got
+                );
             }
         }
     }
@@ -396,7 +431,10 @@ mod tests {
         assert_eq!(scale_for(420, 2880, Some(2.0)), 2.0);
         assert_eq!(scale_for(420, 2880, Some(0.2)), 1.0);
         assert_eq!(scale_for(420, 2880, Some(9.0)), 4.0);
-        assert_eq!(scale_for(420, 2880, Some(f64::NAN)), scale_for(420, 2880, None));
+        assert_eq!(
+            scale_for(420, 2880, Some(f64::NAN)),
+            scale_for(420, 2880, None)
+        );
     }
 
     #[test]
@@ -454,7 +492,13 @@ mod tests {
         assert!((p.scale - 2.625).abs() < 0.01);
         assert!(p.logical.0 >= 360);
         // Rotate: 2400 px = 914 dp -> expanded, floating
-        let l = decide(&Env { rotation: 1, ..env(2400, 1080, 420) }, Some(&p));
+        let l = decide(
+            &Env {
+                rotation: 1,
+                ..env(2400, 1080, 420)
+            },
+            Some(&p),
+        );
         assert_eq!(l.size_class, SizeClass::Expanded);
         assert_eq!(l.wm, WmMode::Floating);
         assert_eq!(l.rotation, 1);
@@ -468,30 +512,60 @@ mod tests {
         let portrait = decide(&env(1840, 2880, 320), None);
         assert_eq!(portrait.size_class, SizeClass::Expanded);
         // The same tablet in a half split: 1440 px = 720 dp -> medium, tiled
-        let half = decide(&Env { window_mode: WindowMode::SplitScreen, ..env(1440, 1840, 320) }, None);
+        let half = decide(
+            &Env {
+                window_mode: WindowMode::SplitScreen,
+                ..env(1440, 1840, 320)
+            },
+            None,
+        );
         assert_eq!(half.size_class, SizeClass::Medium);
         assert_eq!(half.wm, WmMode::Tiled);
         // A one-third split: 960 px = 480 dp -> compact
-        let third = decide(&Env { window_mode: WindowMode::SplitScreen, ..env(960, 1840, 320) }, None);
+        let third = decide(
+            &Env {
+                window_mode: WindowMode::SplitScreen,
+                ..env(960, 1840, 320)
+            },
+            None,
+        );
         assert_eq!(third.wm, WmMode::Maximized);
     }
 
     #[test]
     fn split_screen_never_floats() {
-        let l = decide(&Env { window_mode: WindowMode::SplitScreen, ..env(2880, 1840, 320) }, None);
+        let l = decide(
+            &Env {
+                window_mode: WindowMode::SplitScreen,
+                ..env(2880, 1840, 320)
+            },
+            None,
+        );
         assert_eq!(l.size_class, SizeClass::Expanded);
         assert_eq!(l.wm, WmMode::Tiled);
     }
 
     #[test]
     fn freeform_follows_the_class() {
-        let l = decide(&Env { window_mode: WindowMode::Freeform, ..env(2000, 1200, 320) }, None);
+        let l = decide(
+            &Env {
+                window_mode: WindowMode::Freeform,
+                ..env(2000, 1200, 320)
+            },
+            None,
+        );
         assert_eq!(l.wm, WmMode::Floating);
     }
 
     #[test]
     fn pip_is_maximized_without_chrome() {
-        let l = decide(&Env { window_mode: WindowMode::PictureInPicture, ..env(1200, 700, 320) }, None);
+        let l = decide(
+            &Env {
+                window_mode: WindowMode::PictureInPicture,
+                ..env(1200, 700, 320)
+            },
+            None,
+        );
         assert_eq!(l.wm, WmMode::Maximized);
         assert_eq!(l.chrome.title_h, 0);
     }
@@ -500,8 +574,17 @@ mod tests {
     fn ime_shrinks_the_usable_area_and_restores() {
         let base = env(1080, 2400, 420);
         let off = decide(&base, None);
-        let on = decide(&Env { ime_px: 900, ..base }, Some(&off));
-        assert_eq!(on.logical, off.logical, "the output does not resize for the keyboard");
+        let on = decide(
+            &Env {
+                ime_px: 900,
+                ..base
+            },
+            Some(&off),
+        );
+        assert_eq!(
+            on.logical, off.logical,
+            "the output does not resize for the keyboard"
+        );
         assert_eq!(on.scale, off.scale);
         assert!(on.usable.h < off.usable.h);
         assert_eq!(on.usable.h, off.usable.h - on.ime);
@@ -513,12 +596,23 @@ mod tests {
 
     #[test]
     fn ime_replaces_the_nav_bar_inset_rather_than_adding_to_it() {
-        let e = Env { insets: InsetsPx { bottom: 120, top: 96, ..Default::default() }, ime_px: 900, ..env(1080, 2400, 420) };
+        let e = Env {
+            insets: InsetsPx {
+                bottom: 120,
+                top: 96,
+                ..Default::default()
+            },
+            ime_px: 900,
+            ..env(1080, 2400, 420)
+        };
         let l = decide(&e, None);
         let no_ime = decide(&Env { ime_px: 0, ..e }, None);
         assert_eq!(l.usable.y, no_ime.usable.y);
         assert!(l.usable.h < no_ime.usable.h);
-        assert_eq!(l.usable.bottom(), l.logical.1 - (900.0f64 / l.scale).round() as i32);
+        assert_eq!(
+            l.usable.bottom(),
+            l.logical.1 - (900.0f64 / l.scale).round() as i32
+        );
         // A short keyboard under the nav bar inset changes nothing
         let short = decide(&Env { ime_px: 100, ..e }, None);
         assert_eq!(short.usable, no_ime.usable);
@@ -526,10 +620,26 @@ mod tests {
 
     #[test]
     fn insets_are_converted_and_never_make_the_area_empty() {
-        let e = Env { insets: InsetsPx { left: 100, top: 100, right: 100, bottom: 100 }, ..env(1000, 1000, 320) };
+        let e = Env {
+            insets: InsetsPx {
+                left: 100,
+                top: 100,
+                right: 100,
+                bottom: 100,
+            },
+            ..env(1000, 1000, 320)
+        };
         let l = decide(&e, None);
         assert_eq!(l.usable, Rect::new(50, 50, 400, 400));
-        let silly = Env { insets: InsetsPx { left: 9000, top: 9000, right: 9000, bottom: 9000 }, ..env(1000, 1000, 320) };
+        let silly = Env {
+            insets: InsetsPx {
+                left: 9000,
+                top: 9000,
+                right: 9000,
+                bottom: 9000,
+            },
+            ..env(1000, 1000, 320)
+        };
         let l = decide(&silly, None);
         assert!(l.usable.w >= 1 && l.usable.h >= 1);
     }
@@ -537,12 +647,21 @@ mod tests {
     #[test]
     fn mouse_switches_chrome_to_compact() {
         let touch = decide(&env(2880, 1840, 320), None);
-        let mouse = decide(&Env { mouse: true, ..env(2880, 1840, 320) }, Some(&touch));
+        let mouse = decide(
+            &Env {
+                mouse: true,
+                ..env(2880, 1840, 320)
+            },
+            Some(&touch),
+        );
         assert_eq!(touch.input, InputMode::Touch);
         assert_eq!(mouse.input, InputMode::Pointer);
         assert!(mouse.chrome.title_h < touch.chrome.title_h);
         assert!(mouse.chrome.border < touch.chrome.border);
-        assert_eq!(mouse.wm, touch.wm, "input mode does not change the window mode");
+        assert_eq!(
+            mouse.wm, touch.wm,
+            "input mode does not change the window mode"
+        );
         // Touch targets are at least 36 dp (320 dpi: 2 px per dp).
         assert!(touch.chrome.title_h as f64 * touch.scale / 2.0 >= 36.0);
     }
@@ -551,42 +670,88 @@ mod tests {
     fn chrome_is_in_logical_pixels_and_follows_the_scale() {
         let a = decide(&env(2880, 1840, 320), None); // scale 2 = 2 px per dp: 40 dp = 40 logical
         assert_eq!(a.chrome.title_h, 40);
-        let b = decide(&Env { scale_override: Some(1.0), ..env(2880, 1840, 320) }, None);
+        let b = decide(
+            &Env {
+                scale_override: Some(1.0),
+                ..env(2880, 1840, 320)
+            },
+            None,
+        );
         // The override changes the logical size; the chrome stays 40 dp = 80 physical px = 80 logical px at scale 1.
         assert_eq!(b.chrome.title_h, 80);
     }
 
     #[test]
     fn fold_postures() {
-        let hinge = PxRect { x: 0, y: 1100, w: 2000, h: 40 };
+        let hinge = PxRect {
+            x: 0,
+            y: 1100,
+            w: 2000,
+            h: 40,
+        };
         let flat = decide(&env(2000, 2200, 320), None);
         assert_eq!(flat.wm, WmMode::Floating);
         assert!(flat.hinge.is_none() && flat.split.is_none());
 
-        let tabletop = decide(&Env { posture: Posture::Tabletop, hinge: Some(hinge), ..env(2000, 2200, 320) }, Some(&flat));
+        let tabletop = decide(
+            &Env {
+                posture: Posture::Tabletop,
+                hinge: Some(hinge),
+                ..env(2000, 2200, 320)
+            },
+            Some(&flat),
+        );
         assert_eq!(tabletop.wm, WmMode::Tiled);
         assert_eq!(tabletop.split, Some(Axis::Vertical));
         assert_eq!(tabletop.hinge, Some(Rect::new(0, 550, 1000, 20)));
 
         let book = decide(
-            &Env { posture: Posture::Book, hinge: Some(PxRect { x: 980, y: 0, w: 40, h: 2200 }), ..env(2000, 2200, 320) },
+            &Env {
+                posture: Posture::Book,
+                hinge: Some(PxRect {
+                    x: 980,
+                    y: 0,
+                    w: 40,
+                    h: 2200,
+                }),
+                ..env(2000, 2200, 320)
+            },
             None,
         );
         assert_eq!(book.split, Some(Axis::Horizontal));
 
         // A half-open posture without a hinge rectangle is just flat.
-        let nohinge = decide(&Env { posture: Posture::Tabletop, ..env(2000, 2200, 320) }, None);
+        let nohinge = decide(
+            &Env {
+                posture: Posture::Tabletop,
+                ..env(2000, 2200, 320)
+            },
+            None,
+        );
         assert!(nohinge.split.is_none());
         assert_eq!(nohinge.wm, WmMode::Floating);
 
         // On a compact window the posture does not force tiling.
-        let small = decide(&Env { posture: Posture::Book, hinge: Some(hinge), ..env(800, 1600, 320) }, None);
+        let small = decide(
+            &Env {
+                posture: Posture::Book,
+                hinge: Some(hinge),
+                ..env(800, 1600, 320)
+            },
+            None,
+        );
         assert_eq!(small.wm, WmMode::Maximized);
     }
 
     #[test]
     fn degenerate_environments_do_not_panic_or_produce_zero_sizes() {
-        for (w, h, dpi) in [(0, 0, 0), (1, 1, 1), (-5, 100, 320), (100, 100, 100_000), (3, 4000, 160)] {
+        for (w, h, dpi) in [
+            (0, 0, 0),
+            (1, 1, 1),
+            (-5, 100, 320),
+            (100, 100, 100_000),
+            (3, 4000, 160),
+        ] {
             let l = decide(&env(w, h, dpi), None);
             assert!(l.logical.0 >= 1 && l.logical.1 >= 1);
             assert!(l.scale >= 1.0 && l.scale <= 4.0);
@@ -604,6 +769,16 @@ mod tests {
 
     #[test]
     fn rotation_is_normalised() {
-        assert_eq!(decide(&Env { rotation: 7, ..env(1000, 600, 160) }, None).rotation, 3);
+        assert_eq!(
+            decide(
+                &Env {
+                    rotation: 7,
+                    ..env(1000, 600, 160)
+                },
+                None
+            )
+            .rotation,
+            3
+        );
     }
 }
