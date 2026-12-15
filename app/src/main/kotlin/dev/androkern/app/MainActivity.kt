@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
                     val tabs = SessionRegistry.tabs
                     var setupVersion by remember { mutableStateOf(0) }
                     val account = remember(outcome, setupVersion) { TerminalSessions.account(startup.layout) }
-                    val addonController = remember { dev.androkern.app.setup.AddonController(this@MainActivity, startup.layout) }
+                    val addonController = remember { dev.androkern.app.setup.AddonController(this@MainActivity, startup.layout).also { it.syncScripts() } }
                     val backup = remember { dev.androkern.app.setup.BackupController(this@MainActivity, startup.layout).also { backupController = it } }
                     val installer = remember { dev.androkern.app.setup.InstallController(this@MainActivity, startup.layout) }
                     val current = tabs.firstOrNull { it.id == selectedId } ?: tabs.lastOrNull()

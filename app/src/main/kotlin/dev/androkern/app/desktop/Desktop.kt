@@ -16,8 +16,13 @@ object Desktop {
     /** Set by [DesktopService.start] before the service runs. */
     @Volatile var layout: Layout? = null
 
-    /** Replaced at merge time by the adapter over the installer's desktop session. */
-    @Volatile var guestFactory: GuestDesktopFactory = NotWiredGuestDesktop.factory
+    /** Builds the guest session: the installer's `DesktopSession` command run through proot. */
+    @Volatile var guestFactory: GuestDesktopFactory = { context, layout, user ->
+        if (!dev.androkern.installer.guest.DesktopSession.isInstalled(layout))
+            throw IllegalStateException("The desktop add-on is not installed (or needs a repair).")
+        CommandGuestDesktop(dev.androkern.installer.guest.DesktopSession.command(
+            dev.androkern.installer.guest.ProotConfig(java.io.File(context.applicationInfo.nativeLibraryDir), layout), user))
+    }
 
     /** True when the compositor library with the desktop API is in this build. */
     val available: Boolean get() = host.available

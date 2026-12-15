@@ -42,6 +42,9 @@ class AddonController(context: Context, private val layout: Layout) {
             })
     }
 
+    /** Rewrites the add-on's guest scripts when this app version carries newer ones (no package reinstall). */
+    fun syncScripts() { Thread({ try { runner().syncFiles() } catch (_: Exception) {} }, "addon-sync").start() }
+
     private fun launch(isRemove: Boolean, work: (AddonRunner) -> Unit) {
         if (phase is InstallPhase.Running) return
         phase = InstallPhase.Running; removing = isRemove; stage = null; lastLine = ""
