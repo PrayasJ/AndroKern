@@ -38,7 +38,11 @@ impl FrameStats {
     }
 
     fn recent(&self, now_ns: u64) -> Vec<u64> {
-        self.renders.iter().copied().filter(|t| now_ns.saturating_sub(*t) <= WINDOW_NS).collect()
+        self.renders
+            .iter()
+            .copied()
+            .filter(|t| now_ns.saturating_sub(*t) <= WINDOW_NS)
+            .collect()
     }
 
     /// Renders per second over the last two seconds; 0 when nothing was drawn recently (idle).
@@ -48,13 +52,22 @@ impl FrameStats {
             return 0.0;
         }
         let span = (r[r.len() - 1] - r[0]) as f64 / 1e9;
-        if span <= 0.0 { 0.0 } else { (r.len() - 1) as f64 / span }
+        if span <= 0.0 {
+            0.0
+        } else {
+            (r.len() - 1) as f64 / span
+        }
     }
 
     /// (p50, p95) of the time between consecutive renders in the window, in ms; idle gaps are ignored.
     pub fn frame_ms(&self, now_ns: u64) -> (f64, f64) {
         let r = self.recent(now_ns);
-        let mut d: Vec<f64> = r.windows(2).map(|w| w[1] - w[0]).filter(|g| *g <= IDLE_GAP_NS).map(|g| g as f64 / 1e6).collect();
+        let mut d: Vec<f64> = r
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .filter(|g| *g <= IDLE_GAP_NS)
+            .map(|g| g as f64 / 1e6)
+            .collect();
         d.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         (percentile(&d, 0.50), percentile(&d, 0.95))
     }
@@ -125,6 +138,10 @@ mod tests {
         s.commits = 7;
         let j = s.json(0, 2, 3);
         assert!(j.starts_with('{') && j.ends_with('}') && !j.contains('\n'));
-        assert!(j.contains("\"clients\":2") && j.contains("\"windows\":3") && j.contains("\"commits\":7"));
+        assert!(
+            j.contains("\"clients\":2")
+                && j.contains("\"windows\":3")
+                && j.contains("\"commits\":7")
+        );
     }
 }

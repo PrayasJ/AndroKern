@@ -53,17 +53,39 @@ pub struct SceneRenderer {
 }
 
 fn window_geometry_offset(surface: &WlSurface) -> Point<i32, smithay::utils::Logical> {
-    with_states(surface, |s| s.cached_state.get::<SurfaceCachedState>().current().geometry.map(|g| g.loc).unwrap_or_default())
+    with_states(surface, |s| {
+        s.cached_state
+            .get::<SurfaceCachedState>()
+            .current()
+            .geometry
+            .map(|g| g.loc)
+            .unwrap_or_default()
+    })
 }
 
 impl SceneRenderer {
     pub fn new(gles: GlesRenderer, output: &Output) -> Self {
         let flipped = Output::new(
             "androkern-render".into(),
-            smithay::output::PhysicalProperties { size: (0, 0).into(), subpixel: smithay::output::Subpixel::Unknown, make: "AndroKern".into(), model: "render".into() },
+            smithay::output::PhysicalProperties {
+                size: (0, 0).into(),
+                subpixel: smithay::output::Subpixel::Unknown,
+                make: "AndroKern".into(),
+                model: "render".into(),
+            },
         );
-        flipped.change_current_state(output.current_mode(), Some(Transform::Flipped180), Some(output.current_scale()), None);
-        Self { gles, tracker: OutputDamageTracker::from_output(&flipped), flipped, path: Box::new(ShmUpload) }
+        flipped.change_current_state(
+            output.current_mode(),
+            Some(Transform::Flipped180),
+            Some(output.current_scale()),
+            None,
+        );
+        Self {
+            gles,
+            tracker: OutputDamageTracker::from_output(&flipped),
+            flipped,
+            path: Box::new(ShmUpload),
+        }
     }
 
     /// Render elements, front to back: each window's popups, then the window itself, topmost window first.
@@ -76,22 +98,44 @@ impl SceneRenderer {
             for (popup, off) in PopupManager::popups_for_surface(surface) {
                 let loc = origin - window_geometry_offset(surface) + off - popup.geometry().loc;
                 let phys: Point<i32, Physical> = loc.to_f64().to_physical_precise_round(scale);
-                out.extend(render_elements_from_surface_tree(&mut self.gles, popup.wl_surface(), phys, scale, 1.0, Kind::Unspecified));
+                out.extend(render_elements_from_surface_tree(
+                    &mut self.gles,
+                    popup.wl_surface(),
+                    phys,
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                ));
             }
             let loc = origin - window_geometry_offset(surface);
             let phys: Point<i32, Physical> = loc.to_f64().to_physical_precise_round(scale);
-            out.extend(render_elements_from_surface_tree(&mut self.gles, surface, phys, scale, 1.0, Kind::Unspecified));
+            out.extend(render_elements_from_surface_tree(
+                &mut self.gles,
+                surface,
+                phys,
+                scale,
+                1.0,
+                Kind::Unspecified,
+            ));
         }
         out
     }
 
     /// Draws one frame into `target`, swaps, then sends frame callbacks and presentation feedback.
     /// `vsync_ns` is the Choreographer timestamp (CLOCK_MONOTONIC) of the frame being produced.
-    pub fn render_frame(&mut self, state: &mut State, target: &mut EGLSurface, vsync_ns: u64) -> Result<(), String> {
+    pub fn render_frame(
+        &mut self,
+        state: &mut State,
+        target: &mut EGLSurface,
+        vsync_ns: u64,
+    ) -> Result<(), String> {
         let elements = self.elements(state);
         let (mode, scale) = (state.output.current_mode(), state.output.current_scale());
-        if self.flipped.current_mode() != mode || self.flipped.current_scale().fractional_scale() != scale.fractional_scale() {
-            self.flipped.change_current_state(mode, Some(Transform::Flipped180), Some(scale), None);
+        if self.flipped.current_mode() != mode
+            || self.flipped.current_scale().fractional_scale() != scale.fractional_scale()
+        {
+            self.flipped
+                .change_current_state(mode, Some(Transform::Flipped180), Some(scale), None);
         }
         let age = target.buffer_age().unwrap_or(0).max(0) as usize;
         let damage = {
@@ -121,13 +165,22 @@ impl SceneRenderer {
             .iter()
             .flat_map(|w| {
                 let s = w.toplevel.wl_surface().clone();
-                let popups = PopupManager::popups_for_surface(&s).map(|(p, _)| p.wl_surface().clone()).collect::<Vec<_>>();
+                let popups = PopupManager::popups_for_surface(&s)
+                    .map(|(p, _)| p.wl_surface().clone())
+                    .collect::<Vec<_>>();
                 std::iter::once(s).chain(popups)
             })
             .collect();
         for s in &surfaces {
-            take_presentation_feedback_surface_tree(s, &mut feedback, |_, _| Some(output.clone()), |_, _| FeedbackKind::Vsync);
-            send_frames_surface_tree(s, &output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
+            take_presentation_feedback_surface_tree(
+                s,
+                &mut feedback,
+                |_, _| Some(output.clone()),
+                |_, _| FeedbackKind::Vsync,
+            );
+            send_frames_surface_tree(s, &output, time, Some(Duration::ZERO), |_, _| {
+                Some(output.clone())
+            });
         }
         feedback.presented::<_, Monotonic>(time, refresh, 0, FeedbackKind::Vsync);
         Ok(())

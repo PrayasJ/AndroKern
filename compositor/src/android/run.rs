@@ -27,7 +27,9 @@ pub fn run_thread(shared: Arc<Shared>, socket_dir: String) {
     if let Err(e) = run(&shared, &socket_dir) {
         error!("compositor stopped: {e}");
     }
-    shared.windows.store(0, std::sync::atomic::Ordering::Relaxed);
+    shared
+        .windows
+        .store(0, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
@@ -40,7 +42,8 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let sock_path = PathBuf::from(socket_dir).join("wayland-0");
     // A stale socket from a killed run would make bind fail.
     let _ = std::fs::remove_file(&sock_path);
-    let listener = ListeningSocket::bind_absolute(sock_path.clone()).map_err(|e| format!("socket: {e}"))?;
+    let listener =
+        ListeningSocket::bind_absolute(sock_path.clone()).map_err(|e| format!("socket: {e}"))?;
     info!("listening on {}", sock_path.display());
 
     // xkb data comes with the guest (xkb-data): <rootfs>/usr/share/X11/xkb, where socket_dir is <rootfs>/tmp/xdg.
@@ -61,10 +64,26 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
             Some(ns) => ns.div_ceil(1_000_000).min(i32::MAX as u64) as i32,
         };
         let mut fds = [
-            libc::pollfd { fd: display.backend().poll_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: listener.as_raw_fd(), events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: shared.wake_fd(), events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: vsync.tick_fd() as RawFd, events: libc::POLLIN, revents: 0 },
+            libc::pollfd {
+                fd: display.backend().poll_fd().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: listener.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: shared.wake_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: vsync.tick_fd() as RawFd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
         ];
         // SAFETY: fds is a valid array of 4 pollfd.
         let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout_ms) };
@@ -74,7 +93,10 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
 
         // New clients.
         while let Some(stream) = listener.accept().map_err(|e| format!("accept: {e}"))? {
-            match dh.clone().insert_client(stream, new_client_state(shared.clients.clone())) {
+            match dh
+                .clone()
+                .insert_client(stream, new_client_state(shared.clients.clone()))
+            {
                 Ok(_) => info!("client connected"),
                 Err(e) => warn!("client rejected: {e}"),
             }
@@ -84,7 +106,13 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         for cmd in shared.drain() {
             match cmd {
                 Cmd::Stop => running = false,
-                Cmd::SetSurface { window, width, height, dpi, hz } => {
+                Cmd::SetSurface {
+                    window,
+                    width,
+                    height,
+                    dpi,
+                    hz,
+                } => {
                     surface = None; // drop the old EGL surface first
                     match window {
                         Some(w) => match egl::window_surface(&egl_parts, w) {
@@ -96,11 +124,25 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                     state.set_output((width, height), dpi, hz);
                 }
                 Cmd::Resize { width, height, dpi } => {
-                    let hz = state.output.current_mode().map(|m| m.refresh as f32 / 1000.0).unwrap_or(60.0);
+                    let hz = state
+                        .output
+                        .current_mode()
+                        .map(|m| m.refresh as f32 / 1000.0)
+                        .unwrap_or(60.0);
                     state.set_output((width, height), dpi, hz);
                 }
-                Cmd::Touch { action, id, x, y, time_ms } => state.touch_event(action, id, x, y, time_ms),
-                Cmd::Key { keycode, down, time_ms } => state.key_event(keycode, down, time_ms),
+                Cmd::Touch {
+                    action,
+                    id,
+                    x,
+                    y,
+                    time_ms,
+                } => state.touch_event(action, id, x, y, time_ms),
+                Cmd::Key {
+                    keycode,
+                    down,
+                    time_ms,
+                } => state.key_event(keycode, down, time_ms),
             }
         }
 
@@ -108,7 +150,9 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         if let Err(e) = display.dispatch_clients(&mut state) {
             return Err(format!("dispatch: {e}"));
         }
-        shared.windows.store(state.windows.len(), std::sync::atomic::Ordering::Relaxed);
+        shared
+            .windows
+            .store(state.windows.len(), std::sync::atomic::Ordering::Relaxed);
 
         // Pacing. Changes ask for a vsync; the vsync (or the loss timeout) renders.
         let now = clock.now_ns();
@@ -130,7 +174,11 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                 if let Err(e) = scene.render_frame(&mut state, target, ts) {
                     error!("render: {e}");
                 }
-                state.stats.lock().unwrap_or_else(|e| e.into_inner()).record_render(clock.now_ns());
+                state
+                    .stats
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .record_render(clock.now_ns());
                 drew = true;
             }
             pacer.rendered(); // with no surface there is nothing to draw until one is attached

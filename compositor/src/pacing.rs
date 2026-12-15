@@ -14,7 +14,10 @@ pub struct MonotonicClock;
 
 impl Clock for MonotonicClock {
     fn now_ns(&self) -> u64 {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
         // SAFETY: clock_gettime writes into the struct we own.
         unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
         ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
@@ -38,7 +41,11 @@ pub struct Pacer {
 
 impl Pacer {
     pub fn new(lost_after_ns: u64) -> Self {
-        Self { state: State::Idle, dirty: false, lost_after_ns }
+        Self {
+            state: State::Idle,
+            dirty: false,
+            lost_after_ns,
+        }
     }
 
     pub fn state(&self) -> State {
@@ -121,7 +128,10 @@ mod tests {
         let c = FakeClock(Cell::new(0));
         let mut p = Pacer::new(100 * MS);
         assert!(p.mark_dirty(c.now_ns()), "first change requests a vsync");
-        assert!(!p.mark_dirty(c.now_ns()), "second change reuses the pending request");
+        assert!(
+            !p.mark_dirty(c.now_ns()),
+            "second change reuses the pending request"
+        );
         assert!(matches!(p.state(), State::Waiting { .. }));
         assert!(p.on_vsync(), "renders because dirty");
         p.rendered();

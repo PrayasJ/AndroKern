@@ -24,7 +24,8 @@ struct CbData {
 unsafe extern "C" fn on_frame(frame_time_nanos: i64, data: *mut c_void) {
     // SAFETY: `data` is the CbData the vsync thread leaked for its whole lifetime.
     let cb = &*(data as *const CbData);
-    cb.ts.store(frame_time_nanos.max(0) as u64, Ordering::Release);
+    cb.ts
+        .store(frame_time_nanos.max(0) as u64, Ordering::Release);
     cb.pending.store(false, Ordering::Release);
     eventfd_signal(cb.tick);
 }
@@ -57,19 +58,30 @@ impl Vsync {
                     let _ = tx.send(Err("AChoreographer_getInstance returned null".into()));
                     return;
                 }
-                let cb: &'static CbData = Box::leak(Box::new(CbData { tick: tick_fd, ts: ts2, pending: Arc::new(AtomicBool::new(false)) }));
+                let cb: &'static CbData = Box::leak(Box::new(CbData {
+                    tick: tick_fd,
+                    ts: ts2,
+                    pending: Arc::new(AtomicBool::new(false)),
+                }));
                 let cb_ptr = cb as *const CbData as *mut c_void;
                 // SAFETY: the request fd outlives the looper registration (owned by `Vsync`, which joins this thread first).
                 let req_borrowed = unsafe { std::os::fd::BorrowedFd::borrow_raw(req_fd) };
                 let choreo = choreographer as usize;
-                let added = looper.add_fd_with_callback(req_borrowed, FdEvent::INPUT, move |_fd, _ev| {
-                    eventfd_drain(req_fd);
-                    if !cb.pending.swap(true, Ordering::AcqRel) {
-                        // SAFETY: called on the looper thread that owns this choreographer.
-                        unsafe { ndk_sys::AChoreographer_postFrameCallback64(choreo as *mut _, Some(on_frame), cb_ptr) };
-                    }
-                    true
-                });
+                let added =
+                    looper.add_fd_with_callback(req_borrowed, FdEvent::INPUT, move |_fd, _ev| {
+                        eventfd_drain(req_fd);
+                        if !cb.pending.swap(true, Ordering::AcqRel) {
+                            // SAFETY: called on the looper thread that owns this choreographer.
+                            unsafe {
+                                ndk_sys::AChoreographer_postFrameCallback64(
+                                    choreo as *mut _,
+                                    Some(on_frame),
+                                    cb_ptr,
+                                )
+                            };
+                        }
+                        true
+                    });
                 if added.is_err() {
                     let _ = tx.send(Err("ALooper_addFd failed".into()));
                     return;
@@ -83,7 +95,14 @@ impl Vsync {
             })
             .map_err(|e| format!("spawn vsync: {e}"))?;
         match rx.recv() {
-            Ok(Ok(looper)) => Ok(Vsync { request, tick, ts, stop, looper, thread: Some(thread) }),
+            Ok(Ok(looper)) => Ok(Vsync {
+                request,
+                tick,
+                ts,
+                stop,
+                looper,
+                thread: Some(thread),
+            }),
             Ok(Err(e)) => Err(e),
             Err(_) => Err("vsync thread died during start".into()),
         }
@@ -101,7 +120,11 @@ impl Vsync {
 
     /// Consumes a delivered vsync, returning its timestamp.
     pub fn take(&self) -> Option<u64> {
-        if eventfd_drain(self.tick.as_raw_fd()) { Some(self.ts.load(Ordering::Acquire)) } else { None }
+        if eventfd_drain(self.tick.as_raw_fd()) {
+            Some(self.ts.load(Ordering::Acquire))
+        } else {
+            None
+        }
     }
 }
 

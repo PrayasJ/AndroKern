@@ -31,15 +31,29 @@ pub fn layout(output: (i32, i32), n: usize) -> Vec<Placement> {
         return Vec::new();
     }
     let mut out = Vec::with_capacity(n);
-    out.push(Placement { rect: Rect { x: 0, y: 0, w: ow, h: oh }, maximized: true });
-    let (fw, fh) = ((ow * FLOAT_NUM / FLOAT_DEN).max(1), (oh * FLOAT_NUM / FLOAT_DEN).max(1));
+    out.push(Placement {
+        rect: Rect {
+            x: 0,
+            y: 0,
+            w: ow,
+            h: oh,
+        },
+        maximized: true,
+    });
+    let (fw, fh) = (
+        (ow * FLOAT_NUM / FLOAT_DEN).max(1),
+        (oh * FLOAT_NUM / FLOAT_DEN).max(1),
+    );
     // Room left for cascading, in whole steps (at least one slot so the modulo below is defined).
     let slots = (((ow - fw).min(oh - fh) / STEP) + 1).max(1);
     for i in 1..n {
         let off = ((i as i32 - 1) % slots) * STEP;
         let x = (STEP + off).min(ow - fw).max(0);
         let y = (STEP + off).min(oh - fh).max(0);
-        out.push(Placement { rect: Rect { x, y, w: fw, h: fh }, maximized: false });
+        out.push(Placement {
+            rect: Rect { x, y, w: fw, h: fh },
+            maximized: false,
+        });
     }
     out
 }
@@ -62,7 +76,18 @@ mod tests {
     #[test]
     fn first_window_is_maximized() {
         let l = layout((2880, 1840), 1);
-        assert_eq!(l, vec![Placement { rect: Rect { x: 0, y: 0, w: 2880, h: 1840 }, maximized: true }]);
+        assert_eq!(
+            l,
+            vec![Placement {
+                rect: Rect {
+                    x: 0,
+                    y: 0,
+                    w: 2880,
+                    h: 1840
+                },
+                maximized: true
+            }]
+        );
     }
 
     #[test]

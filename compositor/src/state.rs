@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use log::{info, warn};
+use smithay::backend::renderer::utils::on_commit_buffer_handler;
 use smithay::delegate_compositor;
 use smithay::delegate_data_device;
 use smithay::delegate_fractional_scale;
@@ -30,18 +31,24 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DisplayHandle, Resource};
 use smithay::utils::{Serial, Transform, SERIAL_COUNTER};
 use smithay::wayland::buffer::BufferHandler;
-use smithay::wayland::compositor::{with_states, CompositorClientState, CompositorHandler, CompositorState};
-use smithay::wayland::fractional_scale::{with_fractional_scale, FractionalScaleHandler, FractionalScaleManagerState};
+use smithay::wayland::compositor::{
+    with_states, CompositorClientState, CompositorHandler, CompositorState,
+};
+use smithay::wayland::fractional_scale::{
+    with_fractional_scale, FractionalScaleHandler, FractionalScaleManagerState,
+};
 use smithay::wayland::output::{OutputHandler, OutputManagerState};
 use smithay::wayland::presentation::PresentationState;
 use smithay::wayland::selection::data_device::{
-    set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
+    set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
+    ServerDndGrabHandler,
 };
 use smithay::wayland::selection::SelectionHandler;
-use smithay::wayland::shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState};
+use smithay::wayland::shell::xdg::{
+    PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+};
 use smithay::wayland::shm::{ShmHandler, ShmState};
 use smithay::wayland::viewporter::ViewporterState;
-use smithay::backend::renderer::utils::on_commit_buffer_handler;
 
 use crate::layout::{layout, Rect};
 use crate::stats::FrameStats;
@@ -100,15 +107,30 @@ pub fn snap_scale(s: f64) -> f64 {
 
 /// Android density (dpi) to a compositor scale: 160 dpi is 1.0.
 pub fn scale_for_dpi(dpi: i32) -> f64 {
-    if dpi <= 0 { 1.0 } else { snap_scale(dpi as f64 / 160.0) }
+    if dpi <= 0 {
+        1.0
+    } else {
+        snap_scale(dpi as f64 / 160.0)
+    }
 }
 
 impl State {
     /// `xkb_root` is searched for keyboard data when the environment does not provide it (see `keyboard`).
-    pub fn new(dh: &DisplayHandle, size_px: (i32, i32), dpi: i32, refresh_hz: f32, xkb_root: Option<&str>) -> State {
+    pub fn new(
+        dh: &DisplayHandle,
+        size_px: (i32, i32),
+        dpi: i32,
+        refresh_hz: f32,
+        xkb_root: Option<&str>,
+    ) -> State {
         let output = Output::new(
             "android-0".into(),
-            PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: "AndroKern".into(), model: "Display".into() },
+            PhysicalProperties {
+                size: (0, 0).into(),
+                subpixel: Subpixel::Unknown,
+                make: "AndroKern".into(),
+                model: "Display".into(),
+            },
         );
         let _ = output.create_global::<State>(dh);
         let mut seat_state = SeatState::new();
@@ -144,7 +166,10 @@ impl State {
     }
 
     pub fn logical_size(&self) -> (i32, i32) {
-        ((self.size_px.0 as f64 / self.scale).round() as i32, (self.size_px.1 as f64 / self.scale).round() as i32)
+        (
+            (self.size_px.0 as f64 / self.scale).round() as i32,
+            (self.size_px.1 as f64 / self.scale).round() as i32,
+        )
     }
 
     /// New physical size, density or refresh rate: updates the output, tells clients their preferred scale and
@@ -153,8 +178,16 @@ impl State {
         self.size_px = (size_px.0.max(1), size_px.1.max(1));
         self.scale = scale_for_dpi(dpi);
         let hz = if refresh_hz >= 1.0 { refresh_hz } else { 60.0 };
-        let mode = Mode { size: self.size_px.into(), refresh: (hz * 1000.0).round() as i32 };
-        self.output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(self.scale)), Some((0, 0).into()));
+        let mode = Mode {
+            size: self.size_px.into(),
+            refresh: (hz * 1000.0).round() as i32,
+        };
+        self.output.change_current_state(
+            Some(mode),
+            Some(Transform::Normal),
+            Some(Scale::Fractional(self.scale)),
+            Some((0, 0).into()),
+        );
         self.output.set_preferred(mode);
         let scale = self.scale;
         for w in &self.windows {
@@ -162,7 +195,10 @@ impl State {
         }
         self.relayout();
         self.dirty = true;
-        info!("output {}x{} px, scale {:.3}, {:.1} Hz", self.size_px.0, self.size_px.1, self.scale, hz);
+        info!(
+            "output {}x{} px, scale {:.3}, {:.1} Hz",
+            self.size_px.0, self.size_px.1, self.scale, hz
+        );
     }
 
     /// Applies the layout policy and sends configures for windows whose size or state changed.
@@ -174,8 +210,16 @@ impl State {
             let active = i == top;
             w.toplevel.with_pending_state(|s| {
                 s.size = Some((p.rect.w, p.rect.h).into());
-                if p.maximized { s.states.set(xdg_toplevel::State::Maximized) } else { s.states.unset(xdg_toplevel::State::Maximized) };
-                if active { s.states.set(xdg_toplevel::State::Activated) } else { s.states.unset(xdg_toplevel::State::Activated) };
+                if p.maximized {
+                    s.states.set(xdg_toplevel::State::Maximized)
+                } else {
+                    s.states.unset(xdg_toplevel::State::Maximized)
+                };
+                if active {
+                    s.states.set(xdg_toplevel::State::Activated)
+                } else {
+                    s.states.unset(xdg_toplevel::State::Activated)
+                };
             });
             if w.toplevel.is_initial_configure_sent() {
                 w.toplevel.send_pending_configure();
@@ -194,7 +238,11 @@ impl State {
 
     /// Brings the window owning `surface` to the top.
     pub fn raise(&mut self, surface: &WlSurface) {
-        if let Some(i) = self.windows.iter().position(|w| w.toplevel.wl_surface() == surface) {
+        if let Some(i) = self
+            .windows
+            .iter()
+            .position(|w| w.toplevel.wl_surface() == surface)
+        {
             if i + 1 != self.windows.len() {
                 let w = self.windows.remove(i);
                 self.windows.push(w);
@@ -221,7 +269,9 @@ fn add_keyboard(seat: &mut Seat<State>, xkb_root: Option<&str>) {
 }
 
 fn announce_scale(surface: &WlSurface, scale: f64) {
-    with_states(surface, |states| with_fractional_scale(states, |fs| fs.set_preferred_scale(scale)));
+    with_states(surface, |states| {
+        with_fractional_scale(states, |fs| fs.set_preferred_scale(scale))
+    });
 }
 
 // ---------------------------------------------------------------- compositor, buffers, shm
@@ -236,7 +286,8 @@ impl CompositorHandler for State {
             Some(c) => &c.compositor,
             // Every client is inserted with ClientState (see the accept loop); anything else is a bug, not a crash.
             None => {
-                static FALLBACK: std::sync::OnceLock<CompositorClientState> = std::sync::OnceLock::new();
+                static FALLBACK: std::sync::OnceLock<CompositorClientState> =
+                    std::sync::OnceLock::new();
                 FALLBACK.get_or_init(CompositorClientState::default)
             }
         }
@@ -309,7 +360,15 @@ impl XdgShellHandler for State {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         announce_scale(surface.wl_surface(), self.scale);
-        self.windows.push(Win { toplevel: surface.clone(), rect: Rect { x: 0, y: 0, w: 0, h: 0 } });
+        self.windows.push(Win {
+            toplevel: surface.clone(),
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 0,
+                h: 0,
+            },
+        });
         self.relayout();
         // relayout only sends for windows that already had their first configure; this is the first one.
         surface.send_configure();
@@ -332,7 +391,12 @@ impl XdgShellHandler for State {
         self.dirty = true;
     }
 
-    fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
+    fn reposition_request(
+        &mut self,
+        surface: PopupSurface,
+        positioner: PositionerState,
+        token: u32,
+    ) {
         surface.with_pending_state(|s| {
             s.geometry = positioner.get_geometry();
             s.positioner = positioner;
@@ -358,7 +422,10 @@ delegate_presentation!(State);
 
 /// Per-client data for a freshly accepted connection; `count` tracks how many clients are connected.
 pub fn new_client_state(count: Arc<AtomicUsize>) -> Arc<ClientState> {
-    Arc::new(ClientState { compositor: CompositorClientState::default(), count })
+    Arc::new(ClientState {
+        compositor: CompositorClientState::default(),
+        count,
+    })
 }
 
 #[cfg(test)]

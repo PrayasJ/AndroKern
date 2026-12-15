@@ -25,7 +25,11 @@ fn init_logging() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         #[cfg(target_os = "android")]
-        android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("AndroKernCompositor"));
+        android_logger::init_once(
+            android_logger::Config::default()
+                .with_max_level(log::LevelFilter::Info)
+                .with_tag("AndroKernCompositor"),
+        );
         // Panics go to logcat with their location; `guard` then keeps them from reaching the JVM.
         std::panic::set_hook(Box::new(|info| error!("PANIC: {info}")));
     });
@@ -53,16 +57,25 @@ fn with_handle(h: jlong, f: impl FnOnce(&Shared)) {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_CompositorBridge_nativeVersion(env: JNIEnv, _class: JClass) -> jstring {
+pub extern "system" fn Java_dev_androkern_app_CompositorBridge_nativeVersion(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
     guard("nativeVersion", std::ptr::null_mut(), || {
         init_logging();
         info!("compositor library {} loaded", crate::version());
-        env.new_string(crate::version()).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        env.new_string(crate::version())
+            .map(|s| s.into_raw())
+            .unwrap_or(std::ptr::null_mut())
     })
 }
 
 #[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStart(mut env: JNIEnv, _class: JClass, socket_dir: JString) -> jlong {
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStart(
+    mut env: JNIEnv,
+    _class: JClass,
+    socket_dir: JString,
+) -> jlong {
     guard("nativeStart", 0, || {
         init_logging();
         let dir: String = match env.get_string(&socket_dir) {
@@ -86,7 +99,9 @@ fn start(dir: String) -> jlong {
         }
     };
     let for_thread = shared.clone();
-    let thread = std::thread::Builder::new().name("ak-compositor".into()).spawn(move || crate::android::run::run_thread(for_thread, dir));
+    let thread = std::thread::Builder::new()
+        .name("ak-compositor".into())
+        .spawn(move || crate::android::run::run_thread(for_thread, dir));
     match thread {
         Ok(t) => {
             *shared.thread.lock().unwrap_or_else(|e| e.into_inner()) = Some(t);
@@ -107,11 +122,26 @@ fn start(_dir: String) -> jlong {
 
 #[no_mangle]
 pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeSetSurface(
-    env: JNIEnv, _class: JClass, h: jlong, surface: JObject, width: jint, height: jint, dpi: jint, hz: jfloat,
+    env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    surface: JObject,
+    width: jint,
+    height: jint,
+    dpi: jint,
+    hz: jfloat,
 ) {
     guard("nativeSetSurface", (), || {
         let window = window_from(&env, &surface);
-        with_handle(h, |s| s.push(Cmd::SetSurface { window, width, height, dpi, hz }));
+        with_handle(h, |s| {
+            s.push(Cmd::SetSurface {
+                window,
+                width,
+                height,
+                dpi,
+                hz,
+            })
+        });
     })
 }
 
@@ -130,34 +160,85 @@ fn window_from(_env: &JNIEnv, _surface: &JObject) -> Option<NativeSurface> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeResize(_env: JNIEnv, _class: JClass, h: jlong, width: jint, height: jint, dpi: jint) {
-    guard("nativeResize", (), || with_handle(h, |s| s.push(Cmd::Resize { width, height, dpi })))
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeTouch(
-    _env: JNIEnv, _class: JClass, h: jlong, action: jint, pointer_id: jint, x: jfloat, y: jfloat,
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeResize(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    width: jint,
+    height: jint,
+    dpi: jint,
 ) {
-    guard("nativeTouch", (), || with_handle(h, |s| s.push(Cmd::Touch { action, id: pointer_id, x, y, time_ms: now_ms() })))
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeKey(
-    _env: JNIEnv, _class: JClass, h: jlong, keycode: jint, down: jboolean, _meta_state: jint,
-) {
-    guard("nativeKey", (), || with_handle(h, |s| s.push(Cmd::Key { keycode, down: down != 0, time_ms: now_ms() })))
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStats(env: JNIEnv, _class: JClass, h: jlong) -> jstring {
-    guard("nativeStats", std::ptr::null_mut(), || {
-        let json = table().get(h as u64).map(|s| s.stats_json(MonotonicClock.now_ns())).unwrap_or_else(|| "{}".to_string());
-        env.new_string(json).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+    guard("nativeResize", (), || {
+        with_handle(h, |s| s.push(Cmd::Resize { width, height, dpi }))
     })
 }
 
 #[no_mangle]
-pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStop(_env: JNIEnv, _class: JClass, h: jlong) {
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeTouch(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    action: jint,
+    pointer_id: jint,
+    x: jfloat,
+    y: jfloat,
+) {
+    guard("nativeTouch", (), || {
+        with_handle(h, |s| {
+            s.push(Cmd::Touch {
+                action,
+                id: pointer_id,
+                x,
+                y,
+                time_ms: now_ms(),
+            })
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeKey(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    keycode: jint,
+    down: jboolean,
+    _meta_state: jint,
+) {
+    guard("nativeKey", (), || {
+        with_handle(h, |s| {
+            s.push(Cmd::Key {
+                keycode,
+                down: down != 0,
+                time_ms: now_ms(),
+            })
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStats(
+    env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+) -> jstring {
+    guard("nativeStats", std::ptr::null_mut(), || {
+        let json = table()
+            .get(h as u64)
+            .map(|s| s.stats_json(MonotonicClock.now_ns()))
+            .unwrap_or_else(|| "{}".to_string());
+        env.new_string(json)
+            .map(|s| s.into_raw())
+            .unwrap_or(std::ptr::null_mut())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStop(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+) {
     guard("nativeStop", (), || stop(h as u64))
 }
 
@@ -199,7 +280,10 @@ mod tests {
         assert!(table().get(h).is_some());
         stop(h);
         assert!(table().get(h).is_none());
-        assert!(matches!(s.drain().as_slice(), [Cmd::Stop]), "stop was queued for the thread");
+        assert!(
+            matches!(s.drain().as_slice(), [Cmd::Stop]),
+            "stop was queued for the thread"
+        );
         stop(h);
     }
 

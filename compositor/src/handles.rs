@@ -10,7 +10,9 @@ pub struct HandleTable<T> {
 
 impl<T> Default for HandleTable<T> {
     fn default() -> Self {
-        Self { inner: Mutex::new((0, HashMap::new())) }
+        Self {
+            inner: Mutex::new((0, HashMap::new())),
+        }
     }
 }
 
@@ -25,11 +27,20 @@ impl<T> HandleTable<T> {
     }
 
     pub fn get(&self, id: u64) -> Option<Arc<T>> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).1.get(&id).cloned()
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .1
+            .get(&id)
+            .cloned()
     }
 
     pub fn remove(&self, id: u64) -> Option<Arc<T>> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).1.remove(&id)
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .1
+            .remove(&id)
     }
 
     pub fn len(&self) -> usize {
@@ -66,7 +77,11 @@ mod tests {
         let ids: Vec<u64> = (0..8)
             .map(|i| {
                 let t = t.clone();
-                std::thread::spawn(move || (0..100).map(|j| t.insert(Arc::new(i * 100 + j))).collect::<Vec<_>>())
+                std::thread::spawn(move || {
+                    (0..100)
+                        .map(|j| t.insert(Arc::new(i * 100 + j)))
+                        .collect::<Vec<_>>()
+                })
             })
             .flat_map(|h| h.join().unwrap())
             .collect();

@@ -18,10 +18,30 @@ pub type NativeSurface = ndk::native_window::NativeWindow;
 pub type NativeSurface = ();
 
 pub enum Cmd {
-    SetSurface { window: Option<NativeSurface>, width: i32, height: i32, dpi: i32, hz: f32 },
-    Resize { width: i32, height: i32, dpi: i32 },
-    Touch { action: i32, id: i32, x: f32, y: f32, time_ms: u32 },
-    Key { keycode: i32, down: bool, time_ms: u32 },
+    SetSurface {
+        window: Option<NativeSurface>,
+        width: i32,
+        height: i32,
+        dpi: i32,
+        hz: f32,
+    },
+    Resize {
+        width: i32,
+        height: i32,
+        dpi: i32,
+    },
+    Touch {
+        action: i32,
+        id: i32,
+        x: f32,
+        y: f32,
+        time_ms: u32,
+    },
+    Key {
+        keycode: i32,
+        down: bool,
+        time_ms: u32,
+    },
     Stop,
 }
 
@@ -74,19 +94,30 @@ impl Shared {
 
     /// Queues a command for the compositor thread and wakes it.
     pub fn push(&self, cmd: Cmd) {
-        self.cmds.lock().unwrap_or_else(|e| e.into_inner()).push_back(cmd);
+        self.cmds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push_back(cmd);
         eventfd_signal(self.wake_fd());
     }
 
     /// Takes everything queued so far, in order, and clears the wake-up.
     pub fn drain(&self) -> Vec<Cmd> {
         eventfd_drain(self.wake_fd());
-        self.cmds.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect()
+        self.cmds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain(..)
+            .collect()
     }
 
     pub fn stats_json(&self, now_ns: u64) -> String {
         let s = self.stats.lock().unwrap_or_else(|e| e.into_inner());
-        s.json(now_ns, self.clients.load(Ordering::Relaxed), self.windows.load(Ordering::Relaxed))
+        s.json(
+            now_ns,
+            self.clients.load(Ordering::Relaxed),
+            self.windows.load(Ordering::Relaxed),
+        )
     }
 }
 
@@ -95,7 +126,11 @@ mod tests {
     use super::*;
 
     fn poll_readable(fd: RawFd) -> bool {
-        let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        let mut p = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
         unsafe { libc::poll(&mut p, 1, 0) == 1 && p.revents & libc::POLLIN != 0 }
     }
 
@@ -103,14 +138,29 @@ mod tests {
     fn push_wakes_and_drain_preserves_order_and_clears_the_wake() {
         let s = Shared::new().unwrap();
         assert!(!poll_readable(s.wake_fd()), "idle: nothing to wake for");
-        s.push(Cmd::Resize { width: 1, height: 2, dpi: 3 });
-        s.push(Cmd::Key { keycode: 30, down: true, time_ms: 5 });
+        s.push(Cmd::Resize {
+            width: 1,
+            height: 2,
+            dpi: 3,
+        });
+        s.push(Cmd::Key {
+            keycode: 30,
+            down: true,
+            time_ms: 5,
+        });
         s.push(Cmd::Stop);
         assert!(poll_readable(s.wake_fd()));
         let cmds = s.drain();
         assert_eq!(cmds.len(), 3);
         assert!(matches!(cmds[0], Cmd::Resize { width: 1, .. }));
-        assert!(matches!(cmds[1], Cmd::Key { keycode: 30, down: true, .. }));
+        assert!(matches!(
+            cmds[1],
+            Cmd::Key {
+                keycode: 30,
+                down: true,
+                ..
+            }
+        ));
         assert!(matches!(cmds[2], Cmd::Stop));
         assert!(!poll_readable(s.wake_fd()), "wake cleared after drain");
         assert!(s.drain().is_empty());
@@ -122,6 +172,9 @@ mod tests {
         s.clients.store(2, Ordering::Relaxed);
         s.windows.store(1, Ordering::Relaxed);
         let j = s.stats_json(0);
-        assert!(j.contains("\"clients\":2") && j.contains("\"windows\":1"), "{j}");
+        assert!(
+            j.contains("\"clients\":2") && j.contains("\"windows\":1"),
+            "{j}"
+        );
     }
 }
