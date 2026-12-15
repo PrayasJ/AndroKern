@@ -27,8 +27,8 @@ class AddonRunnerTest {
         val layout = newLayout()
         val store = StateStore(File(layout.state, "state.json")).also { st -> st.update { if (base) it.with("install.base", "done") else it } }
         val events = mutableListOf<String>()
-        fun addon(keep: Set<String> = emptySet()) = AddonRunner(
-            layout, store, Journal(File(layout.state, "journal.log")), catalog.guiXfce, keep, File("/lib"), runner,
+        fun addon(keep: Set<String> = emptySet(), cat: Catalog = catalog) = AddonRunner(
+            layout, store, Journal(File(layout.state, "journal.log")), cat.guiXfce, keep, File("/lib"), runner,
             object : AddonEvents { override fun stageStarted(stage: AddonStage) { events += stage.name } }, freeBytes = { free })
     }
 
@@ -131,5 +131,82 @@ class AddonRunnerTest {
         for (bad in listOf("file=a|/etc/passwd|755", "file=a|/opt/androkern/../x|755", "file=../a|/opt/androkern/a|755", "file=a|/opt/androkern/a|777", "file=a|/opt/androkern/a")) {
             assertFailsWith<dev.androkern.installer.catalog.CatalogException>(bad) { parse(bad) }
         }
+    }
+
+    /** The shipped catalog with one more package in the desktop add-on (a newer app version). */
+    private fun catalogWith(vararg extra: String) = Catalog { path ->
+        val text = File(catalogDir, path).readText()
+        if (path == "addons/gui-xfce.conf") text + extra.joinToString("") { "\npackage=$it" } else text
+    }
+
+    private fun installLine(script: String) = script.lines().first { "apt-get install" in it }
+
+    @Test fun anUnchangedCatalogNeedsNoRepair() {
+        val e = Env(catalog); e.addon().install()
+        assertFalse(e.addon().needsRepair())
+        assertFalse(e.addon().repairIsUnverified())
+        assertTrue(e.addon().missingPackages().isEmpty())
+    }
+
+    @Test fun aNewerCatalogWithANewPackageInstallsOnlyThatPackageAndRecordsIt() {
+        val e = Env(catalog); e.addon().install()
+        val newer = catalogWith("htop")
+        val a = e.addon(cat = newer)
+        assertTrue(a.needsRepair())
+        assertEquals(listOf("htop"), a.missingPackages())
+        a.repair()
+        val line = installLine(e.runner.scripts.last())
+        assertTrue(line.endsWith("htop"), line)
+        assertFalse("xfce4" in line, line)
+        assertFalse(e.addon(cat = newer).needsRepair())
+        assertTrue("htop" in e.store.load().get("component.gui-xfce.packages")!!)
+    }
+
+    @Test fun repairRunsTheSameStagesAsInstallAndChecksSpaceFirst() {
+        val e = Env(catalog); e.addon().install()
+        e.events.clear()
+        e.addon(cat = catalogWith("htop")).repair()
+        assertEquals(listOf("PREFLIGHT", "PACKAGES", "FINALIZE"), e.events)
+        val low = Env(catalog, free = 150L shl 20); low.addon().also { low.store.update { s -> s.with("addon.gui-xfce", "done").with("component.gui-xfce.packages", "x") } }
+        val before = low.runner.scripts.size
+        assertFailsWith<InsufficientSpaceException> { low.addon(cat = catalogWith("htop")).repair() }
+        assertEquals(before, low.runner.scripts.size)
+    }
+
+    @Test fun aFailedRepairChangesNothingAndTheNextRunContinues() {
+        val e = Env(catalog); e.addon().install()
+        val newer = catalogWith("htop", "ncdu")
+        val failing = Env(catalog, Fake(fail = true))
+        failing.store.update { s -> s.with("install.base", "done").with("addon.gui-xfce", "done").with("component.gui-xfce.packages", e.store.load().get("component.gui-xfce.packages")!!) }
+        assertFailsWith<AddonException> { failing.addon(cat = newer).repair() }
+        assertTrue(failing.addon(cat = newer).needsRepair())
+        // the retry (a working runner on the same state) installs exactly the two missing packages
+        val ok = Env(catalog)
+        ok.store.update { s -> s.with("install.base", "done").with("addon.gui-xfce", "done").with("component.gui-xfce.packages", e.store.load().get("component.gui-xfce.packages")!!) }
+        ok.addon(cat = newer).repair()
+        val line = installLine(ok.runner.scripts.last())
+        assertTrue("htop" in line && "ncdu" in line && "xfce4" !in line, line)
+        assertFalse(ok.addon(cat = newer).needsRepair())
+    }
+
+    @Test fun anInstallFromBeforeTheListWasRecordedIsRepairedOnceThenSettled() {
+        val e = Env(catalog)
+        e.store.update { s -> s.with("addon.gui-xfce", "done") } // legacy: no packages record
+        val a = e.addon()
+        assertTrue(a.needsRepair()); assertTrue(a.repairIsUnverified())
+        a.repair()
+        assertFalse(e.addon().needsRepair()); assertFalse(e.addon().repairIsUnverified())
+    }
+
+    @Test fun removalAfterARepairAlsoHandsTheNewPackagesBackAndClearsTheRecord() {
+        val e = Env(catalog); e.addon().install()
+        val newer = catalogWith("htop")
+        e.addon(cat = newer).repair()
+        e.addon(keep = setOf("libzstd1"), cat = newer).remove()
+        val script = e.runner.scripts.last()
+        assertTrue("apt-mark auto" in script && "htop" in script && "autoremove --purge" in script)
+        assertFalse(e.addon(cat = newer).isInstalled)
+        assertEquals(null, e.store.load().get("component.gui-xfce.packages"))
+        assertFalse(e.addon(cat = newer).needsRepair())
     }
 }
