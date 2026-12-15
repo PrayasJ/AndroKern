@@ -63,7 +63,7 @@ private val AkShapes = Shapes(extraSmall = androidx.compose.foundation.shape.Rou
     medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
 
 @Composable
-fun AndroKernTheme(dark: Boolean = true, content: @Composable () -> Unit) {
+fun AndroKernTheme(dark: Boolean = true, controller: ThemeController? = null, content: @Composable () -> Unit) {
     val c = if (dark) AkDark else AkLight
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = c.acc, onPrimary = c.accInk, primaryContainer = c.accTint, onPrimaryContainer = c.acc,
@@ -72,7 +72,7 @@ fun AndroKernTheme(dark: Boolean = true, content: @Composable () -> Unit) {
         outline = c.line, outlineVariant = c.line, error = c.red, errorContainer = c.redTint, onError = c.bg,
         surfaceContainer = c.surf, surfaceContainerHigh = c.surf2, surfaceContainerLow = c.surf,
     )
-    CompositionLocalProvider(LocalAk provides c) {
+    CompositionLocalProvider(LocalAk provides c, LocalThemeController provides (controller ?: LocalThemeController.current)) {
         MaterialTheme(colorScheme = scheme, typography = AkType, shapes = AkShapes, content = content)
     }
 }

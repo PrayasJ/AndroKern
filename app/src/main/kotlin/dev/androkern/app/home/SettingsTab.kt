@@ -23,6 +23,7 @@ fun SettingsTab(report: Report, onShareReport: () -> Unit, layout: dev.androkern
     val c = Ak.colors
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Settings", color = c.text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        AppearanceCard()
         AkCard {
             Text("Report", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("Diagnostics for a bug report. Nothing is sent automatically; you choose where it goes.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)

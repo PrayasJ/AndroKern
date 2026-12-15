@@ -59,8 +59,17 @@ class MainActivity : ComponentActivity() {
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         val sub = if (debuggable) intent.getStringExtra("root")?.takeIf { Regex("[A-Za-z0-9_-]+").matches(it) } else null
         startup = if (sub != null) Startup(this, java.io.File(filesDir, sub)) else Startup(this)
+        val themeCtl = dev.androkern.app.ui.ThemeController(startup.layout)
         setContent {
-            dev.androkern.app.ui.AndroKernTheme {
+            val systemDark = (androidx.compose.ui.platform.LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val dark = themeCtl.setting.isDark(systemDark)
+            androidx.compose.runtime.LaunchedEffect(dark) {
+                // System-bar icons follow the chosen theme (not Android's): light icons on dark, dark icons on light.
+                val style = if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            dev.androkern.app.ui.AndroKernTheme(dark = dark, controller = themeCtl) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var outcomeOrNull by remember { mutableStateOf<Startup.Outcome?>(null) }
                     var startLines by remember { mutableStateOf(listOf("checking layout…")) }
