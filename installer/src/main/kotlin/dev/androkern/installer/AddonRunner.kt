@@ -1,0 +1,95 @@
+package dev.androkern.installer
+
+import dev.androkern.installer.catalog.Addon
+import dev.androkern.installer.exec.CommandRunner
+import dev.androkern.installer.guest.GuestScripts
+import dev.androkern.installer.guest.Proot
+import dev.androkern.installer.guest.ProotConfig
+import java.io.File
+
+enum class AddonStage(val title: String) { PREFLIGHT("Checking space"), PACKAGES("Installing packages"), FINALIZE("Finishing") }
+
+interface AddonEvents {
+    fun stageStarted(stage: AddonStage) {}
+    fun line(text: String) {}
+}
+
+class AddonException(message: String) : Exception(message)
+
+/**
+ * Installs or removes an optional add-on (such as the XFCE desktop) on top of a finished base install.
+ * Install is one idempotent apt transaction (rerunning after a failure or kill just continues), and the state key
+ * `addon.<id>=done` is written only after it succeeded. Removal purges only packages that the add-on added: anything the
+ * base system or the chosen shell needs ([keep]) stays, and `home/` is never touched.
+ */
+class AddonRunner(
+    private val layout: Layout,
+    private val store: StateStore,
+    private val journal: Journal,
+    private val addon: Addon,
+    /** Packages of the base system and the user's shell: never removed with the add-on. */
+    private val keep: Set<String>,
+    private val nativeLibDir: File,
+    private val runner: CommandRunner,
+    private val events: AddonEvents = object : AddonEvents {},
+    private val freeBytes: () -> Long = { layout.root.usableSpace },
+) {
+    private val proot get() = ProotConfig(nativeLibDir, layout)
+    private val key = "addon.${addon.id}"
+    private val snapshot get() = "/var/lib/androkern/${addon.id}.manual-before"
+
+    val isInstalled: Boolean get() = store.load().get(key) == "done"
+    private val baseInstalled: Boolean get() = store.load().get("install.base") == "done"
+
+    fun install() {
+        if (!baseInstalled) throw AddonException("Install the base system first.")
+        if (isInstalled) return
+        val op = "addon-install-${addon.id}-${System.currentTimeMillis()}"
+        journal.begin(op, "install add-on ${addon.id}")
+        try {
+            events.stageStarted(AddonStage.PREFLIGHT)
+            val needMb = addon.diskMb.toLong() + 200
+            val haveMb = freeBytes() / (1024 * 1024)
+            if (haveMb < needMb) throw InsufficientSpaceException(needMb, haveMb)
+
+            events.stageStarted(AddonStage.PACKAGES); journal.step(op, AddonStage.PACKAGES.name)
+            // apt marks an already-installed library as "manual" when it is named in an install command, so remember what
+            // was manual before; removal needs it to put the marks back. Kept inside the rootfs so it travels with it.
+            guestRoot("set -eu\nmkdir -p /var/lib/androkern\n[ -f $snapshot ] || apt-mark showmanual | sort > $snapshot\n" + GuestScripts.aptInstall(addon.packages))
+
+            events.stageStarted(AddonStage.FINALIZE); journal.step(op, AddonStage.FINALIZE.name)
+            store.update { it.with(key, "done").with("component.${addon.id}", "1") }
+            journal.commit(op)
+        } catch (e: Throwable) {
+            journal.abort(op, e.message ?: e.javaClass.simpleName)
+            throw e
+        }
+    }
+
+    fun remove() {
+        if (!isInstalled) return
+        val op = "addon-remove-${addon.id}-${System.currentTimeMillis()}"
+        journal.begin(op, "remove add-on ${addon.id}")
+        try {
+            // Mark the add-on's packages "auto" (unless they were manual before it, or the base needs them) and let apt
+            // remove whatever nothing depends on any more. Nothing is purged by name, so core libraries and anything the
+            // user installed later stay; apt itself refuses a removal that would break dependencies.
+            val toAuto = addon.packages.filter { it !in keep }
+            guestRoot(
+                "set -eu\nexport DEBIAN_FRONTEND=noninteractive\n" +
+                    "[ -f $snapshot ] || { echo 'no pre-install snapshot; refusing to guess what to remove' >&2; exit 1; }\n" +
+                    "for p in ${toAuto.joinToString(" ")}; do grep -qx \"\$p\" $snapshot || apt-mark auto \"\$p\" >/dev/null || true; done\n" +
+                    "apt-get autoremove --purge -y\napt-get clean\nrm -f $snapshot\n")
+            store.update { it.with(key, null).with("component.${addon.id}", null) }
+            journal.commit(op)
+        } catch (e: Throwable) {
+            journal.abort(op, e.message ?: e.javaClass.simpleName)
+            throw e
+        }
+    }
+
+    private fun guestRoot(script: String) {
+        val r = runner.run(Proot.asRoot(proot, listOf("/bin/bash", "-c", script)), null, 3600) { events.line(it) }
+        if (!r.ok) throw AddonException("guest command exited ${r.exitCode}: ${r.output.takeLast(300)}")
+    }
+}

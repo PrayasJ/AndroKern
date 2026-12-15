@@ -79,7 +79,7 @@ Exit: app launches, creates layout, runs a no-op migration, survives kill -9 mid
 - Session manager: terminal and GUI session types; foreground service with notification; graceful shutdown (SIGTERM, flush, sync); multiple sessions/tabs.
 - **Terminal session:** PTY + terminal view (evaluate Termux terminal libraries, license check, vs Rust `alacritty_terminal`/`vte`), extra-keys row, hardware keyboard modifiers, resize with IME inset.
 - Phantom process killer: detect and guide (adb/developer-options instructions) with a clear help screen; foreground service type.
-- **Backup/restore v1:** export/import of `home/` (optionally rootfs) to a user-chosen folder via Storage Access Framework, checksummed, with prompts before migrations.
+- **Backup/restore v1:** export/import of `home/` (optionally rootfs) to a user-chosen folder via Storage Access Framework, checksummed, with prompts before migrations. Built as a streaming engine with staging-then-swap, so Phase 7c (device-to-device migration) reuses it.
 - `doctor`/`tune` commands, apt-update guidance, package-manager compatibility range check.
 
 Exit: fresh install to a working Debian shell on both devices in a few steps (account created, zsh + Oh My Zsh + plugins installed, p10k wizard offered; terminal-only by default, with the desktop add-on offered as a separate step); backup, wipe, restore verified; app update (`adb install -r`) keeps data and sessions restart cleanly.
@@ -155,6 +155,29 @@ Goal: the app can check GitHub Releases for newer versions and install them safe
 
 Exit: a release published on GitHub is detected, verified, installed and migrated on both devices with data intact, and a deliberately bad release (wrong hash/signature) is rejected.
 
+## Phase 7c: Migrate to another device (local transfer, after backup/restore is solid)
+
+Goal: move your Linux setup to a new phone or tablet without any cloud: two devices running AndroKern on the same Wi-Fi find each other, you confirm on both, choose what to bring, and it transfers directly.
+
+- **Flow:** on the old device "Transfer to another device"; on the new device "Receive from another device". The sender shows a QR code and a short 6-digit code; the receiver scans or types it. Both screens then show the other device's name and the same verification words ("Brave Ark -> OnePlus 13, check that both show: maple-river-seven") and the transfer starts only after **both** users confirm.
+- **Discovery and connection:** local network only. Discovery with Android NSD (mDNS, `_androkern._tcp`); fallback when the router isolates clients or there is no Wi-Fi: Wi-Fi Direct or one device's hotspot. Nothing goes through the internet or any server, no telemetry.
+- **Security:** TLS with a per-session self-signed certificate whose fingerprint travels in the QR code (or is derived from the short code through a PAKE such as SPAKE2 when scanning is not possible), so a device that merely knows the Wi-Fi cannot join or read it. The code expires after about 2 minutes, a few wrong attempts lock the session, the sender is strictly read-only (it never deletes or changes anything), and a transfer never starts without an explicit confirm on both sides. The account password is never sent as such; the guest's password hash lives in `/etc/shadow` and only travels if the user chooses to bring the system.
+- **Choose what to transfer** (a checklist with sizes, estimated time and a free-space check on the receiver before anything starts):
+  - Home folder, with a per-folder pick (for example everything except `Downloads`).
+  - Shell and dotfiles (zsh, Oh My Zsh, Powerlevel10k config) on their own, for people who only want their setup.
+  - The installed system (rootfs, including installed packages), or **just the package list** so the new device reinstalls the same packages fresh (smaller, and works across Debian versions).
+  - The desktop add-on and its settings.
+  - App settings and layout preferences.
+  - Sensitive items (SSH keys, GPG keys, browser profiles, saved passwords in tools) are listed separately and are off by default, each with a warning.
+- **Transfer engine:** reuses the backup/restore format and staging-then-swap logic from Phase 2 (so it is built once and tested twice). Streaming archive in chunks with a per-chunk checksum and an overall SHA-256, resumable by offset after a Wi-Fi drop or a screen-off, progress with speed and time left, pause and cancel. Runs in a foreground service with a Wi-Fi lock and a wake lock so it survives the screen turning off.
+- **Safe on the receiving side:** everything is written to a staging area and verified first; the existing data is swapped out only at the end and kept as `*.before-restore` until the user deletes it. A failed or cancelled transfer leaves the new device exactly as it was.
+- **Compatibility handshake:** both sides exchange app version, data schema, CPU architecture and Debian version. The receiver must support the sender's schema (otherwise "update the app on the new device first"); a system (rootfs) transfer needs the same architecture, otherwise only home, dotfiles and the package list are offered.
+- **Edge cases:** different Android versions and user ids (files are re-owned by the new app's id on extraction); symlink and hard-link conversion by proot; very large homes (warn, allow selecting a subset); receiver low on space (refuse before starting, say how much is needed); both devices in a call, in battery saver or with Wi-Fi sleep policy (guidance screen).
+- **Design:** about 8 screens to add to the design boards (choose role, pairing with code/QR, confirm with verification words, choose what to transfer, progress, interrupted/resume, done with summary, errors), phone and tablet.
+- **Tests:** two real devices on one Wi-Fi (Brave Ark and OnePlus 13), plus loopback integration tests in CI with two app instances; wrong code, expired code, router that blocks device-to-device traffic, Wi-Fi dropped and resumed mid-transfer, process killed mid-transfer on either side, receiver out of space, tampered chunk (must be rejected), user cancels on either side, version mismatch.
+
+Exit: a full migration (home, dotfiles, system) between the two test devices completes with a checksum-verified result; an interrupted transfer resumes; a deliberately tampered or wrong-code attempt is rejected; neither device loses data on cancel or failure.
+
 ## Phase 8: Post-v1 research and expansion
 
 - Zero-copy buffer path (dmabuf / AHardwareBuffer from guest GPU client; tawc `android_wlegl` and Termux:X11 AHardwareBuffer ideas) to remove the CPU copy.
@@ -182,6 +205,7 @@ Proposed, to be set against measured Local Desktop/Tessera baselines on the two 
 | Signing key lost or changed | Generated with user approval, backed up from day one |
 | Brave Ark software unfinished / no update promise | Use OnePlus 13 as primary; treat the tablet as a second target |
 | Auto-updater installs a bad or malicious APK | sha256 + pinned signing cert + HTTPS, Android's same-signature rule, downgrade refusal, tested bad-release rejection |
+| Migration transfer intercepted or accepted by the wrong device | PAKE/pinned-fingerprint TLS, short-lived code, explicit confirm with verification words on both devices, sender read-only, staging then atomic swap |
 | Scope creep (Wayland protocols, Xwayland) | Phase exits are measurable; extras deferred to Phase 8 |
 
 ## Verification (end to end)

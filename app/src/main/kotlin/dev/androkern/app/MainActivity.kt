@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
                     val tabs = SessionRegistry.tabs
                     var setupVersion by remember { mutableStateOf(0) }
                     val account = remember(outcome, setupVersion) { TerminalSessions.account(startup.layout) }
+                    val addonController = remember { dev.androkern.app.setup.AddonController(this@MainActivity, startup.layout) }
                     val installer = remember { dev.androkern.app.setup.InstallController(this@MainActivity, startup.layout) }
                     val current = tabs.firstOrNull { it.id == selectedId } ?: tabs.lastOrNull()
                     fun newTab() { account?.let { selectedId = SessionRegistry.open(this@MainActivity, startup.layout, it).id } }
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity() {
                                 showTerminal = true
                             },
                             onShareReport = { shareReport(outcome) },
+                            addon = { dev.androkern.app.setup.AddonCard(addonController) },
                         ) {
                             startup.leaveSafeMode()
                             outcome = startup.run()
@@ -98,7 +100,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun Screen(outcome: Startup.Outcome, account: dev.androkern.app.terminal.GuestAccount?, onOpenTerminal: (String) -> Unit, onShareReport: () -> Unit, onLeaveSafeMode: () -> Unit) {
+private fun Screen(outcome: Startup.Outcome, account: dev.androkern.app.terminal.GuestAccount?, onOpenTerminal: (String) -> Unit, onShareReport: () -> Unit, addon: @androidx.compose.runtime.Composable () -> Unit, onLeaveSafeMode: () -> Unit) {
     Column(Modifier.safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState())) {
         Text("AndroKern", style = MaterialTheme.typography.headlineMedium)
         Text("Phase 1 skeleton: storage layers, migrations, doctor", style = MaterialTheme.typography.bodyMedium)
@@ -119,7 +121,9 @@ private fun Screen(outcome: Startup.Outcome, account: dev.androkern.app.terminal
         Spacer(Modifier.height(16.dp))
         if (account != null && outcome is Startup.Outcome.Ready) {
             Button(onClick = { onOpenTerminal(account.user) }) { Text("Open terminal (${account.user}, ${account.shell})") }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(24.dp))
+            addon()
+            Spacer(Modifier.height(24.dp))
         }
         Button(onClick = onShareReport) { Text("Share report (nothing is sent automatically)") }
     }
