@@ -15,6 +15,7 @@ Inputs: `RESEARCH.md` (findings, sections 1-22) and `BASELINE.md` (architecture,
 - Min Android 13; test devices OnePlus 13 (SD 8 Elite, Adreno 830, Android 15) and Brave Ark tablet (SD 8s Gen 3, Android 15, desktop mode).
 - Data in app-private storage, prompted backups; sideload now, F-Droid-style repo later; one permanent signing key; no telemetry.
 - Update-safe layered storage (runtime / rootfs / home), schema-versioned migrations, safe mode (BASELINE.md section 11).
+- App theme: **dark by default**, ignoring the system setting; Settings has an Appearance choice (Dark, Light, Follow system), saved on the device and applied at once. Designed in `PhoneSettingsTheme*` and `TabletSettingsTheme*`.
 
 ## Current environment (checked read-only)
 

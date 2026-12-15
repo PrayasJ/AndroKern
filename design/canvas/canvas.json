@@ -183,6 +183,20 @@
       "x": 0,
       "y": 10420
     },
+    "PhoneSettingsTheme.dc.html": {
+      "h": 1040,
+      "title": "Phone: appearance setting",
+      "w": 1362,
+      "x": 0,
+      "y": 48660
+    },
+    "PhoneSettingsThemeLight.dc.html": {
+      "h": 1040,
+      "title": "Phone: appearance setting, light theme",
+      "w": 1362,
+      "x": 0,
+      "y": 49800
+    },
     "PhoneStates.dc.html": {
       "h": 1040,
       "title": "Phone: errors and special states",
@@ -406,6 +420,20 @@
       "w": 1280,
       "x": 4300,
       "y": 27860
+    },
+    "TabletSettingsTheme.dc.html": {
+      "h": 1190,
+      "title": "Tablet: appearance setting",
+      "w": 1500,
+      "x": 0,
+      "y": 50940
+    },
+    "TabletSettingsThemeLight.dc.html": {
+      "h": 1190,
+      "title": "Tablet: appearance setting, light theme",
+      "w": 1500,
+      "x": 0,
+      "y": 52230
     },
     "TabletSetup.dc.html": {
       "h": 800,
@@ -635,7 +663,11 @@
     "PhoneKeepRunning.dc.html",
     "PhoneKeepRunningLight.dc.html",
     "TabletKeepRunning.dc.html",
-    "TabletKeepRunningLight.dc.html"
+    "TabletKeepRunningLight.dc.html",
+    "PhoneSettingsTheme.dc.html",
+    "PhoneSettingsThemeLight.dc.html",
+    "TabletSettingsTheme.dc.html",
+    "TabletSettingsThemeLight.dc.html"
   ],
   "pages": [],
   "title": "AndroKern: logo and screen concepts",
