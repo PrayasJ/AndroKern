@@ -38,3 +38,18 @@ Why the settings: `WLR_BACKENDS=wayland` (we are the host), `WLR_RENDERER=pixman
 4. Session against the S3 spike compositor (or the new one): create the socket in `rootfs/tmp/xdg/wayland-0`, then run the command from `DesktopSession.command` (or in the guest `su -l <user> -c /opt/androkern/bin/androkern-session`). Expect a full-screen labwc window with a panel and desktop; `pkill -TERM -f androkern-session` must end labwc within about 5 s and print `ended (status 0)`.
 5. nested pixman performance and whether `WLR_RENDERER=pixman` at the tablet's resolution is acceptable (frame rate with `weston-simple-shm` inside the session); if not, try `WLR_RENDERER=gles2` (needs EGL through Zink on our wl_shm host: unproven).
 6. Removal: remove the add-on; `rootfs/opt/androkern` is gone, `rootfs/opt/androkern-gpu` (if present) and the home are untouched.
+
+## Managed components and desktop settings
+
+- **Add-on repair.** The add-on records the package list it was installed with (`component.gui-xfce.packages`). A newer
+  catalog that lists more packages shows "Update available" in the Desktop card; "Update desktop" installs only the missing
+  packages (same stages, same journal, free-space check), refreshes the scripts, and records the new list. An install made
+  before the list existed is checked once with the same idempotent apt run.
+- **GPU acceleration.** `catalog/components/gpu-mesa.conf` pins the Mesa tarball (release `gpu-mesa-<version>` of this
+  repository, sha256 and size). `GpuComponentRunner` downloads it resumably, unpacks it with Android's tar under proot into
+  `/opt/.gpu-mesa.staging`, verifies `VERSION`, the Vulkan ICD and `lib/`, then renames the old tree to `/opt/androkern-gpu.prev`
+  and the new one into place (rolling back on a failed check). State key `component.gpu-mesa=<version>`. Removing it deletes
+  only that directory. If the release asset does not exist (HTTP 404) the card says so and offers "Try again"; the desktop keeps
+  working in software. Publishing: see `runtime/mesa/README.md`.
+- **Desktop scale.** State key `desktop.scale` (`auto`, `1`, `2`, `3`; absent = auto), set in Settings > Desktop, read when the
+  desktop session starts (`Desktop.guestFactory`). Auto = density / 160 in quarter steps (2.5 on the Brave Ark).

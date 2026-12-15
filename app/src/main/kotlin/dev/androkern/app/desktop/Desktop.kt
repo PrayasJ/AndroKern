@@ -22,7 +22,8 @@ object Desktop {
             throw IllegalStateException("The desktop add-on is not installed (or needs a repair).")
         CommandGuestDesktop(dev.androkern.installer.guest.DesktopSession.command(
             dev.androkern.installer.guest.ProotConfig(java.io.File(context.applicationInfo.nativeLibraryDir), layout), user,
-            mapOf("ANDROKERN_SCALE" to guestScale(context.resources.displayMetrics.densityDpi).toString(),
+            mapOf("ANDROKERN_SCALE" to dev.androkern.app.setup.DesktopScale.env(dev.androkern.app.setup.DesktopScale.resolve(
+                    dev.androkern.app.setup.DesktopSettings(layout).scale, context.resources.displayMetrics.densityDpi)),
                 "ANDROKERN_SIZE" to context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds.let { "${it.width()}x${it.height()}" })))
     }
 

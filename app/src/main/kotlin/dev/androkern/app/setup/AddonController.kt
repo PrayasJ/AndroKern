@@ -29,6 +29,22 @@ class AddonController(context: Context, private val layout: Layout) {
 
     val freeMb: Long get() = layout.root.usableSpace / (1024 * 1024)
 
+    /** The optional GPU stack (private Mesa) that goes on top of the desktop; it has its own install, update and removal. */
+    val gpu = GpuController(app, layout, catalog)
+
+    /** Packages a newer catalog asks for that this install does not have (empty when up to date). */
+    var missing by mutableStateOf<List<String>>(emptyList()); private set
+    /** True when [missing] is only "unknown" (an install from before the package list was recorded). */
+    var repairUnverified by mutableStateOf(false); private set
+    var repairing by mutableStateOf(false); private set
+    val needsRepair: Boolean get() = installed && missing.isNotEmpty()
+
+    init { refreshRepair() }
+
+    private fun refreshRepair() {
+        try { val r = runner(); missing = r.missingPackages(); repairUnverified = r.repairIsUnverified() } catch (_: Exception) {}
+    }
+
     private fun runner(): AddonRunner {
         val store = StateStore(layout)
         val shell = if (store.load().get("account.shell") == "zsh") catalog.zsh else catalog.bash
@@ -45,13 +61,14 @@ class AddonController(context: Context, private val layout: Layout) {
     /** Rewrites the add-on's guest scripts when this app version carries newer ones (no package reinstall). */
     fun syncScripts() { Thread({ try { runner().syncFiles() } catch (_: Exception) {} }, "addon-sync").start() }
 
-    private fun launch(isRemove: Boolean, work: (AddonRunner) -> Unit) {
+    private fun launch(isRemove: Boolean, isRepair: Boolean = false, work: (AddonRunner) -> Unit) {
         if (phase is InstallPhase.Running) return
-        phase = InstallPhase.Running; removing = isRemove; stage = null; lastLine = ""
+        phase = InstallPhase.Running; removing = isRemove; repairing = isRepair; stage = null; lastLine = ""
         Thread({
             try {
                 val r = runner(); work(r)
                 installed = r.isInstalled
+                refreshRepair()
                 phase = InstallPhase.Done
             } catch (e: Throwable) {
                 phase = InstallPhase.Failed(e.message ?: e.javaClass.simpleName)
@@ -61,5 +78,7 @@ class AddonController(context: Context, private val layout: Layout) {
 
     fun install() = launch(false) { it.install() }
     fun remove() = launch(true) { it.remove() }
+    /** Installs the packages a newer app version added to the desktop (only those), then refreshes the scripts. */
+    fun repair() = launch(false, isRepair = true) { it.repair() }
     fun dismiss() { if (phase !is InstallPhase.Running) phase = InstallPhase.Idle }
 }

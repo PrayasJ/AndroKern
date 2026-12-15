@@ -67,6 +67,18 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
             else -> if (c.installed) {
                 Text("The desktop packages are installed and ready. Your files and the terminal are not affected.", style = MaterialTheme.typography.bodyMedium)
                 if (!desktopReady) InfoNote("The desktop view itself is still in development; for now nothing opens it.")
+                if (c.needsRepair) {
+                    // A newer app version asks for more packages than this install has: offer to add exactly those.
+                    val shown = c.missing.take(4).joinToString(", ") + if (c.missing.size > 4) ", and ${c.missing.size - 4} more" else ""
+                    InfoNote(
+                        if (c.repairUnverified) "This desktop was set up by an older version. Updating checks it and installs anything missing; nothing is removed."
+                        else "Update available: this version adds $shown. Your files are not affected.",
+                    )
+                    val enoughForRepair = c.freeMb >= 400
+                    AkButton("Update desktop", c::repair, Modifier.fillMaxWidth(), enabled = enoughForRepair)
+                    if (!enoughForRepair) Text("Not enough free space.", color = colors.red, style = MaterialTheme.typography.bodySmall)
+                }
+                GpuSection(c.gpu)
                 AkButton("Remove desktop packages", { confirmRemove = true }, Modifier.fillMaxWidth(), kind = BtnKind.Tonal)
             } else {
                 Text("A full XFCE desktop for when you want more than a terminal. Add it now or leave it for later.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
@@ -104,13 +116,15 @@ private fun Working(c: AddonController) {
     } else {
         val stages = AddonStage.values()
         val current = c.stage?.ordinal ?: 0
-        Text("Setting up the desktop", style = MaterialTheme.typography.titleSmall)
+        Text(if (c.repairing) "Updating the desktop" else "Setting up the desktop", style = MaterialTheme.typography.titleSmall)
         Column {
             for (s in stages) {
                 val state = when { s.ordinal < current -> StageState.Done; s.ordinal == current -> StageState.Active; else -> StageState.Pending }
                 val detail = when (s) {
                     AddonStage.PREFLIGHT -> "${c.freeMb} MB free"
-                    AddonStage.PACKAGES -> a.packages.take(2).joinToString(", ") + ", and ${a.packages.size - 2} more"
+                    AddonStage.PACKAGES -> (if (c.repairing) c.missing else a.packages).let { l ->
+                        if (l.size <= 2) l.joinToString(", ") else l.take(2).joinToString(", ") + ", and ${l.size - 2} more"
+                    }
                     AddonStage.FINALIZE -> null
                 }
                 StageRow(s.title, state, detail)
