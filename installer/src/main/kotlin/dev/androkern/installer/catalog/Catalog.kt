@@ -87,6 +87,29 @@ data class Addon(
     }
 }
 
+/** A downloadable guest component (the private Mesa build) that unpacks to one directory under /opt. */
+data class GpuComponent(
+    val id: String, val name: String, val version: String, val requires: String,
+    val url: String, val sha256: String, val size: Long, val diskMb: Int, val extractTo: String,
+) {
+    /** [extractTo] without the leading slash, relative to the guest root. */
+    val extractRel: String get() = extractTo.removePrefix("/")
+
+    companion object {
+        fun parse(c: ConfFile): GpuComponent {
+            val sha = c.req("sha256")
+            if (!SHA256.matches(sha)) throw CatalogException("sha256 must be 64 lowercase hex characters")
+            val size = c.req("size").toLongOrNull()?.takeIf { it > 0 } ?: throw CatalogException("size must be a positive number")
+            val to = c.req("extract.to")
+            // exactly /opt/<name>: the swap renames that one directory, so nothing else may be touched
+            if (!Regex("^/opt/[A-Za-z0-9][A-Za-z0-9._-]*$").matches(to)) throw CatalogException("extract.to must be /opt/<name>: $to")
+            val version = c.req("version").also { if (!Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$").matches(it)) throw CatalogException("bad version '$it'") }
+            return GpuComponent(id(c), c.req("name"), version, c.req("requires"), httpsUrl("url", c.req("url")), sha, size,
+                c.req("disk.mb").toIntOrNull() ?: throw CatalogException("disk.mb must be a number"), to)
+        }
+    }
+}
+
 /** A git checkout pinned to a commit; the installer verifies HEAD equals [commit] after cloning. */
 data class GitComponent(val name: String, val url: String, val commit: String, val dest: String)
 
@@ -130,6 +153,7 @@ data class FontSet(val id: String, val name: String, val baseUrl: String, val li
 class Catalog(private val reader: (String) -> String) {
     val debian: Distro by lazy { Distro.parse(ConfFile.parse(reader("distros/debian.conf"))) }
     val guiXfce: Addon by lazy { Addon.parse(ConfFile.parse(reader("addons/gui-xfce.conf")), reader).also { if (it.requires != debian.id) throw CatalogException("add-on requires unknown distro ${it.requires}") } }
+    val gpuMesa: GpuComponent by lazy { GpuComponent.parse(ConfFile.parse(reader("components/gpu-mesa.conf"))).also { if (it.requires != guiXfce.id) throw CatalogException("component requires unknown add-on ${it.requires}") } }
     val zsh: ShellProfile by lazy { ShellProfile.parse(ConfFile.parse(reader("shells/zsh.conf"))) }
     val bash: ShellProfile by lazy { ShellProfile.parse(ConfFile.parse(reader("shells/bash.conf"))) }
     val fonts: FontSet by lazy { FontSet.parse(ConfFile.parse(reader("fonts.conf"))) }

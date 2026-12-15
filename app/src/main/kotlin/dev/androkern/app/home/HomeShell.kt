@@ -48,7 +48,7 @@ fun HomeShell(
                     Dest.Home -> HomeScreen(account, debianVersion, report, tabs, addon, layout, wide, onOpenTerminal, onOpenTab, onOpenSessions = { dest = Dest.Sessions }, desktop = desktop)
                     Dest.Sessions -> SessionsTab(tabs, account, onOpenTab, onCloseTab, onNewSession, desktop)
                     Dest.Backups -> BackupCard(backup, sessionsOpen = tabs.isNotEmpty(), onBackup = onBackup, onRestore = onRestore)
-                    Dest.Settings -> SettingsTab(report, onShareReport)
+                    Dest.Settings -> SettingsTab(report, onShareReport, layout)
                 }
             }
         }

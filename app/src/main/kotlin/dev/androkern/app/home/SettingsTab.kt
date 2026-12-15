@@ -19,7 +19,7 @@ import dev.androkern.app.ui.MonoFamily
 import dev.androkern.installer.Report
 
 @Composable
-fun SettingsTab(report: Report, onShareReport: () -> Unit) {
+fun SettingsTab(report: Report, onShareReport: () -> Unit, layout: dev.androkern.installer.Layout? = null) {
     val c = Ak.colors
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Settings", color = c.text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -28,6 +28,7 @@ fun SettingsTab(report: Report, onShareReport: () -> Unit) {
             Text("Diagnostics for a bug report. Nothing is sent automatically; you choose where it goes.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
             AkButton("Share report", onShareReport, Modifier.fillMaxWidth(), BtnKind.Tonal)
         }
+        if (layout != null) DesktopSettingsCard(layout)
         KeepRunningCard()
         ReportView("Doctor", report)
         AkCard {

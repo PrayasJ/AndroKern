@@ -39,6 +39,9 @@ class AddonRunner(
     private val snapshot get() = "/var/lib/androkern/${addon.id}.manual-before"
 
     val isInstalled: Boolean get() = store.load().get(key) == "done"
+
+    /** State key holding the package list the add-on was last installed or repaired with (comma separated, sorted). */
+    private val packagesKey = "component.${addon.id}.packages"
     private val baseInstalled: Boolean get() = store.load().get("install.base") == "done"
 
     fun install() {
@@ -59,7 +62,56 @@ class AddonRunner(
 
             events.stageStarted(AddonStage.FINALIZE); journal.step(op, AddonStage.FINALIZE.name)
             writeFiles()
-            store.update { it.with(key, "done").with("component.${addon.id}", addon.version.toString()) }
+            store.update { it.with(key, "done").with("component.${addon.id}", addon.version.toString()).with(packagesKey, packageList()) }
+            journal.commit(op)
+        } catch (e: Throwable) {
+            journal.abort(op, e.message ?: e.javaClass.simpleName)
+            throw e
+        }
+    }
+
+    private fun packageList(): String = addon.packages.distinct().sorted().joinToString(",")
+
+    /**
+     * Packages the current catalog lists that the installed add-on does not have yet. An install made before the package
+     * list was recorded has no record, so everything counts as possibly missing: one idempotent apt run settles it
+     * (apt skips what is installed) and records the list.
+     */
+    fun missingPackages(): List<String> {
+        if (!isInstalled) return emptyList()
+        val recorded = store.load().get(packagesKey)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: return addon.packages.distinct()
+        return addon.packages.distinct().filter { it !in recorded }
+    }
+
+    /** True when an installed add-on needs [repair]: a newer catalog asks for packages it does not have. */
+    fun needsRepair(): Boolean = missingPackages().isNotEmpty()
+
+    /** True when [missingPackages] comes from a missing record rather than a known difference (shown as a softer message). */
+    fun repairIsUnverified(): Boolean = isInstalled && store.load().get(packagesKey) == null
+
+    /**
+     * Brings an installed add-on up to the catalog: installs only the missing packages (one idempotent apt transaction, so
+     * a failure or kill just continues the next time), refreshes the scripts, then records the package list. Same stages
+     * and events as [install]; the free-space check scales with the number of packages added instead of the whole add-on.
+     */
+    fun repair() {
+        if (!isInstalled) throw AddonException("The desktop is not installed.")
+        val missing = missingPackages()
+        if (missing.isEmpty()) { syncFiles(); return }
+        val op = "addon-repair-${addon.id}-${System.currentTimeMillis()}"
+        journal.begin(op, "repair add-on ${addon.id}: ${missing.joinToString(" ")}")
+        try {
+            events.stageStarted(AddonStage.PREFLIGHT)
+            val needMb = 200L + minOf(addon.diskMb, missing.size * 40).toLong()
+            val haveMb = freeBytes() / (1024 * 1024)
+            if (haveMb < needMb) throw InsufficientSpaceException(needMb, haveMb)
+
+            events.stageStarted(AddonStage.PACKAGES); journal.step(op, AddonStage.PACKAGES.name)
+            guestRoot("set -eu\nmkdir -p /var/lib/androkern\n[ -f $snapshot ] || apt-mark showmanual | sort > $snapshot\n" + GuestScripts.aptInstall(missing))
+
+            events.stageStarted(AddonStage.FINALIZE); journal.step(op, AddonStage.FINALIZE.name)
+            writeFiles()
+            store.update { it.with("component.${addon.id}", addon.version.toString()).with(packagesKey, packageList()) }
             journal.commit(op)
         } catch (e: Throwable) {
             journal.abort(op, e.message ?: e.javaClass.simpleName)
@@ -82,7 +134,7 @@ class AddonRunner(
                     "for p in ${toAuto.joinToString(" ")}; do grep -qx \"\$p\" $snapshot || apt-mark auto \"\$p\" >/dev/null || true; done\n" +
                     "apt-get autoremove --purge -y\napt-get clean\nrm -f $snapshot\n")
             removeFiles()
-            store.update { it.with(key, null).with("component.${addon.id}", null) }
+            store.update { it.with(key, null).with("component.${addon.id}", null).with(packagesKey, null) }
             journal.commit(op)
         } catch (e: Throwable) {
             journal.abort(op, e.message ?: e.javaClass.simpleName)
