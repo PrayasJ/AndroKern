@@ -55,9 +55,22 @@ class MainActivity : ComponentActivity() {
         val sub = if (debuggable) intent.getStringExtra("root")?.takeIf { Regex("[A-Za-z0-9_-]+").matches(it) } else null
         startup = if (sub != null) Startup(this, java.io.File(filesDir, sub)) else Startup(this)
         setContent {
-            MaterialTheme(colorScheme = if (androidx.compose.foundation.isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
-                    var outcome by remember { mutableStateOf(startup.run()) }
+            dev.androkern.app.ui.AndroKernTheme {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    var outcomeOrNull by remember { mutableStateOf<Startup.Outcome?>(null) }
+                    var startLines by remember { mutableStateOf(listOf("checking layout…")) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        // Startup does file and process work (layout, doctor, proot probe): keep it off the UI thread, and
+                        // show the "starting" screen at least briefly so it never just flashes.
+                        val t0 = System.currentTimeMillis()
+                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { startup.run() }
+                        startLines = listOf("checking layout ✓", "running doctor ✓")
+                        kotlinx.coroutines.delay((650 - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
+                        outcomeOrNull = result
+                    }
+                    val outcome = outcomeOrNull
+                    if (outcome == null) { dev.androkern.app.ui.StartingScreen(startLines); return@Surface }
+
                     var showTerminal by remember { mutableStateOf(false) }
                     var selectedId by remember { mutableStateOf(-1) }
                     val tabs = SessionRegistry.tabs
@@ -100,7 +113,7 @@ class MainActivity : ComponentActivity() {
                             },
                         ) {
                             startup.leaveSafeMode()
-                            outcome = startup.run()
+                            outcomeOrNull = startup.run()
                         }
                     }
                 }

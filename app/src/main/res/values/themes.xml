@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The UI is Compose; no system action bar (it duplicated the in-app title). -->
+    <!-- The UI is Compose; no system action bar. The same theme drives the Android launch splash. -->
     <style name="Theme.AndroKern" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:windowBackground">@color/ak_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/ak_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">900</item>
     </style>
 </resources>

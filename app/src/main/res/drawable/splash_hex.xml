@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo on the 288 dp splash canvas (the system shows the inner 192 dp circle). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <path
+        android:name="hex"
+        android:pathData="M144,71.8 L208.6,107.9 L208.6,180.1 L144,216.2 L79.4,180.1 L79.4,107.9 Z"
+        android:strokeColor="@color/ak_acc" android:strokeWidth="13.3" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    <group android:name="core" android:pivotX="144" android:pivotY="144" android:scaleX="1" android:scaleY="1">
+        <path
+            android:pathData="M119.3,144 a24.7,24.7 0 1,0 49.4,0 a24.7,24.7 0 1,0 -49.4,0"
+            android:fillColor="@color/ak_amber" />
+    </group>
+</vector>
