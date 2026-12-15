@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 
 /**
  * Real install (network, ~30 MB download, apt, git clones) in a scratch directory inside the app's private storage.
- * Slow, so opt-in: -Pandroid.testInstrumentationRunnerArguments.e2e=true  (add shell=bash for the bash path).
+ * Slow, so opt-in: -Pandroid.testInstrumentationRunnerArguments.e2e=true  (add shell=bash for the bash path, keep=true to leave the install on the device for other tests).
  */
 class InstallEndToEndTest {
     @Test fun fullInstallWorksUnderProot() {
@@ -27,7 +27,7 @@ class InstallEndToEndTest {
         val root = File(ctx.filesDir, "e2e-${shell.name.lowercase()}").also { it.deleteRecursively(); it.mkdirs() }
         val layout = Layout(root).also { it.ensure() }
         val catalog = Catalog { ctx.assets.open("catalog/$it").bufferedReader().readText() }
-        val store = StateStore(File(layout.state, "state.json")); store.update { it }
+        val store = StateStore(layout); store.update { it }
         val libDir = File(ctx.applicationInfo.nativeLibraryDir)
         val log = StringBuilder()
         val runner = InstallRunner(
@@ -64,6 +64,7 @@ class InstallEndToEndTest {
         }
         val net = asRoot("apt-get -s install htop | tail -2")
         assertTrue(net.output, net.ok)
-        root.deleteRecursively()
+        // keep=true leaves the install in place so TerminalSessionInstrumentedTest can use it.
+        if (args.getString("keep") != "true") root.deleteRecursively()
     }
 }

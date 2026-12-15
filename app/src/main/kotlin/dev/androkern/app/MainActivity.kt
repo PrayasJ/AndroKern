@@ -1,6 +1,12 @@
 package dev.androkern.app
 
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
+import com.termux.terminal.TerminalSession
+import dev.androkern.app.terminal.AkSessionClient
+import dev.androkern.app.terminal.TerminalScreen
+import dev.androkern.app.terminal.TerminalSessions
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
@@ -33,16 +39,42 @@ class MainActivity : ComponentActivity() {
         startActivity(android.content.Intent.createChooser(send, "Share AndroKern report"))
     }
 
+    private var session: TerminalSession? = null
+    private var client: AkSessionClient? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startup = Startup(this)
+        enableEdgeToEdge()
+        // Debug builds only: use another data root under files/ (the device tests install into e2e-bash and keep it).
+        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val sub = if (debuggable) intent.getStringExtra("root")?.takeIf { Regex("[A-Za-z0-9_-]+").matches(it) } else null
+        startup = if (sub != null) Startup(this, java.io.File(filesDir, sub)) else Startup(this)
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
                     var outcome by remember { mutableStateOf(startup.run()) }
-                    Screen(outcome, onShareReport = { shareReport(outcome) }) {
-                        startup.leaveSafeMode()
-                        outcome = startup.run()
+                    var showTerminal by remember { mutableStateOf(false) }
+                    val active = session
+                    if (showTerminal && active != null) {
+                        BackHandler { showTerminal = false } // the session keeps running
+                        TerminalScreen(active, client!!, TerminalSessions.typeface(startup.layout))
+                    } else {
+                        Screen(
+                            outcome,
+                            account = remember(outcome) { TerminalSessions.account(startup.layout) },
+                            onOpenTerminal = { user ->
+                                if (session?.isRunning != true) {
+                                    val c = AkSessionClient(this@MainActivity) { showTerminal = false; session = null }
+                                    client = c
+                                    session = TerminalSessions.start(TerminalSessions.loginCommand(this@MainActivity, startup.layout, user), c, "/")
+                                }
+                                showTerminal = true
+                            },
+                            onShareReport = { shareReport(outcome) },
+                        ) {
+                            startup.leaveSafeMode()
+                            outcome = startup.run()
+                        }
                     }
                 }
             }
@@ -51,7 +83,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun Screen(outcome: Startup.Outcome, onShareReport: () -> Unit, onLeaveSafeMode: () -> Unit) {
+private fun Screen(outcome: Startup.Outcome, account: dev.androkern.app.terminal.GuestAccount?, onOpenTerminal: (String) -> Unit, onShareReport: () -> Unit, onLeaveSafeMode: () -> Unit) {
     Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
         Text("AndroKern", style = MaterialTheme.typography.headlineMedium)
         Text("Phase 1 skeleton: storage layers, migrations, doctor", style = MaterialTheme.typography.bodyMedium)
@@ -70,6 +102,10 @@ private fun Screen(outcome: Startup.Outcome, onShareReport: () -> Unit, onLeaveS
             is Startup.Outcome.Failed -> Text("Startup failed: ${outcome.message}", color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(16.dp))
+        if (account != null && outcome is Startup.Outcome.Ready) {
+            Button(onClick = { onOpenTerminal(account.user) }) { Text("Open terminal (${account.user}, ${account.shell})") }
+            Spacer(Modifier.height(8.dp))
+        }
         Button(onClick = onShareReport) { Text("Share report (nothing is sent automatically)") }
     }
 }

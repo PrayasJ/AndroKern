@@ -143,8 +143,11 @@ class InstallRunner(
         guestRoot(GuestScripts.aptInstall((plan.distro.packages + extra).distinct()), stage = InstallStage.PACKAGES)
     }
 
-    private fun account(req: InstallRequest) =
+    private fun account(req: InstallRequest) {
         guestRoot(GuestScripts.createUser(req.username, req.shell), String(req.password) + "\n", 300, InstallStage.ACCOUNT)
+        // The name and shell are not secret; the app needs them to open a terminal. The password is never stored.
+        store.update { it.with("account.user", req.username).with("account.shell", req.shell.name.lowercase()) }
+    }
 
     private fun shell(req: InstallRequest) {
         if (req.shell != LoginShell.ZSH) return
