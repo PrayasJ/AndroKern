@@ -24,7 +24,10 @@ class InstallRunnerTest {
         override fun run(cmd: Command, stdin: String?, timeoutSec: Long, onLine: (String) -> Unit): CommandResult {
             commands += cmd; stdins += stdin
             if (failOn(cmd)) return CommandResult(1, "boom", false)
-            if ("/system/bin/tar" in cmd.argv) File(cmd.argv.last(), "usr/bin").also { it.mkdirs() }.resolve("bash").writeText("#!")
+            if ("/system/bin/tar" in cmd.argv) {
+                File(cmd.argv.last(), "usr/bin").also { it.mkdirs() }.resolve("bash").writeText("#!")
+                File(cmd.argv.last(), "etc/skel").also { it.mkdirs() }.resolve(".bashrc").writeText("# skel")
+            }
             return CommandResult(0, "", false)
         }
     }
@@ -127,6 +130,11 @@ class InstallRunnerTest {
         assertFailsWith<IllegalArgumentException> { e.runner().run(InstallRequest("Root!", "pw".toCharArray(), LoginShell.BASH)) }
         assertFailsWith<IllegalArgumentException> { e.runner().run(InstallRequest("alice", "".toCharArray(), LoginShell.BASH)) }
         assertTrue(e.dl.urls.isEmpty())
+    }
+
+    @Test fun aFreshHomeIsFilledFromSkeleton() {
+        val e = Env(catalog); e.runner().run(req(LoginShell.BASH))
+        assertEquals("# skel", File(e.layout.home, "alice/.bashrc").readText())
     }
 
     @Test fun existingHomeIsNeverTouchedByTheInstall() {

@@ -143,8 +143,19 @@ class InstallRunner(
         guestRoot(GuestScripts.aptInstall((plan.distro.packages + extra).distinct()), stage = InstallStage.PACKAGES)
     }
 
+    /**
+     * The account's home is a bind mount from outside the rootfs, so useradd inside the guest cannot fill it from /etc/skel.
+     * Do it from the host, only when the home is empty (never overwrite anything the user has).
+     */
+    private fun seedHome(user: String) {
+        val home = File(layout.home, user).apply { mkdirs() }
+        val skel = File(layout.rootfs, "etc/skel")
+        if (home.list().isNullOrEmpty() && skel.isDirectory) skel.copyRecursively(home, overwrite = false)
+    }
+
     private fun account(req: InstallRequest) {
         guestRoot(GuestScripts.createUser(req.username, req.shell), String(req.password) + "\n", 300, InstallStage.ACCOUNT)
+        seedHome(req.username)
         // The name and shell are not secret; the app needs them to open a terminal. The password is never stored.
         store.update { it.with("account.user", req.username).with("account.shell", req.shell.name.lowercase()) }
     }
