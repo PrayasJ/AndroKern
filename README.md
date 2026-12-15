@@ -1,8 +1,12 @@
-# AndroKern
+<p align="center">
+  <img src="assets/branding/logo.svg" alt="AndroKern logo: a green hexagon outline with an amber core" width="120" height="120">
+</p>
+
+<h1 align="center">AndroKern</h1>
 
 A single Android app that installs Debian **without root** and gives you a terminal session plus an optional **GPU-accelerated, touch-first Linux desktop** (XFCE) that adapts to phones and tablets.
 
-> **Status: early development (Phase 0 complete, Phase 1 core done).** There is no usable release yet. The repository currently holds research, the project plan and working proof-of-concept spikes. See [Status](#status).
+> **Status: early development (Phase 0 complete, Phase 1 done, Phase 2 headless installer done and verified on a tablet).** There is no usable release yet. The repository currently holds research, the project plan and working proof-of-concept spikes. See [Status](#status).
 
 ## Goals
 
@@ -35,6 +39,8 @@ Not done yet: input and IME, real desktop apps (XFCE, Firefox), the setup UI, ba
 | [`RESEARCH.md`](RESEARCH.md) | Survey of Local Desktop, Termux:X11, Tessera, tawc, Andronix, AVF and others; measured device facts |
 | [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) | Spike results and go/no-go |
 | [`docs/PHASE1-PROGRESS.md`](docs/PHASE1-PROGRESS.md) | Phase 1: storage layers, migrations, doctor, safe mode, verification |
+| [`docs/PHASE2-PROGRESS.md`](docs/PHASE2-PROGRESS.md) | Phase 2: catalog, downloader, proot launcher, account and shell setup, install orchestrator |
+| [`design/`](design/) | Logo, loader, splash and 54 screen boards for phone and tablet, plus the generator tools |
 | [`docs/spikes/`](docs/spikes/) | One write-up per spike (S1 to S4) |
 
 ## Architecture (planned)
