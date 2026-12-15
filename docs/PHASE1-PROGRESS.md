@@ -1,6 +1,6 @@
 # Phase 1 progress: foundations and update safety
 
-Date: 2026-12-15. Status: **core done and verified; some Phase 1 items remain** (listed below).
+Date: 2026-12-15. Status: **all Phase 1 items done except the signing key and package id (deferred by decision) and a pending on-device run of the new tests and the rebuilt Mesa package.**
 
 ## Delivered
 
@@ -17,7 +17,7 @@ Date: 2026-12-15. Status: **core done and verified; some Phase 1 items remain** 
 
 ## Verification
 
-- **39 unit tests pass** on the host, including: the writer process killed with SIGKILL six times in a row while rewriting a state file (never a torn file), migrations from older state, downgrade refusal, failed-then-resumed migration, journal truncation, safe-mode entry and exit, doctor on healthy and broken installs.
+- **39 unit tests pass** on the host (the first version of this document said 39 when there were 32; the log tests added 7), including: the writer process killed with SIGKILL six times in a row while rewriting a state file (never a torn file), migrations from older state, downgrade refusal, failed-then-resumed migration, journal truncation, safe-mode entry and exit, doctor on healthy and broken installs.
 - **On the Brave Ark (Android 16):** fresh install creates the layers and state (schema 1) and `doctor` reports healthy; reinstalling the APK (`adb install -r`) keeps `home/`, `rootfs/` and the state; state written by a "newer build" (schema 99) is refused with a clear message and the file is left untouched; a corrupt state file is refused and left untouched.
 
 ## Bugs found by testing (both fixed)
@@ -26,10 +26,19 @@ Date: 2026-12-15. Status: **core done and verified; some Phase 1 items remain** 
 2. The `current` symlink was listed as an installed runtime version.
 3. (Device only) `ProcessHandle` is a Java 9 API that does not exist on Android; the app crashed at start although all host tests passed. **Rule: `installer/` may only use APIs available on Android 13; always smoke test on the device.** A CI step that runs the module's checks against an Android API surface (lint or an instrumented test) should be added.
 
-## Not done in Phase 1 yet
+## Added after the first Phase 1 commit
 
-- **Signing key and release signing**: not created; needs your approval and a backup plan. Debug-signed APKs only.
-- **Package id** `dev.androkern` is a placeholder until you confirm; it cannot change once a signed release exists.
-- Logging with local-only reports; crash-loop detection is covered but a real health signal (after the guest starts) comes with the sessions in Phase 2.
-- CI (build, lint, tests, cargo-ndk, Docker builds), `runtime/<ver>` population, move of the spike builds into the production build with pinned/verified hashes, the Android API compatibility check above.
-- Instrumented (on-device) tests; today the device checks were manual.
+- **Android API surface enforced at compile time.** `installer` is now an Android library module (minSdk 33) compiled with Kotlin `-no-jdk`, so only android.jar's API resolves. Verified: reintroducing `ProcessHandle` fails the build (`Unresolved reference`).
+- **Local-only logging and reports.** `LogStore` (size-rotated files in `state/logs`, secrets and e-mail addresses redacted before they are written), `BugReport` (environment, doctor report, state, log tail; redacted), and a "Share report" button that opens the share sheet. Nothing is sent automatically. 7 unit tests.
+- **Rust workspace.** Root `Cargo.toml` workspace (spikes excluded) with the production `compositor/` crate (`androkern_compositor`): skeleton that loads in the app and reports its version; fmt, clippy (`-D warnings`) and tests pass. The Smithay compositor from the spikes moves in during Phase 3.
+- **Native staging.** `scripts/stage-native.sh` builds/stages `libproot*.so` and `libandrokern_compositor.so` into `build/native/arm64-v8a`, which is the app's jniLibs source. `doctor` now runs proot (`--version`) and loads the compositor library; both verified OK on the Brave Ark before the tablet was handed back.
+- **Build hygiene.** Mesa source hash pinned in `runtime/mesa/SOURCES.sha256` and cross-checked against the official release notes (the build refuses unpinned versions); Docker base image pinned by digest; `--wrap-mode=nodownload` plus Debian's `libarchive-dev:arm64` replace the network subprojects. The package lost `libarchive`, `libxml2`, `bsdtar`, `bsdcat`, `bsdcpio` and `xmllint`, none of which Turnip or Zink need (no new guest packages required); every Mesa file is unchanged. libxkbcommon: the pinned upstream tag commit is verified from the commit id embedded in the downloaded archive (a wrong pin is rejected). proot and talloc were already verified by SHA-256.
+- **CI.** `scripts/ci.sh` is the single entry point (shell syntax/shellcheck, rust fmt+clippy+tests, installer unit tests, native build, APK + instrumented-test APK build, Android lint) and passes locally. `.github/workflows/ci.yml` runs it on push and pull requests, with third-party actions pinned to commit SHAs, plus a Mesa build job (weekly, on demand, or when a commit message contains `[mesa]`). The workflow has **not run on GitHub yet** (nothing pushed since it was added).
+- **On-device tests written** (`app/src/androidTest`, run with `scripts/device-tests.sh`): fresh start, user data across restarts, newer-schema refusal, corrupt-state refusal, safe mode, interrupted-operation reporting, shipped native libraries, report redaction, and a real SIGKILL of a separate process mid-write. They compile (APK builds) but **have not been run**; they need the tablet.
+
+## Still open
+
+- **Signing key and package id**: deferred by decision. Debug-signed APKs only; `dev.androkern` is a placeholder.
+- **Pending on the tablet (needs it to be free):** run `scripts/device-tests.sh`; verify the rebuilt Mesa package with the S2 test (vulkaninfo and `weston-simple-egl`) before it is used anywhere (the previous package is kept as `build/gpu/mesa-turnip-26.2.8.prev.tar.gz`).
+- **CI on GitHub** has not been exercised; expect small fixes on its first run (SDK package names, runner paths).
+- Base-image apt package versions in the Mesa build are not pinned (only the image digest is); a snapshot mirror would make the toolchain fully reproducible.

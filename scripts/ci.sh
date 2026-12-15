@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# One entry point for CI and for local checks: what runs on GitHub is exactly this.
+#   scripts/ci.sh [step ...]     steps: shell kotlin rust native app lint all   (default: all)
+# Needs: JDK 17+, Android SDK (platform 36, build-tools 36.0.0, NDK 27.3.13750724), Rust + cargo-ndk.
+# No step touches a device. On-device tests are run separately (scripts/device-tests.sh).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -n "${ANDROID_HOME:-}" ] || . scripts/env.sh
+
+step() { echo; echo "=== $*"; }
+
+do_shell() {
+  step "shell scripts: syntax"
+  local f
+  for f in scripts/*.sh runtime/*/build.sh compositor/build.sh; do bash -n "$f" && echo "ok $f"; done
+  if command -v shellcheck >/dev/null; then step "shellcheck"; shellcheck -S warning scripts/*.sh runtime/*/build.sh compositor/build.sh; fi
+}
+do_kotlin() {
+  step "installer unit tests (compiled against the Android API surface only)"
+  ./gradlew --no-daemon :installer:testDebugUnitTest
+}
+do_rust() {
+  step "rust: fmt, clippy, tests"
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets -- -D warnings
+  cargo test --workspace
+}
+do_native() {
+  step "native libraries (proot, compositor) for arm64 Android"
+  scripts/stage-native.sh
+}
+do_app() {
+  step "app: debug APK and instrumented-test APK (compiled, not run)"
+  ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+  unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'lib/arm64-v8a/libproot.so' || { echo "libproot.so missing from the APK" >&2; exit 1; }
+  unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'lib/arm64-v8a/libandrokern_compositor.so' || { echo "compositor lib missing from the APK" >&2; exit 1; }
+}
+do_lint() {
+  step "android lint"
+  ./gradlew --no-daemon :installer:lintDebug :app:lintDebug
+}
+
+steps=("$@"); [ ${#steps[@]} -gt 0 ] || steps=(all)
+for s in "${steps[@]}"; do
+  case "$s" in
+    shell) do_shell ;; kotlin) do_kotlin ;; rust) do_rust ;; native) do_native ;; app) do_app ;; lint) do_lint ;;
+    all) do_shell; do_rust; do_kotlin; do_native; do_app; do_lint ;;
+    *) echo "unknown step $s" >&2; exit 2 ;;
+  esac
+done
+echo; echo "CI OK"

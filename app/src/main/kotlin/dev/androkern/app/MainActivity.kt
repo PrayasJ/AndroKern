@@ -26,6 +26,13 @@ import dev.androkern.installer.Status
 class MainActivity : ComponentActivity() {
     private lateinit var startup: Startup
 
+    private fun shareReport(outcome: Startup.Outcome) {
+        val report = when (outcome) { is Startup.Outcome.Ready -> outcome.report; is Startup.Outcome.SafeMode -> outcome.report; else -> null }
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, startup.bugReport(report))
+        startActivity(android.content.Intent.createChooser(send, "Share AndroKern report"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startup = Startup(this)
@@ -33,7 +40,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
                     var outcome by remember { mutableStateOf(startup.run()) }
-                    Screen(outcome) {
+                    Screen(outcome, onShareReport = { shareReport(outcome) }) {
                         startup.leaveSafeMode()
                         outcome = startup.run()
                     }
@@ -44,7 +51,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun Screen(outcome: Startup.Outcome, onLeaveSafeMode: () -> Unit) {
+private fun Screen(outcome: Startup.Outcome, onShareReport: () -> Unit, onLeaveSafeMode: () -> Unit) {
     Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
         Text("AndroKern", style = MaterialTheme.typography.headlineMedium)
         Text("Phase 1 skeleton: storage layers, migrations, doctor", style = MaterialTheme.typography.bodyMedium)
@@ -62,6 +69,8 @@ private fun Screen(outcome: Startup.Outcome, onLeaveSafeMode: () -> Unit) {
                     "Update the app. Your data was not touched.", color = MaterialTheme.colorScheme.error)
             is Startup.Outcome.Failed -> Text("Startup failed: ${outcome.message}", color = MaterialTheme.colorScheme.error)
         }
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onShareReport) { Text("Share report (nothing is sent automatically)") }
     }
 }
 

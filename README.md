@@ -70,8 +70,10 @@ The production `compositor/` crate and the installer/session code arrive in Phas
 
 ```sh
 . scripts/env.sh
-./gradlew :installer:test        # update-safety core, runs on the host JVM
-./gradlew :app:assembleDebug     # debug APK (debug-signed)
+scripts/ci.sh all                 # everything CI runs (needs the Android SDK/NDK, Rust, cargo-ndk)
+scripts/ci.sh kotlin              # just the update-safety core tests (host JVM)
+scripts/stage-native.sh           # proot + compositor library into build/native (the app's jniLibs)
+scripts/device-tests.sh           # instrumented tests on a connected device (not run by CI)
 ```
 
 ## Building the spikes

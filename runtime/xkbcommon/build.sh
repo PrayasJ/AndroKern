@@ -6,6 +6,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 VER="${XKBCOMMON_VERSION:-1.13.3}"
+# Pinned: the commit the upstream tag xkbcommon-<ver> points to. Verified below from the commit id that
+# GitHub embeds in the archive (git archive header), which authenticates the whole source tree.
+# Resolve a new one with: gh api repos/xkbcommon/libxkbcommon/git/ref/tags/xkbcommon-<ver> (then the tag object).
+declare -A PINNED_COMMIT=( [1.13.3]=0d62b9dd1598fae61c7432501ee038446a4f9cf8 )
+EXPECT="${XKBCOMMON_COMMIT:-${PINNED_COMMIT[$VER]:-}}"
+[ -n "$EXPECT" ] || { echo "No pinned commit for libxkbcommon $VER: resolve it from the upstream tag and add it to PINNED_COMMIT" >&2; exit 1; }
 API=33
 NDK="${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME}"
 BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -21,7 +27,9 @@ export PATH="$ROOT/build/venv/bin:$PATH"
 TAR="$W/libxkbcommon-$VER.tar.gz"
 [ -f "$TAR" ] || curl -fsSL -o "$TAR" "https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-$VER.tar.gz"
 sha256sum "$TAR" | tee "$W/source.sha256"
-[ -z "${XKBCOMMON_SHA256:-}" ] || echo "$XKBCOMMON_SHA256  $TAR" | sha256sum -c -
+GOT="$(git get-tar-commit-id < <(gzip -dc "$TAR") || true)"
+[ "$GOT" = "$EXPECT" ] || { echo "libxkbcommon source commit mismatch: got $GOT, expected $EXPECT" >&2; exit 1; }
+echo "verified source commit $GOT"
 rm -rf "$W/src" && mkdir -p "$W/src" && tar xzf "$TAR" -C "$W/src" --strip-components=1
 
 cat > "$W/android-arm64.cross" <<CROSS

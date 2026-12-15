@@ -6,7 +6,9 @@ import dev.androkern.installer.BootGuard
 import dev.androkern.installer.Check
 import dev.androkern.installer.CheckResult
 import dev.androkern.installer.CoreChecks
+import dev.androkern.installer.BugReport
 import dev.androkern.installer.Doctor
+import dev.androkern.installer.LogStore
 import dev.androkern.installer.DowngradeRefusedException
 import dev.androkern.installer.Journal
 import dev.androkern.installer.Layout
@@ -18,13 +20,27 @@ import dev.androkern.installer.Status
 import java.io.File
 
 /** Everything the app does before it shows any UI that could touch user data: layout, migrations, boot guard, doctor. */
-class Startup(context: Context) {
+class Startup(context: Context, root: File = context.applicationContext.filesDir) {
     private val appContext = context.applicationContext
-    val layout = Layout(appContext.filesDir)
+    val layout = Layout(root)
     val store = StateStore(layout)
     val journal = Journal(layout.journalFile)
     private val runner = MigrationRunner(layout, store, journal)
     private val guard = BootGuard(store)
+    val log = LogStore(File(layout.state, "logs"), sink = { level, tag, msg ->
+        when (level) { 'E' -> android.util.Log.e("AndroKern", "$tag: $msg"); 'W' -> android.util.Log.w("AndroKern", "$tag: $msg"); else -> android.util.Log.i("AndroKern", "$tag: $msg") }
+    })
+
+    /** Text the user may share when something is wrong. Generated on demand, never sent automatically. */
+    fun bugReport(report: Report?): String = BugReport.build(
+        mapOf(
+            "app" to "${BuildInfo.versionName} (${BuildInfo.versionCode})",
+            "device" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+            "android" to "${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})",
+            "abi" to android.os.Build.SUPPORTED_ABIS.joinToString(),
+        ),
+        report, runCatching { store.load() }.getOrNull(), log.tail(),
+    )
 
     sealed interface Outcome {
         data class Ready(val report: Report, val bootAttempts: Int) : Outcome
@@ -37,18 +53,27 @@ class Startup(context: Context) {
     fun run(): Outcome {
         return try {
             layout.ensure()
+            log.i("startup", "begin")
             // Count this start BEFORE doing anything risky; markHealthy() clears it once we proved we are fine.
             // (Done after the schema check so a too-old build never writes to newer state.)
             val stored = try { store.load() } catch (e: dev.androkern.installer.CorruptStateException) {
                 return Outcome.Failed("State file is corrupt: ${e.message}", null)
             }
-            if (stored.schema > runner.supportedSchema) return Outcome.TooOld(stored.schema, runner.supportedSchema)
+            if (stored.schema > runner.supportedSchema) {
+                log.w("startup", "state schema ${stored.schema} is newer than supported ${runner.supportedSchema}; refusing to run")
+                return Outcome.TooOld(stored.schema, runner.supportedSchema)
+            }
 
             val boot = guard.begin()
             AtomicFile.cleanupTemps(layout.state)
             layout.clearTmp()
-            if (!boot.safeMode) runner.run()
+            log.i("startup", "boot attempt ${boot.attempts}, safeMode=${boot.safeMode}")
+            if (!boot.safeMode) {
+                val r = runner.run()
+                if (r is MigrationRunner.Result.Migrated) log.i("migrate", "schema ${r.from} -> ${r.to}")
+            }
             val report = Doctor(CoreChecks.all(layout, store, journal, runner.supportedSchema) + androidChecks()).run()
+            log.i("doctor", "worst=${report.worst} ${report.results.filter { it.status != Status.OK }.joinToString { it.name + ':' + it.status }}")
             if (boot.safeMode) Outcome.SafeMode(report, boot.attempts)
             else {
                 if (report.healthy) guard.markHealthy()
@@ -57,21 +82,30 @@ class Startup(context: Context) {
         } catch (e: DowngradeRefusedException) {
             Outcome.TooOld(e.stored, e.supported)
         } catch (e: MigrationFailedException) {
+            log.e("migrate", "failed", e)
             Outcome.Failed(e.message ?: "migration failed", null)
         } catch (t: Throwable) {
+            log.e("startup", "failed", t)
             Outcome.Failed("${t.javaClass.simpleName}: ${t.message}", null)
         }
     }
 
     fun leaveSafeMode() = guard.leaveSafeMode()
 
-    /** Checks that need Android: the shipped native libraries we execute later (proot, compositor). Added to as phases land. */
+    /** Checks that need Android: the native libraries we ship and execute. Added to as phases land. */
     private fun androidChecks(): List<Check> = listOf(
         Check {
-            val dir = File(appContext.applicationInfo.nativeLibraryDir)
-            val names = dir.list()?.sorted().orEmpty()
-            if (names.isEmpty()) CheckResult("native-libs", Status.WARN, "no native libraries bundled yet (${dir.path})")
-            else CheckResult("native-libs", Status.OK, names.joinToString())
+            val proot = File(appContext.applicationInfo.nativeLibraryDir, "libproot.so")
+            if (!proot.isFile) return@Check CheckResult("proot", Status.WARN, "libproot.so is not bundled in this build")
+            val p = ProcessBuilder(proot.path, "--version").redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return@Check CheckResult("proot", Status.FAIL, "timed out") }
+            if (p.exitValue() == 0) CheckResult("proot", Status.OK, out.lineSequence().firstOrNull { Regex("""\d+\.\d+\.\d+""").containsMatchIn(it) }?.trim() ?: "runs")
+            else CheckResult("proot", Status.FAIL, "exit ${p.exitValue()}: ${out.take(120)}")
+        },
+        Check {
+            if (!CompositorBridge.load()) CheckResult("compositor-lib", Status.WARN, "libandrokern_compositor.so is not bundled in this build")
+            else CheckResult("compositor-lib", Status.OK, "version ${CompositorBridge.nativeVersion()}")
         },
     )
 }

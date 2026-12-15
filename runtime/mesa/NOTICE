@@ -3,3 +3,5 @@ localdesktop (patches/build-mesa/Dockerfile); both GPL-3.0-or-later.
 Mesa is MIT-licensed; patches under patches/ carry their own headers.
 patches/0001-egl-wayland-zink-kopper-without-render-node.patch is from localdesktop
 (patches/build-mesa/), GPL-3.0-or-later project; it modifies Mesa (MIT).
+
+Build inputs are pinned: the source hash in SOURCES.sha256 (checked against the Mesa release notes), the base image by digest, and meson is run with --wrap-mode=nodownload.

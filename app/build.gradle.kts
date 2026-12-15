@@ -15,11 +15,14 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         debug { isDebuggable = true }
         release { isMinifyEnabled = false }
     }
+    // proot and the compositor library are staged by scripts/stage-native.sh
+    sourceSets["main"].jniLibs.srcDir("../build/native")
     buildFeatures { compose = true }
     // proot and the compositor are executed from the native library directory, so they must be extracted.
     packaging { jniLibs { useLegacyPackaging = true } }
@@ -31,6 +34,9 @@ android {
 
 dependencies {
     implementation(project(":installer"))
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:core:1.7.0")
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
