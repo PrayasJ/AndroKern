@@ -58,7 +58,9 @@ class MainActivity : ComponentActivity() {
                     var showTerminal by remember { mutableStateOf(false) }
                     var selectedId by remember { mutableStateOf(-1) }
                     val tabs = SessionRegistry.tabs
-                    val account = remember(outcome) { TerminalSessions.account(startup.layout) }
+                    var setupVersion by remember { mutableStateOf(0) }
+                    val account = remember(outcome, setupVersion) { TerminalSessions.account(startup.layout) }
+                    val installer = remember { dev.androkern.app.setup.InstallController(this@MainActivity, startup.layout) }
                     val current = tabs.firstOrNull { it.id == selectedId } ?: tabs.lastOrNull()
                     fun newTab() { account?.let { selectedId = SessionRegistry.open(this@MainActivity, startup.layout, it).id } }
                     if (showTerminal && current != null) {
@@ -69,6 +71,12 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         showTerminal = false
+                        if (account == null && outcome is Startup.Outcome.Ready) {
+                            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                                dev.androkern.app.setup.SetupScreen(installer, onDone = { setupVersion++ })
+                            }
+                            return@Surface
+                        }
                         Screen(
                             outcome,
                             account = account,

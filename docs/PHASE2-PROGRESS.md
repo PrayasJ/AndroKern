@@ -26,14 +26,13 @@ Status: **headless slice done and unit-tested (79 installer tests). Nothing here
 - **Hardware keyboard:** while one is attached the view reports "not a text editor", so Gboard's floating keyboard pill is not offered; the keyboard key in the extra-keys row brings the soft keyboard back.
 - **Close** is a hang-up (SIGHUP), then SIGKILL after a grace period.
 - **Device tests** (15 pass): PTY output/exit/resize/input, a real proot login shell as the installed user, tabs + service lifecycle, plus the Phase 1 suite and the opt-in full install.
+- **First-run setup UI** (`app/.../setup/`): username, password + repeat (validated with the installer's rules), zsh/bash choice, then a stage-by-stage progress screen with cancel and retry; shown whenever no account exists. Verified on the tablet by driving the real UI: a zsh install (Debian download, unpack, packages, account, Oh My Zsh + plugins + Powerlevel10k + Meslo fonts) completed in about a minute and the terminal opened a real zsh session that started the p10k wizard.
 - **Open issue:** the terminal view is not composited until the IME has been shown once (text is in the emulator and `onDraw` runs, but the screen stays black). `TerminalScreen` does one short show/hide of the IME as a workaround. Root cause not found.
 
 ## Not done yet
 
-- First-run UI wired to the installer (username, password, shell choice, progress, errors); the install currently runs only from tests.
 - GUI add-on installer stage, backup/restore, doctor/tune, phantom-process-killer guidance.
 - **proot file-syscall overhead investigation** (S4 measured 13-22x on syscall-heavy work).
-- The zsh path in the terminal view (MesloLGS NF font) has not been looked at on screen.
 - Not yet run on the OnePlus 13 (deliberately: tablet first).
 
 ## Known risks
