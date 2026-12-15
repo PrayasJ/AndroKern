@@ -140,7 +140,7 @@ private fun DesktopCard(addon: AddonController) {
                 drawLine(c.muted, Offset(8 * u, 19 * u), Offset(14 * u, 19 * u), 2f * u, StrokeCap.Round)
             }
         }
-        dev.androkern.app.setup.AddonCard(addon)
+        dev.androkern.app.setup.AddonCard(addon, embedded = true)
     }
 }
 
@@ -177,7 +177,15 @@ private fun StorageCard(layout: Layout) {
             }
         }
         sizes?.let { s ->
-            Text("Your files: ${human(s.third)} · system: ${human(s.first + s.second)} · ${human(free)} free", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for ((label, v, col) in listOf(Triple("Runtime", s.first, c.blue), Triple("System", s.second, c.amber), Triple("Your files", s.third, c.acc))) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(col))
+                        Text("$label ${human(v)}", color = c.muted, fontSize = 13.sp)
+                    }
+                }
+            }
+            Text("${human(free)} free on this device", color = c.muted, fontSize = 13.sp)
         }
     }
 }

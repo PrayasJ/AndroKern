@@ -38,14 +38,19 @@ import dev.androkern.installer.AddonStage
 
 /** The optional desktop step: what it costs, install, progress, and removal (which never touches the user's files). */
 @Composable
-fun AddonCard(c: AddonController, modifier: Modifier = Modifier) {
+fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boolean = false) {
     val colors = Ak.colors
     var confirmRemove by remember { mutableStateOf(false) }
     val a = c.addon
     val enoughSpace = c.freeMb >= a.diskMb + 200
 
-    AkCard(modifier.widthIn(max = 560.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Embedded in the home screen's Desktop card: that card supplies the frame and the title.
+    val frame: @Composable (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) -> Unit = { body ->
+        if (embedded) Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+        else AkCard(modifier.widthIn(max = 560.dp), content = body)
+    }
+    frame {
+        if (!embedded) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Desktop", style = MaterialTheme.typography.titleMedium)
                 Text(a.name, style = MaterialTheme.typography.bodySmall, color = colors.muted)
