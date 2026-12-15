@@ -50,7 +50,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Dark by default: light system-bar icons on the dark background even when the system theme is light.
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         // Debug builds only: use another data root under files/ (the device tests install into e2e-bash and keep it).
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         val sub = if (debuggable) intent.getStringExtra("root")?.takeIf { Regex("[A-Za-z0-9_-]+").matches(it) } else null

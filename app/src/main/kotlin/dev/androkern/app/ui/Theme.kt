@@ -1,6 +1,5 @@
 package dev.androkern.app.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -64,7 +63,7 @@ private val AkShapes = Shapes(extraSmall = androidx.compose.foundation.shape.Rou
     medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
 
 @Composable
-fun AndroKernTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun AndroKernTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     val c = if (dark) AkDark else AkLight
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = c.acc, onPrimary = c.accInk, primaryContainer = c.accTint, onPrimaryContainer = c.acc,
