@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! JNI surface of `dev.androkern.app.desktop.CompositorHost` plus the existing `CompositorBridge.nativeVersion`.
+//!
+//! Rules: nothing panics across the boundary (every entry runs under `catch_unwind`), a bad or stale handle is
+//! ignored, and `nativeStart` returns 0 on failure instead of throwing.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::OnceLock;
+
+use jni::objects::{JClass, JObject, JString};
+use jni::sys::{jboolean, jfloat, jint, jlong, jstring};
+use jni::JNIEnv;
+use log::{error, info};
+
+use crate::handles::HandleTable;
+use crate::host::{Cmd, NativeSurface, Shared};
+use crate::pacing::{Clock, MonotonicClock};
+
+fn table() -> &'static HandleTable<Shared> {
+    static T: OnceLock<HandleTable<Shared>> = OnceLock::new();
+    T.get_or_init(HandleTable::default)
+}
+
+fn init_logging() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        #[cfg(target_os = "android")]
+        android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("AndroKernCompositor"));
+        // Panics go to logcat with their location; `guard` then keeps them from reaching the JVM.
+        std::panic::set_hook(Box::new(|info| error!("PANIC: {info}")));
+    });
+}
+
+/// Runs `f`, turning a panic into `default` (and a log line) so it never unwinds into the JVM.
+fn guard<R>(what: &str, default: R, f: impl FnOnce() -> R) -> R {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(v) => v,
+        Err(_) => {
+            error!("panic in {what}");
+            default
+        }
+    }
+}
+
+fn now_ms() -> u32 {
+    (MonotonicClock.now_ns() / 1_000_000) as u32
+}
+
+fn with_handle(h: jlong, f: impl FnOnce(&Shared)) {
+    if let Some(s) = table().get(h as u64) {
+        f(&s);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_CompositorBridge_nativeVersion(env: JNIEnv, _class: JClass) -> jstring {
+    guard("nativeVersion", std::ptr::null_mut(), || {
+        init_logging();
+        info!("compositor library {} loaded", crate::version());
+        env.new_string(crate::version()).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStart(mut env: JNIEnv, _class: JClass, socket_dir: JString) -> jlong {
+    guard("nativeStart", 0, || {
+        init_logging();
+        let dir: String = match env.get_string(&socket_dir) {
+            Ok(s) => s.into(),
+            Err(e) => {
+                error!("socket dir: {e}");
+                return 0;
+            }
+        };
+        start(dir)
+    })
+}
+
+#[cfg(target_os = "android")]
+fn start(dir: String) -> jlong {
+    let shared = match Shared::new() {
+        Ok(s) => s,
+        Err(e) => {
+            error!("shared state: {e}");
+            return 0;
+        }
+    };
+    let for_thread = shared.clone();
+    let thread = std::thread::Builder::new().name("ak-compositor".into()).spawn(move || crate::android::run::run_thread(for_thread, dir));
+    match thread {
+        Ok(t) => {
+            *shared.thread.lock().unwrap_or_else(|e| e.into_inner()) = Some(t);
+            table().insert(shared) as jlong
+        }
+        Err(e) => {
+            error!("spawn compositor thread: {e}");
+            0
+        }
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn start(_dir: String) -> jlong {
+    error!("the compositor runs on Android only");
+    0
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeSetSurface(
+    env: JNIEnv, _class: JClass, h: jlong, surface: JObject, width: jint, height: jint, dpi: jint, hz: jfloat,
+) {
+    guard("nativeSetSurface", (), || {
+        let window = window_from(&env, &surface);
+        with_handle(h, |s| s.push(Cmd::SetSurface { window, width, height, dpi, hz }));
+    })
+}
+
+#[cfg(target_os = "android")]
+fn window_from(env: &JNIEnv, surface: &JObject) -> Option<NativeSurface> {
+    if surface.as_raw().is_null() {
+        return None;
+    }
+    // SAFETY: env and surface are valid for this call; NativeWindow takes its own reference.
+    unsafe { ndk::native_window::NativeWindow::from_surface(env.get_raw(), surface.as_raw()) }
+}
+
+#[cfg(not(target_os = "android"))]
+fn window_from(_env: &JNIEnv, _surface: &JObject) -> Option<NativeSurface> {
+    None
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeResize(_env: JNIEnv, _class: JClass, h: jlong, width: jint, height: jint, dpi: jint) {
+    guard("nativeResize", (), || with_handle(h, |s| s.push(Cmd::Resize { width, height, dpi })))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeTouch(
+    _env: JNIEnv, _class: JClass, h: jlong, action: jint, pointer_id: jint, x: jfloat, y: jfloat,
+) {
+    guard("nativeTouch", (), || with_handle(h, |s| s.push(Cmd::Touch { action, id: pointer_id, x, y, time_ms: now_ms() })))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeKey(
+    _env: JNIEnv, _class: JClass, h: jlong, keycode: jint, down: jboolean, _meta_state: jint,
+) {
+    guard("nativeKey", (), || with_handle(h, |s| s.push(Cmd::Key { keycode, down: down != 0, time_ms: now_ms() })))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStats(env: JNIEnv, _class: JClass, h: jlong) -> jstring {
+    guard("nativeStats", std::ptr::null_mut(), || {
+        let json = table().get(h as u64).map(|s| s.stats_json(MonotonicClock.now_ns())).unwrap_or_else(|| "{}".to_string());
+        env.new_string(json).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStop(_env: JNIEnv, _class: JClass, h: jlong) {
+    guard("nativeStop", (), || stop(h as u64))
+}
+
+/// Stops the thread, waits for it (it removes the socket on the way out) and forgets the handle. Idempotent.
+fn stop(h: u64) {
+    if let Some(s) = table().remove(h) {
+        s.push(Cmd::Stop);
+        let t = s.thread.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(t) = t {
+            if t.join().is_err() {
+                error!("compositor thread panicked");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_turns_panics_into_the_default() {
+        assert_eq!(guard("t", 7, || -> i32 { panic!("boom") }), 7);
+        assert_eq!(guard("t", 7, || 3), 3);
+    }
+
+    #[test]
+    fn stale_or_zero_handles_are_ignored() {
+        with_handle(0, |_| panic!("must not be called"));
+        with_handle(12345, |_| panic!("must not be called"));
+        stop(0);
+        stop(999_999);
+    }
+
+    #[test]
+    fn stop_removes_the_handle_and_is_idempotent() {
+        let s = Shared::new().unwrap();
+        let h = table().insert(s.clone());
+        assert!(table().get(h).is_some());
+        stop(h);
+        assert!(table().get(h).is_none());
+        assert!(matches!(s.drain().as_slice(), [Cmd::Stop]), "stop was queued for the thread");
+        stop(h);
+    }
+
+    #[test]
+    fn host_start_fails_cleanly_instead_of_panicking() {
+        // Off-device there is no compositor to start: 0 is the documented failure value.
+        #[cfg(not(target_os = "android"))]
+        assert_eq!(start("/nonexistent".into()), 0);
+    }
+}

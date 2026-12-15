@@ -1,0 +1,57 @@
+# Phase 3 progress: compositor core
+
+Status: the production compositor crate (`compositor/`) is written, host-tested and builds for arm64 Android (2.9 MB release). **It has not run on a device yet**; the first device run happens after the Kotlin side (`dev.androkern.app.desktop.CompositorHost`) and the guest session land.
+
+## What exists
+
+`compositor/` (Rust, Smithay 0.7.0), split into modules:
+
+| Module | Role | Host-tested |
+|---|---|---|
+| `state` | The single `State` type and all protocol handlers: wl_compositor + wl_subcompositor, xdg_shell (toplevels and popups), wl_shm, wl_seat (pointer, touch, keyboard when xkb data exists), wl_output + xdg_output, data_device (clipboard/dnd plumbing), wp_viewporter, wp_fractional_scale, wp_presentation | scale maths |
+| `layout` | Pure placement policy: first toplevel maximized, later ones floating and cascaded, always inside the output. Phase 5 replaces it | yes |
+| `pacing` | Vsync state machine with a `Clock` trait: render only on a vsync and only when something changed; no pending request means no timers and no wakeups; a lost callback is recovered by a 100 ms timeout | yes (fake clock) |
+| `stats` | Sliding two-second window: fps, p50/p95 frame time (idle gaps ignored), clients, windows, frames, commits, as one-line JSON | yes |
+| `handles` | Thread-safe opaque handle table (never 0, ids not reused) | yes |
+| `host` | Command queue + eventfd wake-up shared between the JNI thread and the compositor thread | yes |
+| `render` | `GlesRenderer` + `OutputDamageTracker`, popups, presentation feedback and frame callbacks after the swap. The shm-to-texture path is behind the `FramePath` trait | builds only |
+| `input` | `nativeTouch` -> `wl_touch` (optional single-finger pointer emulation, off), `nativeKey` -> `wl_keyboard` | builds only |
+| `jni_api` | The JNI contract below; every entry runs under `catch_unwind`, stale handles are ignored | yes |
+| `android::{egl,vsync,run}` | EGL on `ANativeWindow`, Choreographer thread, the poll loop | Android only |
+
+### JNI contract (class `dev.androkern.app.desktop.CompositorHost`, all static)
+
+```
+long   nativeStart(String socketDir)        // socket "wayland-0" inside socketDir; 0 on failure
+void   nativeSetSurface(long h, Surface s /*nullable*/, int widthPx, int heightPx, int densityDpi, float refreshHz)
+void   nativeResize(long h, int widthPx, int heightPx, int densityDpi)
+void   nativeTouch(long h, int action /*0 down 1 up 2 move 3 cancel*/, int pointerId, float x, float y)   // px
+void   nativeKey(long h, int keycode /*evdev*/, boolean down, int metaState)
+String nativeStats(long h)                  // {"fps":..,"p50_ms":..,"p95_ms":..,"clients":..,"windows":..,"frames":..,"commits":..}
+void   nativeStop(long h)                   // joins the thread, removes the socket; idempotent
+```
+`CompositorBridge.nativeVersion()` is unchanged. Everything is queued to the compositor thread through an eventfd, so none of these calls block on rendering.
+
+## How it is built
+
+`compositor/build.sh` runs `compositor/prepare-deps.sh` (copies Smithay 0.7.0 from the cargo registry into the git-ignored `compositor/deps/smithay` and applies `patches/0001-egl-load-libEGL.so-on-android.patch`), then `cargo ndk -t arm64-v8a -P 33 build --release`, linking the static libxkbcommon from `runtime/xkbcommon/build.sh` (`XKBCOMMON_LIB_DIR` overrides its location). The workspace `Cargo.toml` points `[patch.crates-io]` at `compositor/deps/smithay`, so **run `compositor/prepare-deps.sh` once before `cargo test`/`cargo check` on a fresh checkout** (CI needs that step before any cargo command; the CI file was not touched here). The Smithay patch is the same one-liner as the S3 spike (`libEGL.so.1` then `libEGL.so`).
+
+Verified: `cargo test -p androkern_compositor` (26 tests pass), `cargo clippy --all-targets` on host and `cargo ndk ... clippy` for arm64 (no warnings in our code), release build 2.9 MB with the eight JNI symbols exported (`llvm-nm -D`).
+
+## Decisions
+
+- **Pacing:** Choreographer needs a looper, so a tiny `ak-vsync` thread owns one. The compositor writes to an eventfd to request a callback and polls another eventfd for the tick (timestamp in an atomic). One `poll(2)` in the compositor thread covers the Wayland display, the listening socket, the command wake-up and the vsync tick. Replaces S3's fixed 14 ms wait (S4 finding 2).
+- **Damage-only upload:** Smithay's GLES renderer already imports `wl_shm` buffers with the surface damage (sub-image uploads), so the default path is damage-only. The `FramePath` trait is the seam for S4's AHardwareBuffer copy; only the default exists.
+- **Keyboard data:** xkb files do not exist on Android. The seat looks in `XKB_CONFIG_ROOT`, then the guest's `usr/share/X11/xkb` (the `xkb-data` package, derived from the socket directory: `<rootfs>/tmp/xdg/../../usr/share/X11/xkb`). Without data there is no keyboard capability and `nativeKey` is ignored; this is logged. Fork F's guest session / add-on should make sure `xkb-data` is installed.
+- **Scale:** density/160, clamped to 1..4 and snapped to 1/120, announced through `wp_fractional_scale` and the output; layout is in logical pixels, rendering in physical.
+- **Surface handling:** the EGL context is created once without a surface; surfaces are created and dropped as the app attaches and detaches. With no surface nothing renders and changes are remembered until one is attached.
+- **Idle:** no surface callbacks, no timers, `poll(-1)` when nothing is pending. Unmeasured on device.
+
+## Not done
+
+- **Never run on a device.** All of the loop, EGL, Choreographer and input code compiled and type-checked but is unexercised. Expect first-run fixes.
+- Xwayland (needed for X11 apps and selection bridging), the AHardwareBuffer/dmabuf path, text-input-v3/IME bridge, real touch gestures and mouse/stylus, popup grabs, clipboard bridging to Android, layer-shell/server-side decorations, window move/resize by touch, per-app Android tasks.
+- The data-device handlers are plumbing only (no Android clipboard bridge). `cursor_image` is ignored.
+- Window geometry from `set_window_geometry` is only used to offset drawing; min/max size hints are not honoured.
+- High refresh: the app must request it (`Surface.setFrameRate`); the compositor reports the value it is given.
+- Per-device behaviour (OnePlus 13) untested.

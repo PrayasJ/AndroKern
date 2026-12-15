@@ -7,10 +7,17 @@
 //! the `android` module.
 
 pub mod handles;
+pub mod host;
+pub mod input;
 pub mod layout;
 pub mod pacing;
+pub mod render;
 pub mod state;
 pub mod stats;
+
+#[cfg(target_os = "android")]
+pub mod android;
+pub mod jni_api;
 
 /// Crate version, reported to the app so `doctor` can show which compositor build is installed.
 pub fn version() -> &'static str {

@@ -82,8 +82,8 @@ impl Pacer {
         }
     }
 
-    /// The loss timeout fired. Returns (render_now, request_again): behave like a vsync, and re-request one only if
-    /// there is still something pending after this render (the caller calls `mark_dirty` for that).
+    /// The loss timeout fired: behave like a late vsync. Returns true when the caller should render now. A further
+    /// vsync is requested afterwards only if something is still pending (the caller calls `mark_dirty` for that).
     pub fn on_timeout(&mut self, now: u64) -> bool {
         match self.state {
             State::Waiting { since } if now >= since + self.lost_after_ns => {

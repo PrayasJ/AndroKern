@@ -5,7 +5,8 @@
 //! when xkb data is available, keyboard), wl_output + xdg_output, wl_data_device_manager, wp_viewporter,
 //! wp_fractional_scale_manager_v1 and wp_presentation. Coordinates in this file are logical unless a name says `_px`.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use log::{info, warn};
 use smithay::delegate_compositor;
@@ -47,11 +48,17 @@ use crate::stats::FrameStats;
 
 pub struct ClientState {
     pub compositor: CompositorClientState,
+    /// Number of connected clients, shared with `nativeStats`.
+    count: Arc<AtomicUsize>,
 }
 
 impl ClientData for ClientState {
-    fn initialized(&self, _id: ClientId) {}
-    fn disconnected(&self, _id: ClientId, _reason: DisconnectReason) {}
+    fn initialized(&self, _id: ClientId) {
+        self.count.fetch_add(1, Ordering::Relaxed);
+    }
+    fn disconnected(&self, _id: ClientId, _reason: DisconnectReason) {
+        self.count.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 /// A toplevel and where the layout policy put it (logical pixels).
@@ -80,8 +87,8 @@ pub struct State {
     pub scale: f64,
     /// Set by handlers when the next vsync needs a frame; the loop reads and clears it.
     pub dirty: bool,
-    pub stats: FrameStats,
-    pub clients: usize,
+    /// Shared with `nativeStats`, which reads it from the JNI thread.
+    pub stats: Arc<Mutex<FrameStats>>,
     /// Touch -> pointer emulation for apps without touch support. A stub: first finger only, off by default.
     pub pointer_emulation: bool,
 }
@@ -129,8 +136,7 @@ impl State {
             size_px: (0, 0),
             scale: 1.0,
             dirty: false,
-            stats: FrameStats::new(),
-            clients: 0,
+            stats: Arc::new(Mutex::new(FrameStats::new())),
             pointer_emulation: false,
         };
         s.set_output(size_px, dpi, refresh_hz);
@@ -239,7 +245,7 @@ impl CompositorHandler for State {
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
         self.popups.commit(surface);
-        self.stats.commits += 1;
+        self.stats.lock().unwrap_or_else(|e| e.into_inner()).commits += 1;
         self.dirty = true;
     }
 }
@@ -350,9 +356,9 @@ delegate_viewporter!(State);
 delegate_fractional_scale!(State);
 delegate_presentation!(State);
 
-/// Wraps a freshly accepted client so protocol code can find its per-client state.
-pub fn new_client_state() -> Arc<ClientState> {
-    Arc::new(ClientState { compositor: CompositorClientState::default() })
+/// Per-client data for a freshly accepted connection; `count` tracks how many clients are connected.
+pub fn new_client_state(count: Arc<AtomicUsize>) -> Arc<ClientState> {
+    Arc::new(ClientState { compositor: CompositorClientState::default(), count })
 }
 
 #[cfg(test)]
