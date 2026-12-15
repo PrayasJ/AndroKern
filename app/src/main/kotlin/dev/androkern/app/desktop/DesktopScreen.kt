@@ -3,13 +3,18 @@ package dev.androkern.app.desktop
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.CursorAnchorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
@@ -53,14 +58,105 @@ import dev.androkern.app.ui.BtnKind
 import dev.androkern.app.ui.HexLoader
 import dev.androkern.app.ui.MonoFamily
 
-/** A SurfaceView that takes keyboard focus and offers a key-event-only input connection, so the soft keyboard sends key events. */
+/**
+ * A SurfaceView that takes keyboard focus. With no text field focused in the desktop it offers a key-event-only input
+ * connection (the soft keyboard sends key events); while a Wayland client has a text field enabled it offers a full
+ * text connection backed by [DesktopInput.ime], with the input type that field asked for.
+ */
 private class DesktopSurfaceView(context: Context) : SurfaceView(context) {
+    var input: DesktopInput? = null
+    var field = ImeField()
     init { isFocusable = true; isFocusableInTouchMode = true }
     override fun onCheckIsTextEditor() = true
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) input?.releaseAll()
+    }
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_NULL
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        return BaseInputConnection(this, false)
+        val i = input
+        val f = field
+        if (i == null || !f.active) {
+            outAttrs.inputType = InputType.TYPE_NULL
+            return BaseInputConnection(this, false)
+        }
+        outAttrs.inputType = ImeKind.inputType(f.purpose, f.hint)
+        outAttrs.initialSelStart = f.cursor
+        outAttrs.initialSelEnd = f.anchor
+        return DesktopInputConnection(this, i)
+    }
+}
+
+/** The Android InputConnection of a focused desktop text field: every call goes to the pure [ImeSession]. */
+private class DesktopInputConnection(view: View, private val input: DesktopInput) : BaseInputConnection(view, false) {
+    private val s = input.ime
+    override fun beginBatchEdit() = s.beginBatch()
+    override fun endBatchEdit() = s.endBatch()
+    override fun commitText(text: CharSequence, newCursorPosition: Int) = s.commitText(text, newCursorPosition)
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int) = s.setComposingText(text, newCursorPosition)
+    override fun finishComposingText() = s.finishComposingText()
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) = s.deleteSurroundingText(beforeLength, afterLength)
+    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) = s.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+    override fun setSelection(start: Int, end: Int) = s.setSelection(start, end)
+    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = s.textBeforeCursor(n)
+    override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = s.textAfterCursor(n)
+    override fun getSelectedText(flags: Int): CharSequence? = s.selectedText()
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+    override fun requestCursorUpdates(cursorUpdateMode: Int) = true
+    override fun sendKeyEvent(event: KeyEvent): Boolean = input.onKey(event)
+    override fun performEditorAction(editorAction: Int): Boolean {
+        Desktop.host.key(KEY_ENTER, true, 0); Desktop.host.key(KEY_ENTER, false, 0)
+        return true
+    }
+    private companion object { const val KEY_ENTER = 28 }
+}
+
+/**
+ * Follows the focused text field of the desktop: keeps the view's field and the session in step, restarts the soft
+ * keyboard when the kind of field changes, shows it when a field becomes active and hides it a moment after the last one
+ * goes away, and tells it where the cursor is.
+ */
+private class ImeController(private val sv: DesktopSurfaceView, private val input: DesktopInput) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val visibility = ImeVisibility()
+    private val imm = sv.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+    private val hide = Runnable { onTimer() }
+
+    fun start() = Desktop.host.setImeListener { f -> handler.post { onField(f) } }
+
+    fun stop() {
+        Desktop.host.setImeListener(null)
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    private fun onField(f: ImeField) {
+        val prev = sv.field
+        sv.field = f
+        input.ime.onField(f)
+        if (prev.kind != f.kind) imm.restartInput(sv)
+        act(visibility.onActive(f.active, SystemClock.uptimeMillis()))
+        if (f.active) cursor(f)
+        handler.removeCallbacks(hide)
+        visibility.deadline()?.let { handler.postAtTime(hide, it) }
+    }
+
+    private fun onTimer() = act(visibility.onTimer(SystemClock.uptimeMillis()))
+
+    private fun act(a: ImeVisibility.Action) {
+        when (a) {
+            ImeVisibility.Action.Show -> imm.showSoftInput(sv, 0)
+            ImeVisibility.Action.Hide -> imm.hideSoftInputFromWindow(sv.windowToken, 0)
+            ImeVisibility.Action.None -> {}
+        }
+    }
+
+    private fun cursor(f: ImeField) {
+        try {
+            val b = CursorAnchorInfo.Builder()
+                .setSelectionRange(f.anchor, f.cursor)
+                .setInsertionMarkerLocation(f.x.toFloat(), f.y.toFloat(), (f.y + f.h).toFloat(), (f.y + f.h).toFloat(), CursorAnchorInfo.FLAG_HAS_VISIBLE_REGION)
+            imm.updateCursorAnchorInfo(sv, b.build())
+        } catch (_: RuntimeException) {}
     }
 }
 
@@ -78,6 +174,7 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
     val view = LocalView.current
     val context = LocalContext.current
     var surfaceView by remember { mutableStateOf<SurfaceView?>(null) }
+    var imeController by remember { mutableStateOf<Any?>(null) }
 
     // Immersive while the desktop is in front; bars come back when leaving.
     DisposableEffect(Unit) {
@@ -86,6 +183,12 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
         ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         ctl?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { ctl?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            (imeController as? ImeController)?.stop()
+            ((surfaceView as? DesktopSurfaceView)?.input)?.releaseAll()
+        }
     }
     BackHandler(onBack = onBack)
 
@@ -96,18 +199,23 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
             factory = { ctx ->
                 DesktopSurfaceView(ctx).also { sv ->
                     surfaceView = sv
+                    val input = DesktopInput(Desktop.host, sv, ctx.resources.displayMetrics.densityDpi)
+                    sv.input = input
+                    imeController = ImeController(sv, input).also { it.start() }
                     sv.holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(h: SurfaceHolder) {}
                         override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
                             val dm = sv.resources.displayMetrics
                             val hz = sv.display?.refreshRate ?: 60f
+                            input.setScreen(w, hgt)
                             Desktop.host.setSurface(SurfaceConfig(h.surface, w, hgt, COMPOSITOR_DPI, hz))
                             Desktop.host.resize(w, hgt, COMPOSITOR_DPI)
                         }
                         override fun surfaceDestroyed(h: SurfaceHolder) { Desktop.host.setSurface(null) }
                     })
-                    sv.setOnTouchListener { v, e -> forwardTouch(e); if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick(); true }
-                    sv.setOnKeyListener { _, code, e -> forwardKey(code, e) }
+                    sv.setOnTouchListener { _, e -> input.onTouch(e) }
+                    sv.setOnGenericMotionListener { _, e -> input.onGenericMotion(e) }
+                    sv.setOnKeyListener { _, _, e -> input.onKey(e) }
                     sv.requestFocus()
                 }
             },
@@ -137,23 +245,6 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
 }
 
 private fun Modifier.fillMaxWidthCompat(): Modifier = this.then(Modifier.fillMaxWidth())
-
-private fun forwardTouch(e: MotionEvent) {
-    val n = e.pointerCount
-    val ops = TouchMap.ops(e.actionMasked, e.actionIndex, IntArray(n) { e.getPointerId(it) }, FloatArray(n) { e.getX(it) }, FloatArray(n) { e.getY(it) })
-    for (o in ops) Desktop.host.touch(o.action, o.pointerId, o.x, o.y)
-}
-
-/** True when the key was handed to the desktop. System keys (back, volume, ...) stay with Android. */
-private fun forwardKey(androidCode: Int, e: KeyEvent): Boolean {
-    if (KeyMap.isSystemKey(androidCode)) return false
-    val evdev = KeyMap.evdev(androidCode) ?: return false
-    when (e.action) {
-        KeyEvent.ACTION_DOWN -> Desktop.host.key(evdev, true, e.metaState)
-        KeyEvent.ACTION_UP -> Desktop.host.key(evdev, false, e.metaState)
-    }
-    return true
-}
 
 /** The small pill at the top right; opens Stop desktop, Back to home and the keyboard toggle. */
 @Composable

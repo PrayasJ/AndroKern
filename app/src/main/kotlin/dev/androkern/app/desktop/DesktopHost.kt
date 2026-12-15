@@ -70,6 +70,33 @@ class DesktopHost : CompositorApi {
         val h = handle; if (h != 0L) guard { CompositorHost.nativeKey(h, evdev, down, metaState) }
     }
 
+    fun pointerMotion(x: Float, y: Float) { val h = handle; if (h != 0L) guard { CompositorHost.nativePointerMotion(h, x, y) } }
+    fun pointerButton(button: Int, down: Boolean) { val h = handle; if (h != 0L) guard { CompositorHost.nativePointerButton(h, button, down) } }
+    fun pointerScroll(v120x: Int, v120y: Int, stop: Boolean) { val h = handle; if (h != 0L) guard { CompositorHost.nativePointerScroll(h, v120x, v120y, stop) } }
+
+    fun imeEdit(e: ImeEdit) {
+        val h = handle
+        if (h != 0L) guard {
+            CompositorHost.nativeImeEdit(h, e.commit, e.preedit, e.preeditBegin, e.preeditEnd,
+                e.deleteBeforeBytes, e.deleteAfterBytes, e.deleteBeforeChars, e.deleteAfterChars)
+        }
+    }
+
+    /** Where the compositor reports the focused text field (on the compositor thread). */
+    fun setImeListener(l: ((ImeField) -> Unit)?) { CompositorHost.imeListener = l }
+
+    /** Sends one operation of the touch/pointer/keyboard layer; haptics and edge swipes are for the view, not the compositor. */
+    fun send(op: Op) {
+        when (op) {
+            is Op.Touch -> touch(op.op.action, op.op.pointerId, op.op.x, op.op.y)
+            is Op.Move -> pointerMotion(op.x, op.y)
+            is Op.Button -> pointerButton(op.code, op.down)
+            is Op.Scroll -> pointerScroll(op.v120x, op.v120y, op.stop)
+            is Op.Key -> key(op.evdev, op.down, 0)
+            Op.Haptic, is Op.EdgeSwipe -> {}
+        }
+    }
+
     override fun stats(): String {
         val h = handle
         return if (h == 0L) "" else guard { CompositorHost.nativeStats(h) } ?: ""
