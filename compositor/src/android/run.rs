@@ -14,10 +14,12 @@ use smithay::reexports::wayland_server::{Display, ListeningSocket};
 use crate::android::egl;
 use crate::android::vsync::Vsync;
 use crate::host::{Cmd, Shared};
-use crate::pacing::{Clock, MonotonicClock, Pacer};
+use crate::pacing::{render_now, Clock, Mode, MonotonicClock, Pacer};
 use crate::render::SceneRenderer;
 use crate::state::{new_client_state, State};
 
+/// How frames are started (see [`Mode`]).
+const PACING: Mode = Mode::OnCommit;
 /// A requested vsync callback not seen within this long is treated as lost.
 const LOST_AFTER_NS: u64 = 100_000_000;
 /// Window size to start with, until the app attaches a surface.
@@ -56,6 +58,8 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let mut surface: Option<EGLSurface> = None;
     let mut pacer = Pacer::new(LOST_AFTER_NS);
     let mut running = true;
+    // When the first client change not yet shown arrived: the start of the commit-to-render latency.
+    let mut pending_since: Option<u64> = None;
 
     while running {
         // Sleep until something happens. While idle (no pending vsync) the timeout is infinite.
@@ -115,7 +119,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                 } => {
                     surface = None; // drop the old EGL surface first
                     match window {
-                        Some(w) => match egl::window_surface(&egl_parts, w) {
+                        Some(w) => match egl::window_surface(&egl_parts, w, hz) {
                             Ok(s) => surface = Some(s),
                             Err(e) => error!("attach surface: {e}"),
                         },
@@ -157,6 +161,9 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         // Pacing. Changes ask for a vsync; the vsync (or the loss timeout) renders.
         let now = clock.now_ns();
         let changed = std::mem::take(&mut state.dirty);
+        if changed && pending_since.is_none() {
+            pending_since = Some(now);
+        }
         let mut render_at: Option<u64> = None;
         if fds[3].revents != 0 {
             if let Some(ts) = vsync.take() {
@@ -168,17 +175,23 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
             warn!("vsync callback lost, rendering on timeout");
             render_at = Some(now);
         }
+        if render_now(PACING, surface.is_some(), changed) {
+            render_at = Some(now);
+        }
         let mut drew = false;
         if let Some(ts) = render_at {
             if let Some(target) = surface.as_mut() {
+                let t0 = clock.now_ns();
                 if let Err(e) = scene.render_frame(&mut state, target, ts) {
                     error!("render: {e}");
                 }
-                state
-                    .stats
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .record_render(clock.now_ns());
+                let t1 = clock.now_ns();
+                let mut st = state.stats.lock().unwrap_or_else(|e| e.into_inner());
+                st.record_render(t1);
+                st.record_draw(t1, (t1 - t0) as f64 / 1e6);
+                if let Some(p) = pending_since.take() {
+                    st.record_latency(t1, t1.saturating_sub(p) as f64 / 1e6);
+                }
                 drew = true;
             }
             pacer.rendered(); // with no surface there is nothing to draw until one is attached
@@ -186,7 +199,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         if surface.is_none() {
             // Remember changes for when a surface appears (set_output marks dirty then too).
             state.dirty |= changed;
-        } else if !drew && (changed || pacer.is_dirty()) {
+        } else if PACING == Mode::Vsync && !drew && (changed || pacer.is_dirty()) {
             // Not drawn yet: ask for a vsync. (Changes made before this iteration's render are already in it.)
             if pacer.mark_dirty(clock.now_ns()) {
                 vsync.request();

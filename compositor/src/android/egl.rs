@@ -118,7 +118,42 @@ pub fn init() -> Result<(GlesRenderer, EglParts), String> {
     Ok((renderer, parts))
 }
 
-pub fn window_surface(parts: &EglParts, window: NativeWindow) -> Result<EGLSurface, String> {
+/// `ANativeWindow_setFrameRate` (API 30) is exported by libnativewindow.so, not libandroid.so, and a link-time reference
+/// would stop the whole library from loading where it is missing: look it up at run time instead.
+fn request_frame_rate(window: &NativeWindow, hz: f32) {
+    type SetFrameRate = unsafe extern "C" fn(*mut ndk_sys::ANativeWindow, f32, i8) -> i32;
+    // SAFETY: plain dlopen/dlsym of a documented NDK entry point; the window pointer is the live ANativeWindow we hold.
+    unsafe {
+        let lib = libc::dlopen(c"libnativewindow.so".as_ptr(), libc::RTLD_NOW);
+        if lib.is_null() {
+            return;
+        }
+        let sym = libc::dlsym(lib, c"ANativeWindow_setFrameRate".as_ptr());
+        if sym.is_null() {
+            return;
+        }
+        let f: SetFrameRate = std::mem::transmute(sym);
+        let r = f(
+            window.ptr().as_ptr(),
+            hz,
+            ndk_sys::ANativeWindow_FrameRateCompatibility::ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT.0 as i8,
+        );
+        info!("requested {hz} Hz for the window (result {r})");
+    }
+}
+
+/// Attaches the app's window. `refresh_hz` is the rate to ask Android for: without a vote Android may keep the panel at
+/// 60 Hz while only a client's own frame rate is visible (measured on the Brave Ark: swaps blocked for about 13 ms
+/// with no touch input although the panel can do 120 Hz). DEFAULT compatibility: we render when clients change, so
+/// the frame rate is a request for the highest rate in use, not a promise.
+pub fn window_surface(
+    parts: &EglParts,
+    window: NativeWindow,
+    refresh_hz: f32,
+) -> Result<EGLSurface, String> {
+    if refresh_hz >= 30.0 {
+        request_frame_rate(&window, refresh_hz);
+    }
     unsafe {
         EGLSurface::new(
             &parts.display,
