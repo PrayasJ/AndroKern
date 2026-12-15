@@ -162,12 +162,13 @@ private fun DesktopCard(addon: AddonController, desktop: DesktopControls) {
                 drawLine(c.muted, Offset(8 * u, 19 * u), Offset(14 * u, 19 * u), 2f * u, StrokeCap.Round)
             }
         }
-        dev.androkern.app.setup.AddonCard(addon, embedded = true, desktopReady = desktop.available)
+        // The main action first; the add-on's management (update, GPU, remove) below it.
         if (addon.installed && desktop.available) {
             if (desktop.active) AkButton("Stop desktop", desktop.onStop, Modifier.fillMaxWidth(), BtnKind.Danger)
             else AkButton("Open desktop", desktop.onOpen, Modifier.fillMaxWidth())
             (desktop.state as? DesktopState.Failed)?.let { Text(it.message, color = c.red, fontSize = 13.sp) }
         }
+        dev.androkern.app.setup.AddonCard(addon, embedded = true, desktopReady = desktop.available)
     }
 }
 
