@@ -2,7 +2,7 @@
 
 A single Android app that installs Debian **without root** and gives you a terminal session plus an optional **GPU-accelerated, touch-first Linux desktop** (XFCE) that adapts to phones and tablets.
 
-> **Status: early development (Phase 0 complete, Phase 1 next).** There is no usable release yet. The repository currently holds research, the project plan and working proof-of-concept spikes. See [Status](#status).
+> **Status: early development (Phase 0 complete, Phase 1 core done).** There is no usable release yet. The repository currently holds research, the project plan and working proof-of-concept spikes. See [Status](#status).
 
 ## Goals
 
@@ -34,6 +34,7 @@ Not done yet: input and IME, real desktop apps (XFCE, Firefox), the setup UI, ba
 | [`BASELINE.md`](BASELINE.md) | Architecture, feasibility and decisions, update-safe design |
 | [`RESEARCH.md`](RESEARCH.md) | Survey of Local Desktop, Termux:X11, Tessera, tawc, Andronix, AVF and others; measured device facts |
 | [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) | Spike results and go/no-go |
+| [`docs/PHASE1-PROGRESS.md`](docs/PHASE1-PROGRESS.md) | Phase 1: storage layers, migrations, doctor, safe mode, verification |
 | [`docs/spikes/`](docs/spikes/) | One write-up per spike (S1 to S4) |
 
 ## Architecture (planned)
@@ -55,13 +56,23 @@ Storage layers (so updates cannot break data): `runtime/<version>/` (atomic `cur
 ## Repository layout
 
 ```
+app/         The Android app (Kotlin, Compose): startup, doctor UI (Phase 1 skeleton)
+installer/   Update-safety core (plain Kotlin/JVM): atomic files, journal, state, migrations, layout, doctor
 runtime/     Reproducible builds of what we ship: proot, Mesa (Turnip + Zink), libxkbcommon
 spikes/      Phase 0 proof-of-concept apps (s1-exec, s2-gpu, s3-compositor); not production code
 docs/        Spike write-ups and the Phase 0 summary
 scripts/     Developer environment (scripts/env.sh)
 ```
 
-The production app, `installer/` library and `compositor/` crate arrive in Phase 1 to 3 (see the plan).
+The production `compositor/` crate and the installer/session code arrive in Phases 2 and 3 (see the plan).
+
+## Running the tests
+
+```sh
+. scripts/env.sh
+./gradlew :installer:test        # update-safety core, runs on the host JVM
+./gradlew :app:assembleDebug     # debug APK (debug-signed)
+```
 
 ## Building the spikes
 
