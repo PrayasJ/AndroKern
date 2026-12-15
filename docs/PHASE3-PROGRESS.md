@@ -138,3 +138,11 @@ es2gears nested in labwc, es2gears client FPS (compositor-reported FPS equal):
 Remaining limits:
 - **labwc's own CPU (pixman) render** now dominates at scales above 1: about 4 ms x scale^2 per frame of a scaled 1x client. That is the 30 / 23 FPS floor and cannot be fixed compositor-side (Phase 5 inner window manager, or dmabuf so labwc can use GLES).
 - **Panel refresh rate at scale 1:** the swap still blocks about 13 ms. `dumpsys display` shows the panel in the 60 Hz mode (`mActiveModeId=4`) with `frameRateOverride {uid=... 60 Hz}` while no one touches the screen, even though the window requested 120 Hz (`ANativeWindow_setFrameRate` returned 0). During touch the panel went to 120 Hz in the earlier drag test (112 FPS). So an idle-touch client such as es2gears is capped at 60 by Android's refresh policy, not by us. Things to try next (app side or ASurfaceTransaction, outside this fork): frame-rate category HIGH, `Surface.setFrameRate` from the app with CHANGE_FRAME_RATE_ALWAYS, `preferredDisplayModeId`, or checking the device's "smooth display" setting.
+
+## Verified on the device after merging pacing, add-on repair, GPU component, scale and theme (2026-12-16)
+
+- Dark by default; Settings > Appearance (Dark / Light / Follow system) switches live, system-bar icons follow.
+- Add-on repair: the older install showed "set up by an older version", "Update desktop" finished in about 25 s and the note disappeared.
+- GPU component: installed from a local `file://` override (a debug-only developer setting): state `component.gpu-mesa=26.2.8`, card shows "On"; a missing file produced a clear error with "Try again". The session gate then picks `turnip-zink`.
+- Pacing (es2gears nested in labwc, FPS by labwc scale 1 / 2 / 2.5 / 3): 59 / 47 / 31 / 23 (was 59 / 30 / 24 / 20).
+- UI nits seen: Settings order differs from the design (Report sits above Desktop; design: Appearance, Desktop, Keep running, Report, Doctor, About); on the Desktop card "Remove desktop packages" sits above "Open desktop".
