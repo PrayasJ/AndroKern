@@ -16,5 +16,17 @@ object CompositorHost {
     /** [keycode] is a Linux evdev code. */
     @JvmStatic external fun nativeKey(h: Long, keycode: Int, down: Boolean, metaState: Int)
     @JvmStatic external fun nativeStats(h: Long): String
+
+    // Phase 5 (inner window manager). Separate from the entry points above on purpose.
+    /** [windowMode]: 0 fullscreen, 1 split-screen, 2 freeform, 3 picture-in-picture. [posture]: 0 flat, 1 tabletop, 2 book. Hinge in window px (all 0 = none). */
+    @JvmStatic external fun nativeSetEnvironment(
+        h: Long, rotation: Int, insetLeft: Int, insetTop: Int, insetRight: Int, insetBottom: Int, imePx: Int,
+        mouse: Boolean, hwKeyboard: Boolean, windowMode: Int, posture: Int,
+        hingeLeft: Int, hingeTop: Int, hingeRight: Int, hingeBottom: Int,
+    )
+    /** true = inner window manager, false = nested labwc. Ignored once a window exists, so call it right after [nativeStart]. */
+    @JvmStatic external fun nativeSetWindowManager(h: Long, inner: Boolean)
+    /** [action]: 0 toggle the switcher, 1 close, 2 minimize, 3 maximize/restore, 4 next window. */
+    @JvmStatic external fun nativeWmAction(h: Long, action: Int)
     @JvmStatic external fun nativeStop(h: Long)
 }

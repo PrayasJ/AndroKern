@@ -38,6 +38,12 @@ done
 . "$BIN_DIR/androkern-gpu-env"
 log "GPU mode: $ANDROKERN_GPU"
 
+# ANDROKERN_WM (from the app): "nested" (default) runs labwc inside our compositor; "inner" lets our compositor manage the
+# windows itself and starts the XFCE panel and desktop directly as layer-shell clients, without labwc.
+WM_MODE="${ANDROKERN_WM:-nested}"
+case "$WM_MODE" in inner|nested) ;; *) log "unknown ANDROKERN_WM '$WM_MODE', using nested"; WM_MODE=nested ;; esac
+log "window manager: $WM_MODE"
+
 # labwc as a nested compositor: Wayland backend (we are the host), pixman renderer because our host offers wl_shm only
 # (no dmabuf), no hardware cursor planes.
 export WLR_BACKENDS=wayland
@@ -116,14 +122,25 @@ stop() {
 }
 trap stop TERM INT HUP
 
+# The inner window manager has no Xwayland yet: make toolkits use Wayland (X11-only apps do not start in this mode).
+if [ "$WM_MODE" = inner ]; then
+    export GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland MOZ_ENABLE_WAYLAND=1 SDL_VIDEODRIVER=wayland
+    # shellcheck disable=SC2016  # expanded by the inner bash, not here
+    inner_cmd='trap "kill 0" TERM INT HUP; xfdesktop >/dev/null 2>&1 & xfce4-panel >/dev/null 2>&1 & wait'
+    wm_cmd=(bash -c "$inner_cmd")
+else
+    wm_cmd=(labwc)
+fi
+
 # A private D-Bus session for everything inside the desktop.
 if command -v dbus-run-session >/dev/null 2>&1; then
-    dbus-run-session -- labwc &
+    dbus-run-session -- "${wm_cmd[@]}" &
 else
-    dbus-launch --exit-with-session labwc &
+    dbus-launch --exit-with-session "${wm_cmd[@]}" &
 fi
 child=$!
-apply_scale &
+# Only nested labwc needs the scale applied from here; the inner window manager scales in our compositor.
+[ "$WM_MODE" = nested ] && apply_scale &
 
 # `wait` returns early when a trapped signal arrives; loop until the child is really gone.
 status=0

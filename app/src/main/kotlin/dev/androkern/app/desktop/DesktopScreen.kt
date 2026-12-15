@@ -88,6 +88,11 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
         onDispose { ctl?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     BackHandler(onBack = onBack)
+    // Rotation, insets, keyboard, mouse and window mode for the responsive engine (used by the inner window manager).
+    DisposableEffect(surfaceView) {
+        val stop = surfaceView?.let { DesktopEnvironment.attach(it) }
+        onDispose { stop?.invoke() }
+    }
 
     Box(Modifier.fillMaxSize().background(c.deep)) {
         // Created in every state so the surface is ready the moment the compositor starts; the host re-applies it then.
@@ -101,8 +106,9 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
                         override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
                             val dm = sv.resources.displayMetrics
                             val hz = sv.display?.refreshRate ?: 60f
-                            Desktop.host.setSurface(SurfaceConfig(h.surface, w, hgt, COMPOSITOR_DPI, hz))
-                            Desktop.host.resize(w, hgt, COMPOSITOR_DPI)
+                            val dpi = Desktop.compositorDpi(sv.context)
+                            Desktop.host.setSurface(SurfaceConfig(h.surface, w, hgt, dpi, hz))
+                            Desktop.host.resize(w, hgt, dpi)
                         }
                         override fun surfaceDestroyed(h: SurfaceHolder) { Desktop.host.setSurface(null) }
                     })

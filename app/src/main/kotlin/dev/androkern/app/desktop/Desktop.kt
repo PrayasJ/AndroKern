@@ -24,7 +24,22 @@ object Desktop {
             dev.androkern.installer.guest.ProotConfig(java.io.File(context.applicationInfo.nativeLibraryDir), layout), user,
             mapOf("ANDROKERN_SCALE" to dev.androkern.app.setup.DesktopScale.env(dev.androkern.app.setup.DesktopScale.resolve(
                     dev.androkern.app.setup.DesktopSettings(layout).scale, context.resources.displayMetrics.densityDpi)),
+                "ANDROKERN_WM" to wm.key,
                 "ANDROKERN_SIZE" to context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds.let { "${it.width()}x${it.height()}" })))
+    }
+
+    /** Window manager of the current/next run (see [WmChoice]); set by [DesktopService.start]. */
+    @Volatile var wm: WmChoice = WmChoice.NESTED
+
+    /**
+     * The density the compositor is told. Nested labwc gets 160 dpi (scale 1, labwc scales itself); the inner window
+     * manager gets the real scale (Settings override, else device density) because it renders windows itself.
+     */
+    fun compositorDpi(context: android.content.Context): Int {
+        if (wm != WmChoice.INNER) return COMPOSITOR_DPI
+        val layout = layout ?: return context.resources.displayMetrics.densityDpi
+        val scale = dev.androkern.app.setup.DesktopScale.resolve(dev.androkern.app.setup.DesktopSettings(layout).scale, context.resources.displayMetrics.densityDpi)
+        return Math.round(scale * 160).toInt()
     }
 
     /** True when the compositor library with the desktop API is in this build. */
