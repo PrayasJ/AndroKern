@@ -28,7 +28,17 @@ Phase 0 proof-of-concept spikes ran on a Snapdragon 8s Gen 3 tablet (Adreno 735,
 | Frame path (CPU copy): full-screen 2880x1840 | 60 FPS at 60 Hz, about 100 FPS at 120 Hz (touch active) |
 | proot overhead | None for compute; 13x to 22x slower on syscall-heavy file work |
 
-Not done yet: input and IME, real desktop apps (XFCE, Firefox), the setup UI, backups, the update mechanism, and testing on other devices (a Snapdragon 8 Elite / Adreno 830 phone is planned). Read [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) for results, risks and the go/no-go.
+The app now does more than the spikes:
+
+| Area | State |
+|---|---|
+| First-run setup | Username, password, zsh (Oh My Zsh, plugins, Powerlevel10k) or bash; resumable, checksum-verified install of Debian |
+| Terminal | Tabs, extra-keys row, hardware keyboard, foreground service so sessions survive leaving the app |
+| Desktop add-on | Installs the XFCE packages and removes them cleanly; the desktop view itself (compositor and GPU path) is not wired into the app yet |
+| Backup and restore | `home/` to a file you choose, SHA-256 shown, restore with the previous files kept |
+| Look and feel | Shared theme from the design boards (dark and light, Inter and JetBrains Mono), animated launch splash, home screen with bottom bar (phone) or rail (tablet) |
+
+Not done yet: the compositor and GPU desktop inside the app, input and IME for the desktop, phantom-process guidance, device-to-device migration, the update mechanism, and testing on other devices (a Snapdragon 8 Elite phone is planned). Read [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) and [`docs/PHASE2-PROGRESS.md`](docs/PHASE2-PROGRESS.md) for details.
 
 ## Documents
 
@@ -40,7 +50,7 @@ Not done yet: input and IME, real desktop apps (XFCE, Firefox), the setup UI, ba
 | [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) | Spike results and go/no-go |
 | [`docs/PHASE1-PROGRESS.md`](docs/PHASE1-PROGRESS.md) | Phase 1: storage layers, migrations, doctor, safe mode, verification |
 | [`docs/PHASE2-PROGRESS.md`](docs/PHASE2-PROGRESS.md) | Phase 2: catalog, downloader, proot launcher, account and shell setup, install orchestrator |
-| [`design/`](design/) | Logo, loader, splash and 54 screen boards for phone and tablet, plus the generator tools |
+| [`design/`](design/) | Logo, loader, splash and 63 screen boards for phone and tablet, plus the generator tools |
 | [`docs/spikes/`](docs/spikes/) | One write-up per spike (S1 to S4) |
 
 ## Architecture (planned)
@@ -62,7 +72,7 @@ Storage layers (so updates cannot break data): `runtime/<version>/` (atomic `cur
 ## Repository layout
 
 ```
-app/         The Android app (Kotlin, Compose): startup, doctor UI (Phase 1 skeleton)
+app/         The Android app (Kotlin, Compose): setup, terminal, sessions, home, add-on and backup UI, shared theme (ui/)
 installer/   Update-safety core (plain Kotlin/JVM): atomic files, journal, state, migrations, layout, doctor
 runtime/     Reproducible builds of what we ship: proot, Mesa (Turnip + Zink), libxkbcommon
 spikes/      Phase 0 proof-of-concept apps (s1-exec, s2-gpu, s3-compositor); not production code
@@ -114,5 +124,7 @@ AndroKern builds on ideas and code studied from these projects:
 - [Termux:X11](https://github.com/termux/termux-x11) and Termux (proot).
 - [android-wayland-bridge](https://github.com/JoolsHattey/android-wayland-bridge): synchronized resize ideas.
 - [Smithay](https://github.com/Smithay/smithay) and [Mesa](https://www.mesa3d.org/) (Turnip, Zink).
+- [Termux terminal libraries](https://github.com/termux/termux-app) (Apache-2.0), vendored in `third_party/termux/`.
+- [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (SIL OFL 1.1), bundled as UI fonts; see `third_party/fonts/`.
 
 See `RESEARCH.md` for the full survey.
