@@ -31,10 +31,16 @@ Status: **headless slice done and unit-tested (79 installer tests). Nothing here
 - **Backup engine** (`HomeBackup`): `tar.gz` of `home/` streamed to a document; restore copies the archive aside, rejects absolute and `..` paths, verifies gzip integrity, extracts into a staging directory and swaps it in, keeping the previous home as `home.before-restore`. 5 host tests (round trip incl. symlinks and empty dirs, corrupt archive, not-an-archive, path traversal, previous-home cleanup) and 2 device tests against the real toybox `tar`. UI (`BackupCard`): system file picker for backup and restore, the SHA-256 is shown after a backup (checked equal to `sha256sum` of the saved file on the tablet), restore is blocked while terminals are open and asks for confirmation, and the kept previous home can be deleted. The restore picker path is covered by the engine tests but was not driven through the UI.
 - **Open issue:** the terminal view is not composited until the IME has been shown once (text is in the emulator and `onDraw` runs, but the screen stays black). `TerminalScreen` does one short show/hide of the IME as a workaround. Root cause not found.
 
+## Added since
+
+- "Keep Linux running" card in Settings: live notification and battery status with links to the system screens, and the phantom-process-limit explanation with a copyable adb command.
+- New accounts' homes are filled from `/etc/skel` on the host (the home is a bind mount, so `useradd` inside the guest cannot do it); an existing home is never touched.
+
 ## Not done yet
 
-- doctor/tune and phantom-process-killer guidance.
-- A bash account's `home/<user>` is empty until first use because the bind-mounted home hides `/etc/skel` (no `.bashrc` template): copy the skeleton on account creation.
+- doctor `tune` command.
+- Verify the phantom-process fix command and the Developer-options toggle wording on the tablet (the Settings card shows them; only notification and battery status were checked on device).
+- Setup failure and retry path and the restore picker path have not been driven through the UI on device.
 - **proot file-syscall overhead investigation** (S4 measured 13-22x on syscall-heavy work).
 - Not yet run on the OnePlus 13 (deliberately: tablet first).
 

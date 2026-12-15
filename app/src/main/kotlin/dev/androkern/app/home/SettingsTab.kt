@@ -28,6 +28,7 @@ fun SettingsTab(report: Report, onShareReport: () -> Unit) {
             Text("Diagnostics for a bug report. Nothing is sent automatically; you choose where it goes.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
             AkButton("Share report", onShareReport, Modifier.fillMaxWidth(), BtnKind.Tonal)
         }
+        KeepRunningCard()
         ReportView("Doctor", report)
         AkCard {
             Text("About", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
