@@ -9,6 +9,7 @@
 pub mod chrome;
 pub mod handles;
 pub mod host;
+pub mod ime;
 pub mod inner;
 pub mod input;
 pub mod layout;
@@ -18,6 +19,7 @@ pub mod resize;
 pub mod responsive;
 pub mod state;
 pub mod stats;
+pub mod textinput;
 pub mod wm;
 
 #[cfg(target_os = "android")]

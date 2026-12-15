@@ -3,11 +3,11 @@
 //! plumbing: raw touch points become `wl_touch` (optionally also a single emulated pointer) and evdev key codes
 //! become `wl_keyboard` events.
 
-use smithay::backend::input::KeyState;
+use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState};
 use smithay::desktop::utils::under_from_surface_tree;
 use smithay::desktop::WindowSurfaceType;
 use smithay::input::keyboard::FilterResult;
-use smithay::input::pointer::{ButtonEvent, MotionEvent};
+use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
 use smithay::input::touch::{DownEvent, MotionEvent as TouchMotion, UpEvent};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -20,7 +20,8 @@ pub const TOUCH_UP: i32 = 1;
 pub const TOUCH_MOVE: i32 = 2;
 pub const TOUCH_CANCEL: i32 = 3;
 
-const BTN_LEFT: u32 = 0x110;
+/// Continuous scroll distance (logical pixels) of one wheel notch, the value GTK and others expect.
+const PX_PER_NOTCH: f64 = 15.0;
 
 impl State {
     /// The surface under a logical point, with the surface origin in compositor coordinates.
@@ -72,9 +73,6 @@ impl State {
                     },
                 );
                 touch.frame(self);
-                if self.pointer_emulation && id == 0 {
-                    self.pointer_button(focus, p, true, time_ms);
-                }
             }
             TOUCH_MOVE => {
                 let focus = self.surface_under(p).map(|(s, o, _)| (s, o));
@@ -88,20 +86,6 @@ impl State {
                     },
                 );
                 touch.frame(self);
-                if self.pointer_emulation && id == 0 {
-                    if let Some(ptr) = self.seat.get_pointer() {
-                        ptr.motion(
-                            self,
-                            focus,
-                            &MotionEvent {
-                                location: p,
-                                serial,
-                                time: time_ms,
-                            },
-                        );
-                        ptr.frame(self);
-                    }
-                }
             }
             TOUCH_UP => {
                 touch.up(
@@ -113,9 +97,6 @@ impl State {
                     },
                 );
                 touch.frame(self);
-                if self.pointer_emulation && id == 0 {
-                    self.pointer_button(None, p, false, time_ms);
-                }
             }
             TOUCH_CANCEL => {
                 touch.cancel(self);
@@ -125,43 +106,75 @@ impl State {
         self.dirty = true;
     }
 
-    fn pointer_button(
-        &mut self,
-        focus: Option<(WlSurface, Point<f64, Logical>)>,
-        p: Point<f64, Logical>,
-        down: bool,
-        time_ms: u32,
-    ) {
+    /// Moves the pointer to `x`, `y` (physical pixels) and gives pointer focus to the surface under it.
+    pub fn pointer_motion(&mut self, x: f32, y: f32, time_ms: u32) {
         let Some(ptr) = self.seat.get_pointer() else {
             return;
         };
-        let serial = SERIAL_COUNTER.next_serial();
+        let p: Point<f64, Logical> = (x as f64 / self.scale, y as f64 / self.scale).into();
+        let focus = self.surface_under(p).map(|(s, o, _)| (s, o));
+        ptr.motion(
+            self,
+            focus,
+            &MotionEvent {
+                location: p,
+                serial: SERIAL_COUNTER.next_serial(),
+                time: time_ms,
+            },
+        );
+        ptr.frame(self);
+        self.dirty = true;
+    }
+
+    /// `button` is a Linux evdev button code (BTN_LEFT = 0x110). A press raises and focuses the window under the
+    /// pointer, like a touch down does.
+    pub fn pointer_button(&mut self, button: u32, down: bool, time_ms: u32) {
+        let Some(ptr) = self.seat.get_pointer() else {
+            return;
+        };
         if down {
-            ptr.motion(
-                self,
-                focus,
-                &MotionEvent {
-                    location: p,
-                    serial,
-                    time: time_ms,
-                },
-            );
+            let hit = ptr.current_location();
+            if let Some((s, _, _)) = self.surface_under(hit) {
+                self.raise(&s);
+            }
         }
         let state = if down {
-            smithay::backend::input::ButtonState::Pressed
+            ButtonState::Pressed
         } else {
-            smithay::backend::input::ButtonState::Released
+            ButtonState::Released
         };
         ptr.button(
             self,
             &ButtonEvent {
-                button: BTN_LEFT,
+                button,
                 state,
                 serial: SERIAL_COUNTER.next_serial(),
                 time: time_ms,
             },
         );
         ptr.frame(self);
+        self.dirty = true;
+    }
+
+    /// Scroll by `v120x`, `v120y` high-resolution steps (120 = one wheel notch, positive = down/right), as a finger
+    /// source. `stop` ends the gesture (clients start kinetic scrolling on it).
+    pub fn pointer_scroll(&mut self, v120x: i32, v120y: i32, stop: bool, time_ms: u32) {
+        let Some(ptr) = self.seat.get_pointer() else {
+            return;
+        };
+        let mut frame = AxisFrame::new(time_ms).source(AxisSource::Finger);
+        for (axis, v) in [(Axis::Horizontal, v120x), (Axis::Vertical, v120y)] {
+            if v != 0 {
+                frame = frame
+                    .value(axis, v as f64 * PX_PER_NOTCH / 120.0)
+                    .v120(axis, v);
+            } else if stop {
+                frame = frame.stop(axis);
+            }
+        }
+        ptr.axis(self, frame);
+        ptr.frame(self);
+        self.dirty = true;
     }
 
     /// `keycode` is a Linux evdev code (KEY_A = 30). xkb keycodes are evdev + 8. Modifier state comes from the keys

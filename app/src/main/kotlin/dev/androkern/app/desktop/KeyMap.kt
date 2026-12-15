@@ -32,6 +32,11 @@ object KeyMap {
         put(KeyEvent.KEYCODE_INSERT, 110); put(KeyEvent.KEYCODE_FORWARD_DEL, 111)
         put(KeyEvent.KEYCODE_META_LEFT, 125); put(KeyEvent.KEYCODE_META_RIGHT, 126)
         put(KeyEvent.KEYCODE_MENU, 139)
+        put(KeyEvent.KEYCODE_NUMPAD_EQUALS, 117); put(KeyEvent.KEYCODE_NUMPAD_COMMA, 121)
+        put(KeyEvent.KEYCODE_YEN, 124); put(KeyEvent.KEYCODE_RO, 89)
+        put(KeyEvent.KEYCODE_SEARCH, 217); put(KeyEvent.KEYCODE_CALCULATOR, 140)
+        put(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 164); put(KeyEvent.KEYCODE_MEDIA_STOP, 166)
+        put(KeyEvent.KEYCODE_MEDIA_NEXT, 163); put(KeyEvent.KEYCODE_MEDIA_PREVIOUS, 165)
         // Numpad
         for (i in 0..9) put(KeyEvent.KEYCODE_NUMPAD_0 + i, intArrayOf(82, 79, 80, 81, 75, 76, 77, 71, 72, 73)[i])
         put(KeyEvent.KEYCODE_NUMPAD_MULTIPLY, 55); put(KeyEvent.KEYCODE_NUMPAD_SUBTRACT, 74); put(KeyEvent.KEYCODE_NUMPAD_ADD, 78)

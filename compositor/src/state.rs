@@ -109,11 +109,15 @@ pub struct State {
     pub dirty: bool,
     /// Shared with `nativeStats`, which reads it from the JNI thread.
     pub stats: Arc<Mutex<FrameStats>>,
-    /// Touch -> pointer emulation for apps without touch support. A stub: first finger only, off by default.
+    /// Legacy touch-to-pointer stub used by the inner WM touch path. Always false: Phase 4 gestures (Kotlin) drive the pointer.
     pub pointer_emulation: bool,
     /// The inner window manager (`ANDROKERN_WM=inner`); inactive in the default nested-labwc mode.
     pub inner: Inner,
     pub refresh_hz: f32,
+    /// `zwp_text_input_v3` objects and the last state published to the Android side.
+    pub text_inputs: crate::textinput::TextInputs,
+    /// Receives the focused text field's state whenever it changes (the JNI bridge on Android).
+    pub ime_sink: Option<Box<dyn FnMut(crate::ime::ImeState)>>,
 }
 
 /// 1/120 steps, the granularity wp_fractional_scale uses.
@@ -149,6 +153,7 @@ impl State {
             },
         );
         let _ = output.create_global::<State>(dh);
+        crate::textinput::create_global(dh);
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(dh, "seat0");
         let _ = seat.add_pointer();
@@ -186,6 +191,8 @@ impl State {
             pointer_emulation: false,
             inner: Inner::new(),
             refresh_hz: 60.0,
+            text_inputs: Default::default(),
+            ime_sink: None,
         };
         s.set_output(size_px, dpi, refresh_hz);
         s
@@ -372,6 +379,7 @@ impl SeatHandler for State {
     fn focus_changed(&mut self, seat: &Seat<State>, focused: Option<&WlSurface>) {
         let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
         set_data_device_focus(&self.dh, seat, client);
+        self.text_input_focus(focused);
     }
 
     fn cursor_image(&mut self, _seat: &Seat<State>, _image: CursorImageStatus) {}

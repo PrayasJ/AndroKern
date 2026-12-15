@@ -18,3 +18,7 @@ smithay = { version = "0.7", default-features = false, features = ["wayland_fron
 android_logger = "0.14"
 ndk = { version = "0.9", features = ["api-level-29"] }
 ndk-sys = "0.6"
+
+[dev-dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }

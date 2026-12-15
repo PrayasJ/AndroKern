@@ -48,6 +48,27 @@ pub enum Cmd {
     WmAction(i32),
     /// Selects the window manager before any client connects: true = inner, false = nested labwc.
     SetWmInner(bool),
+    PointerMotion {
+        x: f32,
+        y: f32,
+        time_ms: u32,
+    },
+    PointerButton {
+        button: u32,
+        down: bool,
+        time_ms: u32,
+    },
+    PointerScroll {
+        v120x: i32,
+        v120y: i32,
+        stop: bool,
+        time_ms: u32,
+    },
+    /// An `InputConnection` edit for the focused text field.
+    Ime {
+        edit: crate::ime::Edit,
+        time_ms: u32,
+    },
     Stop,
 }
 

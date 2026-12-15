@@ -59,6 +59,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     state.stats = shared.stats.clone();
     let wm_inner = wm_inner_from_env();
     state.set_wm_inner(wm_inner);
+    state.ime_sink = Some(Box::new(crate::jni_api::publish_ime));
     let mut scene = SceneRenderer::new(gles, &state.output);
     info!("frame path: {}", scene.path.name());
 
@@ -160,6 +161,19 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                     y,
                     time_ms,
                 } => state.touch_event(action, id, x, y, time_ms),
+                Cmd::PointerMotion { x, y, time_ms } => state.pointer_motion(x, y, time_ms),
+                Cmd::PointerButton {
+                    button,
+                    down,
+                    time_ms,
+                } => state.pointer_button(button, down, time_ms),
+                Cmd::PointerScroll {
+                    v120x,
+                    v120y,
+                    stop,
+                    time_ms,
+                } => state.pointer_scroll(v120x, v120y, stop, time_ms),
+                Cmd::Ime { edit, time_ms } => state.ime_edit(edit, time_ms),
                 Cmd::Key {
                     keycode,
                     down,
