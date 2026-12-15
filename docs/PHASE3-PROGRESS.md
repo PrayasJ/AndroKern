@@ -146,3 +146,4 @@ Remaining limits:
 - GPU component: installed from a local `file://` override (a debug-only developer setting): state `component.gpu-mesa=26.2.8`, card shows "On"; a missing file produced a clear error with "Try again". The session gate then picks `turnip-zink`.
 - Pacing (es2gears nested in labwc, FPS by labwc scale 1 / 2 / 2.5 / 3): 59 / 47 / 31 / 23 (was 59 / 30 / 24 / 20).
 - UI nits seen: Settings order differs from the design (Report sits above Desktop; design: Appearance, Desktop, Keep running, Report, Doctor, About); on the Desktop card "Remove desktop packages" sits above "Open desktop".
+  Both fixed afterwards: Settings now follows the design order and "Open desktop" sits above the add-on management.

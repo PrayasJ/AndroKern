@@ -34,11 +34,12 @@ The app now does more than the spikes:
 |---|---|
 | First-run setup | Username, password, zsh (Oh My Zsh, plugins, Powerlevel10k) or bash; resumable, checksum-verified install of Debian |
 | Terminal | Tabs, extra-keys row, hardware keyboard, foreground service so sessions survive leaving the app |
-| Desktop add-on | Installs the XFCE packages and removes them cleanly; the desktop view itself (compositor and GPU path) is not wired into the app yet |
+| Desktop add-on | Installs the XFCE packages and removes them cleanly; the desktop view (our Rust compositor in the app) opens from the Desktop card in Settings; the Desktop scale setting (Auto, 1x, 2x, 3x) applies the next time the desktop starts |
+| GPU component | Mesa (Turnip and Zink) is a separate download installed and checked by the app (Settings, Desktop); without it the desktop falls back to software rendering |
 | Backup and restore | `home/` to a file you choose, SHA-256 shown, restore with the previous files kept |
-| Look and feel | Shared theme from the design boards (dark and light, Inter and JetBrains Mono), animated launch splash, home screen with bottom bar (phone) or rail (tablet) |
+| Look and feel | Shared theme from the design boards (dark and light, Inter and JetBrains Mono), Appearance setting (Dark by default, Light, or Follow system, applied at once), animated launch splash, home screen with bottom bar (phone) or rail (tablet) |
 
-Not done yet: the compositor and GPU desktop inside the app, input and IME for the desktop, phantom-process guidance, device-to-device migration, the update mechanism, and testing on other devices (a Snapdragon 8 Elite phone is planned). Read [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) and [`docs/PHASE2-PROGRESS.md`](docs/PHASE2-PROGRESS.md) for details.
+Not done yet: polishing the desktop (input and IME, frame pacing at higher scales), phantom-process guidance, device-to-device migration, the update mechanism, and testing on other devices (a Snapdragon 8 Elite phone is planned). Read [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) and [`docs/PHASE2-PROGRESS.md`](docs/PHASE2-PROGRESS.md) for details.
 
 ## Documents
 
