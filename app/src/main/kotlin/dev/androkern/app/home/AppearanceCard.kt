@@ -43,7 +43,7 @@ import dev.androkern.app.ui.ThemeSetting
 fun AppearanceCard() {
     val c = Ak.colors
     val ctl = LocalThemeController.current
-    val systemDark = (LocalContext.current.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    val systemDark = (androidx.compose.ui.platform.LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
     AkCard {
         Text("Appearance", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
