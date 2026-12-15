@@ -77,3 +77,11 @@ Low-resolution icons: GTK had no SVG loader (`librsvg2-common` is only a recomme
 Add-on files now sync by content (not only by version), so a changed script always reaches the guest.
 
 **Open:** existing installs do not get packages added in a newer add-on version (only files are synced); the tablet test guest was patched by hand with offline `dpkg -i`. An add-on "repair" step that installs missing packages when the catalog version rises is still to do. The size is read once at start, so rotation or split-screen needs a resize path (Phase 5).
+
+## First measurements (Brave Ark, 2880x1840 at 120 Hz, llvmpipe, labwc nested)
+
+- **Keyboard:** typed commands (adb key events through the app, forwarded as evdev keys to labwc) reach xfce4-terminal; `echo hello` and `uname -m` ran (aarch64). Works with the `xkb-data` keymap.
+- **Window drag (5 s, touch):** compositor rendered 112 FPS (display 120 Hz), frame interval p50 8.4 ms, p95 13.8 to 15.1 ms; labwc/xfce committed about 105 frames/s. So the double `wl_shm` copy through labwc is not a bottleneck at this resolution on this device, even with software rendering.
+- **Idle:** no frames while nothing changes.
+
+Not yet measured: GPU-rendered clients (Turnip + Zink, needs the private Mesa packaged), a heavy app (Firefox), battery and temperature over time, long-run stability, rotation.
