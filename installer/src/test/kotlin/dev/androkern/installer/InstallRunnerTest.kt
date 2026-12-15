@@ -134,4 +134,15 @@ class InstallRunnerTest {
         e.runner().run(req())
         assertEquals("keep", File(e.layout.home, "alice/notes.txt").readText())
     }
+
+    @Test fun extractionIsInPlaceAndAHalfExtractedTreeIsRedone() {
+        val e = Env(catalog)
+        // a previous run died mid-extraction: bash exists but there is no completion marker
+        File(e.layout.rootfs, "usr/bin").mkdirs(); File(e.layout.rootfs, "usr/bin/bash").writeText("partial"); File(e.layout.rootfs, "junk").writeText("x")
+        e.runner().run(req(LoginShell.BASH))
+        val tar = e.runner.commands.single { "/system/bin/tar" in it.argv }
+        assertEquals(e.layout.rootfs.path, tar.argv.last(), "extracted directly into the final rootfs path")
+        assertFalse(File(e.layout.rootfs, "junk").exists(), "stale partial content removed")
+        assertTrue(File(e.layout.rootfs, ".androkern-extracted").exists())
+    }
 }

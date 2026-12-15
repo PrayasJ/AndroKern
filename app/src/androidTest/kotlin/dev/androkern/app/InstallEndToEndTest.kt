@@ -11,8 +11,8 @@ import dev.androkern.installer.net.Downloader
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /**
  * Real install (network, ~30 MB download, apt, git clones) in a scratch directory inside the app's private storage.
@@ -49,21 +49,21 @@ class InstallEndToEndTest {
 
         val id = asRoot("id alice; getent passwd alice; getent shadow alice | cut -d: -f2 | cut -c1-3")
         android.util.Log.i("E2E", id.output)
-        assertTrue(id.ok && id.output.contains("sudo") && id.output.contains(shell.guestPath), id.output)
-        assertTrue(id.output.contains("\$y\$") || id.output.contains("\$6\$"), "password hashed: ${id.output}")
+        assertTrue(id.output, id.ok && id.output.contains("sudo") && id.output.contains(shell.guestPath))
+        assertTrue("password hashed: ${id.output}", id.output.contains("\$y\$") || id.output.contains("\$6\$"))
 
         val whoami = asAlice("whoami; echo HOME=\$HOME; echo SHELL=\$SHELL; ls -d \$HOME")
-        assertTrue(whoami.ok && whoami.output.contains("alice") && whoami.output.contains("HOME=/home/alice"), whoami.output)
-        assertTrue(File(layout.home, "alice").isDirectory, "home lives outside rootfs")
+        assertTrue(whoami.output, whoami.ok && whoami.output.contains("alice") && whoami.output.contains("HOME=/home/alice"))
+        assertTrue("home lives outside rootfs", File(layout.home, "alice").isDirectory)
 
         if (shell == LoginShell.ZSH) {
             val z = asAlice("zsh -ic 'echo plugins=\$plugins; echo theme=\$ZSH_THEME; type z >/dev/null && echo z-ok; type fzf >/dev/null && echo fzf-ok' 2>&1")
             android.util.Log.i("E2E", z.output)
-            assertTrue(z.output.contains("theme=powerlevel10k/powerlevel10k") && z.output.contains("fzf-ok"), z.output)
-            for (c in catalog.zsh.components) assertTrue(File(layout.home, "alice/${c.dest}/.git").exists(), c.name)
+            assertTrue(z.output, z.output.contains("theme=powerlevel10k/powerlevel10k") && z.output.contains("fzf-ok"))
+            for (c in catalog.zsh.components) assertTrue(c.name, File(layout.home, "alice/${c.dest}/.git").exists())
         }
         val net = asRoot("apt-get -s install htop | tail -2")
-        assertTrue(net.ok, net.output)
+        assertTrue(net.output, net.ok)
         root.deleteRecursively()
     }
 }

@@ -111,19 +111,19 @@ class InstallRunner(
             progress = { d, t -> events.progress(InstallStage.DOWNLOAD, d, t) }, cancelled = cancelled)
     }
 
-    private fun rootfsPresent() = File(layout.rootfs, "usr/bin/bash").exists()
+    /** Written only after a complete, checked extraction, so a half-extracted tree is never mistaken for a finished one. */
+    private fun marker() = File(layout.rootfs, ".androkern-extracted")
+    private fun rootfsPresent() = marker().exists()
 
     private fun extract() {
         if (rootfsPresent()) return
-        val staging = File(layout.root, "rootfs.new")
-        staging.deleteRecursively(); staging.mkdirs()
-        val r = runner.run(Proot.extract(nativeLibDir, layout, tarball(), staging), timeoutSec = 1800) { events.line(InstallStage.EXTRACT, it) }
+        // Extract in place: proot's --link2symlink records absolute paths, so a tree extracted elsewhere and renamed
+        // would have broken hard-link replacements (e.g. /usr/bin/perl).
+        layout.rootfs.deleteRecursively(); layout.rootfs.mkdirs()
+        val r = runner.run(Proot.extract(nativeLibDir, layout, tarball(), layout.rootfs), timeoutSec = 1800) { events.line(InstallStage.EXTRACT, it) }
         if (!r.ok) throw IOExceptionWithOutput("extract exited ${r.exitCode}", r.output)
-        if (!File(staging, "usr/bin/bash").exists()) throw IOExceptionWithOutput("the archive does not look like a Debian rootfs", r.output)
-        // layout.ensure() leaves an empty rootfs/; replace it atomically with the finished tree.
-        layout.rootfs.deleteRecursively()
-        java.nio.file.Files.move(staging.toPath(), layout.rootfs.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-        AtomicFile.syncDir(layout.root)
+        if (!File(layout.rootfs, "usr/bin/bash").exists()) throw IOExceptionWithOutput("the archive does not look like a Debian rootfs", r.output)
+        AtomicFile.writeText(marker(), plan.distro.version + "\n")
         tarball().delete()
     }
 
