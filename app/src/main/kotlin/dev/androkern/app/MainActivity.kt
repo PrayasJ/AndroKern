@@ -18,6 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -50,7 +53,7 @@ class MainActivity : ComponentActivity() {
         val sub = if (debuggable) intent.getStringExtra("root")?.takeIf { Regex("[A-Za-z0-9_-]+").matches(it) } else null
         startup = if (sub != null) Startup(this, java.io.File(filesDir, sub)) else Startup(this)
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = if (androidx.compose.foundation.isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
                     var outcome by remember { mutableStateOf(startup.run()) }
                     var showTerminal by remember { mutableStateOf(false) }
@@ -84,7 +87,7 @@ class MainActivity : ComponentActivity() {
 
 @androidx.compose.runtime.Composable
 private fun Screen(outcome: Startup.Outcome, account: dev.androkern.app.terminal.GuestAccount?, onOpenTerminal: (String) -> Unit, onShareReport: () -> Unit, onLeaveSafeMode: () -> Unit) {
-    Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState())) {
         Text("AndroKern", style = MaterialTheme.typography.headlineMedium)
         Text("Phase 1 skeleton: storage layers, migrations, doctor", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))

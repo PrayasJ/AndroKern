@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Source this file: . scripts/env.sh
 export ANDROID_HOME="$HOME/Android/Sdk"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"

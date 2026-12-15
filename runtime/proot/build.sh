@@ -43,7 +43,8 @@ STRIP="$BIN/llvm-strip$EXE"
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
 fetch() { # url sha256 dest-dir
-  local url=$1 sum=$2 dest=$3 file="$WORK/dl/$(basename "$1")"
+  local url=$1 sum=$2 dest=$3 file
+  file="$WORK/dl/$(basename "$1")"
   mkdir -p "$WORK/dl"
   [ -f "$file" ] || curl -fsSL "$url" -o "$file"
   [ "$(sha256 "$file")" = "$sum" ] || { echo "checksum mismatch for $file" >&2; rm -f "$file"; exit 1; }
@@ -87,7 +88,9 @@ build_loader() { # target out-file
   dir="$(dirname "$out")/$(basename "$out")-obj"
   local addr cflags
   addr=$(arch_macro "$target" LOADER_ADDRESS)
-  cflags=(-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I"$P" -O2 -fPIC -ffreestanding $(arch_macro "$target" LOADER_ARCH_CFLAGS))
+  local arch_flags
+  read -r -a arch_flags <<< "$(arch_macro "$target" LOADER_ARCH_CFLAGS)"
+  cflags=(-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I"$P" -O2 -fPIC -ffreestanding "${arch_flags[@]}")
   compile "$target" "${cflags[@]}" -- "$P/loader/loader.c" "$dir/loader.o"
   compile "$target" "${cflags[@]}" -- "$P/loader/assembly.S" "$dir/assembly.o"
   "$CLANG" --target="$target" -static -nostdlib \
