@@ -100,3 +100,22 @@ Private Mesa 26.2.8 installed by hand into the test guest (not yet shipped by th
 Reading: direct, the GPU is 1.6x faster with less than half the CPU. Through the nested labwc path both modes are held back by frame pacing (es2gears sits at about 24 FPS = 120 Hz / 5 in both modes; llvmpipe glmark2 at 5 FPS while using almost no CPU), so those numbers show the nested chain, not the renderers. The battery counter is coarse and drifted between idle runs (385 to 1700 mA for the same idle load), so treat the battery column as indicative only; temperature did not move (32 C).
 
 **Open (next):** find why the nested path paces clients at about 24 FPS (frame-callback chain labwc -> our compositor, buffer release timing of labwc's wayland-backend swapchain, pixman output at 2880x1840). Candidates: send frame callbacks and release buffers right after upload instead of at the next vsync; labwc output size / adaptive sync settings; compare with `WLR_RENDERER=gles2` is not possible (no dmabuf).
+
+## Why the nested desktop paces clients at about 24 FPS (2026-12-16)
+
+`es2gears` (a 1x client) nested in labwc, same window, only labwc's output scale changed with `wlr-randr`:
+
+| labwc scale | es2gears FPS | = 60 / scale |
+|---|---|---|
+| 1 | 59 | 60 |
+| 2 | 30 | 30 |
+| 2.5 | 24 | 24 |
+| 3 | 20 | 20 |
+
+Directly on our compositor the same client runs at about 59 FPS in both renderers. So the limit is **labwc's CPU (pixman) compositing of clients that do not match its output scale**: a 1x client is stretched (X11 apps through Xwayland are always 1x), and a GTK3 client (integer scale only, so it renders at 3x for a 2.5x output) is shrunk. Each frame then costs about 4 ms x scale^2 and the chain (labwc commit, our vsync, callback) rounds that up to whole 60 Hz ticks. labwc cannot use GLES here because our host offers no dmabuf. This is a property of the nested-labwc stopgap, not of the GPU stack.
+
+What it means:
+- At scale 1 (no scaling work) the chain reaches 59 FPS, so scale-aware clients at an integer scale equal to labwc's are the fast case. XFCE panel, desktop and terminal are GTK3 and were fine in the drag test (112 FPS, small damage).
+- Large non-aware windows (Xwayland apps, games, GL test clients) are the slow case, worse with a higher scale.
+- Fix options: (1) the planned Phase 5 inner window manager in our own compositor (GLES scales for free; no nested CPU compositor); (2) `zwp_linux_dmabuf` in our compositor so labwc can use GLES; (3) as a stopgap, offer an integer desktop scale (1, 2 or 3) in settings so GTK3 clients blit 1:1.
+- The compositor-side chain is also limited to two vsyncs per client frame (59 FPS at 120 Hz); sending frame callbacks as soon as a commit is accepted, instead of after the next render, could lift that.
