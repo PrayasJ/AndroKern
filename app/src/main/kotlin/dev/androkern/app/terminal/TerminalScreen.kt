@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -64,9 +65,11 @@ fun TerminalScreen(session: TerminalSession, client: AkSessionClient, typeface: 
         softForced = true; kotlinx.coroutines.delay(400); softForced = false
         v.requestFocus() // the IME cycle moves focus away; hardware-keyboard input needs it back
     }
+    val ak = dev.androkern.app.ui.Ak.colors
+    val fgArgb = ak.text.toArgb(); val bgArgb = ak.term.toArgb()
     val startPx = (14 * density * 1.15f).toInt()
 
-    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().imePadding().navigationBarsPadding()) {
+    Column(modifier.fillMaxSize().background(ak.term).statusBarsPadding().imePadding().navigationBarsPadding()) {
         header()
         AndroidView(
             // Reading screenTick in the draw phase makes Compose redraw this node on every text change; the embedded
@@ -85,7 +88,14 @@ fun TerminalScreen(session: TerminalSession, client: AkSessionClient, typeface: 
                     viewRef = v
                 }
             },
-            update = { v -> if (screenTick >= 0) { v.onScreenUpdated() } },
+            update = { v ->
+                // Default foreground/background follow the palette (the emulator's colour table is public; no vendored code is touched).
+                v.mEmulator?.mColors?.mCurrentColors?.let {
+                    it[com.termux.terminal.TextStyle.COLOR_INDEX_FOREGROUND] = fgArgb
+                    it[com.termux.terminal.TextStyle.COLOR_INDEX_BACKGROUND] = bgArgb
+                }
+                if (screenTick >= 0) { v.onScreenUpdated() }
+            },
             onRelease = { client.view = null; client.onScreenChanged = null },
         )
         ExtraKeysRow(

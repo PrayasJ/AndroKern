@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -110,19 +111,20 @@ fun ExtraKeysRow(
     onLongKey: (ExtraKey) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier.fillMaxWidth(), color = Color(0xFF151A21)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val c = dev.androkern.app.ui.Ak.colors
+    Surface(modifier.fillMaxWidth(), color = c.deep) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (k in keys) {
                 val on = modsVersion >= 0 && when (k) {
                     is ExtraKey.Mod -> if (k.which == ExtraKey.Which.CTRL) mods.ctrl else mods.alt
                     else -> false
                 }
                 val locked = k is ExtraKey.Mod && (if (k.which == ExtraKey.Which.CTRL) mods.ctrlLocked else mods.altLocked)
+                // Latched (one-shot) modifiers are filled green; a locked one also carries an amber bar so the two states differ without colour alone being the cue for text.
                 Surface(
-                    color = if (on) Color(0xFF3DDC97) else Color(0xFF1C232C),
-                    contentColor = if (on) Color(0xFF06241A) else Color(0xFFE6EDF3),
+                    color = if (on) c.acc else c.surf2,
+                    contentColor = if (on) c.accInk else c.text,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFF2A3340)),
                     modifier = Modifier
                         .heightIn(min = 48.dp).widthIn(min = 48.dp)
                         .semantics {
@@ -132,8 +134,15 @@ fun ExtraKeysRow(
                         }
                         .combinedClickable(onClick = { onKey(k) }, onLongClick = { onLongKey(k) }),
                 ) {
-                    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Text(k.label, fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                    Box(
+                        Modifier.padding(horizontal = 12.dp).then(
+                            if (locked) Modifier.drawBehind {
+                                drawRoundRect(c.amber, topLeft = androidx.compose.ui.geometry.Offset(size.width * .2f, size.height - 8.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(size.width * .6f, 3.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
+                            } else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Text(k.label, fontFamily = dev.androkern.app.ui.MonoFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }

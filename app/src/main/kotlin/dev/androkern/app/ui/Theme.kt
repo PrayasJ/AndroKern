@@ -24,6 +24,8 @@ class AkColors(
     val bg: Color, val deep: Color, val surf: Color, val surf2: Color, val line: Color,
     val text: Color, val muted: Color, val acc: Color, val accInk: Color, val accTint: Color,
     val amber: Color, val blue: Color, val red: Color, val redTint: Color, val dark: Boolean,
+    /** Terminal surface and its darker strip (design tokens `term` and `termdeep`). */
+    val term: Color = Color(0xFF151A21), val termDeep: Color = Color(0xFF12161C),
 )
 
 val AkDark = AkColors(
@@ -35,6 +37,7 @@ val AkLight = AkColors(
     bg = Color(0xFFF4F6F8), deep = Color(0xFFE9EDF1), surf = Color(0xFFFFFFFF), surf2 = Color(0xFFEEF2F5), line = Color(0xFFD5DDE5),
     text = Color(0xFF14202B), muted = Color(0xFF52606F), acc = Color(0xFF0B7A52), accInk = Color(0xFFFFFFFF), accTint = Color(0xFFE3F4EC),
     amber = Color(0xFF9A5B00), blue = Color(0xFF1D5FA8), red = Color(0xFFB3261E), redTint = Color(0xFFFCE8E6), dark = false,
+    term = Color(0xFFFFFFFF), termDeep = Color(0xFFF0F3F6),
 )
 
 val LocalAk = staticCompositionLocalOf { AkDark }
