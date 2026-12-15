@@ -95,68 +95,30 @@ class MainActivity : ComponentActivity() {
                             }
                             return@Surface
                         }
-                        Screen(
-                            outcome,
-                            account = account,
-                            onOpenTerminal = { _ ->
-                                if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                if (tabs.isEmpty()) newTab()
-                                showTerminal = true
-                            },
-                            onShareReport = { shareReport(outcome) },
-                            addon = {
-                                dev.androkern.app.setup.AddonCard(addonController)
-                                Spacer(Modifier.height(24.dp))
-                                dev.androkern.app.setup.BackupCard(backup, sessionsOpen = tabs.isNotEmpty(),
-                                    onBackup = { pickBackupTarget.launch("androkern-home-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.tar.gz") },
-                                    onRestore = { pickBackupSource.launch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream")) })
-                            },
-                        ) {
-                            startup.leaveSafeMode()
-                            outcomeOrNull = startup.run()
+                        if (outcome !is Startup.Outcome.Ready || account == null) {
+                            dev.androkern.app.home.OutcomeScreen(outcome, onLeaveSafeMode = { startup.leaveSafeMode(); outcomeOrNull = startup.run() }, onShareReport = { shareReport(outcome) })
+                            return@Surface
                         }
+                        val openTerminal = {
+                            if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            if (tabs.isEmpty()) newTab()
+                            showTerminal = true
+                        }
+                        dev.androkern.app.home.HomeShell(
+                            account = account,
+                            debianVersion = remember(outcome, setupVersion) { runCatching { dev.androkern.installer.StateStore(startup.layout).load().get("component.debian") }.getOrNull()?.substringBefore('.') ?: "13" },
+                            report = outcome.report, tabs = tabs, layout = startup.layout, addon = addonController, backup = backup,
+                            onOpenTerminal = openTerminal,
+                            onOpenTab = { t -> selectedId = t.id; showTerminal = true },
+                            onCloseTab = { SessionRegistry.close(it) },
+                            onNewSession = { newTab(); showTerminal = true },
+                            onBackup = { pickBackupTarget.launch("androkern-home-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.tar.gz") },
+                            onRestore = { pickBackupSource.launch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream")) },
+                            onShareReport = { shareReport(outcome) },
+                        )
                     }
                 }
             }
         }
-    }
-}
-
-@androidx.compose.runtime.Composable
-private fun Screen(outcome: Startup.Outcome, account: dev.androkern.app.terminal.GuestAccount?, onOpenTerminal: (String) -> Unit, onShareReport: () -> Unit, addon: @androidx.compose.runtime.Composable () -> Unit, onLeaveSafeMode: () -> Unit) {
-    Column(Modifier.safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState())) {
-        Text("AndroKern", style = MaterialTheme.typography.headlineMedium)
-        Text("Phase 1 skeleton: storage layers, migrations, doctor", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(16.dp))
-        when (outcome) {
-            is Startup.Outcome.Ready -> ReportView("Healthy start", outcome.report)
-            is Startup.Outcome.SafeMode -> {
-                Text("Safe mode: the app failed to start ${outcome.bootAttempts} times in a row, so nothing else was started.",
-                    color = MaterialTheme.colorScheme.error)
-                Button(onClick = onLeaveSafeMode) { Text("Leave safe mode and retry") }
-                ReportView("Diagnostics", outcome.report)
-            }
-            is Startup.Outcome.TooOld -> Text(
-                "This data was written by a newer version of AndroKern (schema ${outcome.stored}; this build supports ${outcome.supported}). " +
-                    "Update the app. Your data was not touched.", color = MaterialTheme.colorScheme.error)
-            is Startup.Outcome.Failed -> Text("Startup failed: ${outcome.message}", color = MaterialTheme.colorScheme.error)
-        }
-        Spacer(Modifier.height(16.dp))
-        if (account != null && outcome is Startup.Outcome.Ready) {
-            Button(onClick = { onOpenTerminal(account.user) }) { Text("Open terminal (${account.user}, ${account.shell})") }
-            Spacer(Modifier.height(24.dp))
-            addon()
-            Spacer(Modifier.height(24.dp))
-        }
-        Button(onClick = onShareReport) { Text("Share report (nothing is sent automatically)") }
-    }
-}
-
-@androidx.compose.runtime.Composable
-private fun ReportView(title: String, report: Report) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    for (r in report.results) {
-        val tag = when (r.status) { Status.OK -> "OK  "; Status.WARN -> "WARN"; Status.FAIL -> "FAIL" }
-        Text("$tag  ${r.name}: ${r.detail}", style = MaterialTheme.typography.bodySmall)
     }
 }
