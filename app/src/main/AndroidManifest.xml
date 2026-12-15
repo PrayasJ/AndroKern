@@ -31,5 +31,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Interactive terminal sessions (shell processes) the user has opened" />
         </service>
+        <!-- Owns the compositor and the guest desktop session while the desktop runs. -->
+        <service
+            android:name=".desktop.DesktopService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Graphical Linux desktop session (compositor and guest processes) the user started" />
+        </service>
     </application>
 </manifest>

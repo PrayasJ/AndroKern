@@ -28,6 +28,7 @@ android {
     buildFeatures { compose = true }
     // proot and the compositor are executed from the native library directory, so they must be extracted.
     packaging { jniLibs { useLegacyPackaging = true } }
+    testOptions { unitTests.isReturnDefaultValues = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -37,6 +38,7 @@ android {
 dependencies {
     implementation(project(":installer"))
     implementation(project(":terminal-view"))
+    testImplementation(kotlin("test-junit"))
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:core:1.7.0")

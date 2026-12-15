@@ -1,0 +1,194 @@
+package dev.androkern.app.desktop
+
+import android.view.KeyEvent
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class KeyMapTest {
+    @Test fun lettersFollowQwertyRowsNotTheAlphabet() {
+        assertEquals(30, KeyMap.evdev(KeyEvent.KEYCODE_A)) // KEY_A
+        assertEquals(16, KeyMap.evdev(KeyEvent.KEYCODE_Q)) // KEY_Q
+        assertEquals(44, KeyMap.evdev(KeyEvent.KEYCODE_Z)) // KEY_Z
+        assertEquals(50, KeyMap.evdev(KeyEvent.KEYCODE_M)) // KEY_M
+        assertEquals(25, KeyMap.evdev(KeyEvent.KEYCODE_P)) // KEY_P
+    }
+
+    @Test fun digitsAndPunctuation() {
+        assertEquals(2, KeyMap.evdev(KeyEvent.KEYCODE_1))
+        assertEquals(10, KeyMap.evdev(KeyEvent.KEYCODE_9))
+        assertEquals(11, KeyMap.evdev(KeyEvent.KEYCODE_0)) // zero comes after nine in evdev
+        assertEquals(57, KeyMap.evdev(KeyEvent.KEYCODE_SPACE))
+        assertEquals(28, KeyMap.evdev(KeyEvent.KEYCODE_ENTER))
+        assertEquals(14, KeyMap.evdev(KeyEvent.KEYCODE_DEL)) // Android DEL is backspace
+        assertEquals(111, KeyMap.evdev(KeyEvent.KEYCODE_FORWARD_DEL))
+    }
+
+    @Test fun modifiersArrowsAndFunctionKeys() {
+        assertEquals(29, KeyMap.evdev(KeyEvent.KEYCODE_CTRL_LEFT))
+        assertEquals(42, KeyMap.evdev(KeyEvent.KEYCODE_SHIFT_LEFT))
+        assertEquals(56, KeyMap.evdev(KeyEvent.KEYCODE_ALT_LEFT))
+        assertEquals(125, KeyMap.evdev(KeyEvent.KEYCODE_META_LEFT))
+        assertEquals(103, KeyMap.evdev(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals(108, KeyMap.evdev(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(59, KeyMap.evdev(KeyEvent.KEYCODE_F1))
+        assertEquals(68, KeyMap.evdev(KeyEvent.KEYCODE_F10))
+        assertEquals(87, KeyMap.evdev(KeyEvent.KEYCODE_F11))
+        assertEquals(88, KeyMap.evdev(KeyEvent.KEYCODE_F12))
+    }
+
+    @Test fun numpad() {
+        assertEquals(82, KeyMap.evdev(KeyEvent.KEYCODE_NUMPAD_0))
+        assertEquals(79, KeyMap.evdev(KeyEvent.KEYCODE_NUMPAD_1))
+        assertEquals(73, KeyMap.evdev(KeyEvent.KEYCODE_NUMPAD_9))
+        assertEquals(96, KeyMap.evdev(KeyEvent.KEYCODE_NUMPAD_ENTER))
+    }
+
+    @Test fun noTwoAndroidKeysShareAnEvdevCodeExceptByDesign() {
+        val seen = HashMap<Int, Int>()
+        for (k in 0..320) { val e = KeyMap.evdev(k) ?: continue; assertNull(seen.put(e, k), "evdev $e mapped twice") }
+    }
+
+    @Test fun systemKeysStayWithAndroid() {
+        assertTrue(KeyMap.isSystemKey(KeyEvent.KEYCODE_BACK))
+        assertTrue(KeyMap.isSystemKey(KeyEvent.KEYCODE_VOLUME_UP))
+        assertFalse(KeyMap.isSystemKey(KeyEvent.KEYCODE_A))
+        assertNull(KeyMap.evdev(KeyEvent.KEYCODE_BACK))
+    }
+}
+
+class TouchMapTest {
+    private fun ops(action: Int, index: Int, vararg p: Triple<Int, Float, Float>) =
+        TouchMap.ops(action, index, IntArray(p.size) { p[it].first }, FloatArray(p.size) { p[it].second }, FloatArray(p.size) { p[it].third })
+
+    @Test fun firstFingerDownAndUp() {
+        assertEquals(listOf(TouchOp(0, 7, 10f, 20f)), ops(0, 0, Triple(7, 10f, 20f)))
+        assertEquals(listOf(TouchOp(1, 7, 10f, 20f)), ops(1, 0, Triple(7, 10f, 20f)))
+    }
+
+    @Test fun secondFingerUsesItsOwnIdFromTheActionIndex() {
+        // ACTION_POINTER_DOWN = 5 | (index shl 8); the masked action is what counts.
+        val a = 5 or (1 shl 8)
+        assertEquals(listOf(TouchOp(0, 3, 5f, 6f)), ops(a, 1, Triple(0, 1f, 2f), Triple(3, 5f, 6f)))
+        val u = 6 or (0 shl 8)
+        assertEquals(listOf(TouchOp(1, 0, 1f, 2f)), ops(u, 0, Triple(0, 1f, 2f), Triple(3, 5f, 6f)))
+    }
+
+    @Test fun moveReportsEveryPointerAndCancelEndsAll() {
+        val m = ops(2, 0, Triple(0, 1f, 2f), Triple(3, 5f, 6f))
+        assertEquals(listOf(TouchOp(2, 0, 1f, 2f), TouchOp(2, 3, 5f, 6f)), m)
+        assertEquals(listOf(3, 3), ops(3, 0, Triple(0, 1f, 2f), Triple(3, 5f, 6f)).map { it.action })
+    }
+
+    @Test fun otherActionsAreIgnored() { assertTrue(ops(7, 0, Triple(0, 1f, 2f)).isEmpty()) } // ACTION_HOVER_MOVE
+}
+
+class DesktopRunnerTest {
+    private class FakeHost(var ok: Boolean = true) : CompositorApi {
+        var started = 0; var stopped = 0
+        override fun start(socketDir: File): Boolean { started++; return ok }
+        override fun stop() { stopped++ }
+        override fun stats() = "60 fps"
+    }
+
+    private class FakeProcess : Process() {
+        override fun getOutputStream(): OutputStream = OutputStream.nullOutputStream()
+        override fun getInputStream(): InputStream = InputStream.nullInputStream()
+        override fun getErrorStream(): InputStream = InputStream.nullInputStream()
+        override fun waitFor() = 0
+        override fun exitValue() = 0
+        override fun destroy() {}
+    }
+
+    private class FakeGuest(val fail: Boolean = false) : GuestDesktop {
+        var stops = 0
+        override fun start(): Process = if (fail) throw IllegalStateException("no session script") else FakeProcess()
+        override fun stop() { stops++ }
+    }
+
+    private fun runner(host: FakeHost) = DesktopRunner(host, background = { it() }, watcher = { /* exits are driven by hand */ })
+    private val dir = File("/tmp/x")
+
+    @Test fun startsCompositorThenGuestAndRuns() {
+        val host = FakeHost(); val r = runner(host); val g = FakeGuest()
+        r.start(dir) { g }
+        assertEquals(DesktopState.Running, r.state.value)
+        assertEquals(1, host.started)
+    }
+
+    @Test fun compositorFailureIsReportedAndNoGuestStarts() {
+        val host = FakeHost(ok = false); val r = runner(host); var guestMade = false
+        r.start(dir) { guestMade = true; FakeGuest() }
+        assertIs<DesktopState.Failed>(r.state.value)
+        assertFalse(guestMade)
+    }
+
+    @Test fun guestFailureStopsTheCompositorAndShowsTheMessage() {
+        val host = FakeHost(); val r = runner(host)
+        r.start(dir) { FakeGuest(fail = true) }
+        assertEquals(DesktopState.Failed("no session script"), r.state.value)
+        assertEquals(1, host.stopped)
+    }
+
+    @Test fun stopFromRunningStopsBothAndIsIdempotent() {
+        val host = FakeHost(); val r = runner(host); val g = FakeGuest()
+        r.start(dir) { g }
+        r.stop(); r.stop()
+        assertEquals(DesktopState.Stopped, r.state.value)
+        assertEquals(1, g.stops)
+    }
+
+    @Test fun startWhileRunningDoesNothing() {
+        val host = FakeHost(); val r = runner(host)
+        r.start(dir) { FakeGuest() }; r.start(dir) { FakeGuest() }
+        assertEquals(1, host.started)
+    }
+
+    @Test fun aSessionThatEndsOnItsOwnFailsAndCleansUp() {
+        val host = FakeHost(); val r = runner(host); val g = FakeGuest()
+        r.start(dir) { g }
+        r.onGuestExit(r.generation(), 139)
+        assertEquals(DesktopState.Failed("The desktop session ended (exit code 139)."), r.state.value)
+        assertEquals(1, g.stops); assertEquals(1, host.stopped)
+    }
+
+    @Test fun anExitAfterAStopIsIgnored() {
+        val r = runner(FakeHost()); r.start(dir) { FakeGuest() }
+        val gen = r.generation(); r.stop()
+        r.onGuestExit(gen, 1)
+        assertEquals(DesktopState.Stopped, r.state.value)
+    }
+
+    @Test fun retryAfterFailureStartsAgain() {
+        val host = FakeHost(ok = false); val r = runner(host)
+        r.start(dir) { FakeGuest() }
+        host.ok = true
+        r.start(dir) { FakeGuest() }
+        assertEquals(DesktopState.Running, r.state.value)
+        assertEquals(2, host.started)
+    }
+
+    @Test fun stoppedWhileStartingDiscardsTheLateGuest() {
+        val host = FakeHost(); val pending = ArrayList<() -> Unit>()
+        val r = DesktopRunner(host, background = { pending += it }, watcher = {})
+        val g = FakeGuest()
+        r.start(dir) { g }
+        assertEquals(DesktopState.Starting, r.state.value)
+        r.stop()
+        pending.forEach { it() } // the start finishes after the stop
+        assertEquals(DesktopState.Stopped, r.state.value)
+        assertEquals(1, g.stops)
+    }
+
+    @Test fun dismissingAFailureReturnsToStopped() {
+        val r = runner(FakeHost(ok = false)); r.start(dir) { FakeGuest() }
+        r.dismissFailure()
+        assertEquals(DesktopState.Stopped, r.state.value)
+    }
+}

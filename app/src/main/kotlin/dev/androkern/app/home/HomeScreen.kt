@@ -35,7 +35,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.androkern.app.desktop.DesktopControls
+import dev.androkern.app.desktop.DesktopState
 import dev.androkern.app.setup.AddonController
+import dev.androkern.app.ui.BtnKind
 import dev.androkern.app.terminal.GuestAccount
 import dev.androkern.app.terminal.Tab
 import dev.androkern.app.ui.Ak
@@ -63,6 +66,7 @@ fun healthPill(report: Report): Pair<String, PillKind> = when (report.worst) {
 fun HomeScreen(
     account: GuestAccount, debianVersion: String, report: Report, tabs: List<Tab>, addon: AddonController, layout: Layout, wide: Boolean,
     onOpenTerminal: () -> Unit, onOpenTab: (Tab) -> Unit, onOpenSessions: () -> Unit,
+    desktop: DesktopControls = DesktopControls(),
 ) {
     val c = Ak.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -76,12 +80,13 @@ fun HomeScreen(
             Pill(label, kind)
         }
         if (tabs.isNotEmpty()) SessionsSummary(tabs, account, onOpenTab, onOpenSessions)
+        if (desktop.active) DesktopRunningCard(desktop)
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.weight(1f)) { TerminalCard(account, onOpenTerminal) }
-            Box(Modifier.weight(1f)) { DesktopCard(addon) }
+            Box(Modifier.weight(1f)) { DesktopCard(addon, desktop) }
         } else {
             TerminalCard(account, onOpenTerminal)
-            DesktopCard(addon)
+            DesktopCard(addon, desktop)
         }
         StorageCard(layout)
     }
@@ -102,6 +107,23 @@ private fun SessionsSummary(tabs: List<Tab>, account: GuestAccount, onOpenTab: (
             Canvas(Modifier.size(20.dp)) {
                 val u = size.width / 20f
                 drawPath(Path().apply { moveTo(7 * u, 4 * u); lineTo(13 * u, 10 * u); lineTo(7 * u, 16 * u) }, c.muted, style = Stroke(2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+/** Shown on the home screen while the desktop starts or runs; tapping it opens the desktop. */
+@Composable
+private fun DesktopRunningCard(desktop: DesktopControls) {
+    val c = Ak.colors
+    val running = desktop.state is DesktopState.Running
+    val title = if (running) "Desktop running" else "Desktop starting"
+    AkCard(Modifier.clickable(role = Role.Button, onClickLabel = "Open desktop") { desktop.onOpen() }.semantics { contentDescription = title }) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(if (running) c.acc else c.amber))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("Desktop", color = c.muted, fontFamily = MonoFamily, fontSize = 12.sp)
             }
         }
     }
@@ -129,7 +151,7 @@ private fun TerminalCard(account: GuestAccount, onOpen: () -> Unit) {
 
 /** Dashed while not installed. The existing add-on card (install, progress, remove) lives inside. */
 @Composable
-private fun DesktopCard(addon: AddonController) {
+private fun DesktopCard(addon: AddonController, desktop: DesktopControls) {
     val c = Ak.colors
     val a = addon.addon
     AkCard(Modifier.fillMaxWidth(), dashed = !addon.installed) {
@@ -140,7 +162,12 @@ private fun DesktopCard(addon: AddonController) {
                 drawLine(c.muted, Offset(8 * u, 19 * u), Offset(14 * u, 19 * u), 2f * u, StrokeCap.Round)
             }
         }
-        dev.androkern.app.setup.AddonCard(addon, embedded = true)
+        dev.androkern.app.setup.AddonCard(addon, embedded = true, desktopReady = desktop.available)
+        if (addon.installed && desktop.available) {
+            if (desktop.active) AkButton("Stop desktop", desktop.onStop, Modifier.fillMaxWidth(), BtnKind.Danger)
+            else AkButton("Open desktop", desktop.onOpen, Modifier.fillMaxWidth())
+            (desktop.state as? DesktopState.Failed)?.let { Text(it.message, color = c.red, fontSize = 13.sp) }
+        }
     }
 }
 

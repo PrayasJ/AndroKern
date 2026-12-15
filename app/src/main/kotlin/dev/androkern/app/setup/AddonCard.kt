@@ -38,7 +38,7 @@ import dev.androkern.installer.AddonStage
 
 /** The optional desktop step: what it costs, install, progress, and removal (which never touches the user's files). */
 @Composable
-fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boolean = false) {
+fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boolean = false, desktopReady: Boolean = false) {
     val colors = Ak.colors
     var confirmRemove by remember { mutableStateOf(false) }
     val a = c.addon
@@ -66,7 +66,7 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
             }
             else -> if (c.installed) {
                 Text("The desktop packages are installed and ready. Your files and the terminal are not affected.", style = MaterialTheme.typography.bodyMedium)
-                InfoNote("The desktop view itself is still in development; for now nothing opens it.")
+                if (!desktopReady) InfoNote("The desktop view itself is still in development; for now nothing opens it.")
                 AkButton("Remove desktop packages", { confirmRemove = true }, Modifier.fillMaxWidth(), kind = BtnKind.Tonal)
             } else {
                 Text("A full XFCE desktop for when you want more than a terminal. Add it now or leave it for later.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
