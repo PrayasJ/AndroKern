@@ -57,11 +57,33 @@ data class Distro(
     }
 }
 
-data class Addon(val id: String, val name: String, val requires: String, val packages: List<String>, val diskMb: Int, val ramMb: Int) {
+/** A file the add-on writes into the guest. [content] is read from the catalog when the add-on is parsed. */
+data class AddonFile(val dest: String, val executable: Boolean, val content: String)
+
+data class Addon(
+    val id: String, val name: String, val requires: String, val packages: List<String>, val diskMb: Int, val ramMb: Int,
+    /** Recorded as the component version; raising it makes the app refresh the installed [files]. */
+    val version: Int = 1,
+    val files: List<AddonFile> = emptyList(),
+) {
     companion object {
-        fun parse(c: ConfFile) = Addon(id(c), c.req("name"), c.req("requires"), packages(c),
-            c.req("disk.mb").toIntOrNull() ?: throw CatalogException("disk.mb must be a number"),
-            c.req("ram.mb").toIntOrNull() ?: throw CatalogException("ram.mb must be a number"))
+        /** [reader] resolves catalog-relative paths named by `file=` entries. */
+        fun parse(c: ConfFile, reader: (String) -> String = { throw CatalogException("no reader for $it") }): Addon {
+            val files = c.all("file").map { v ->
+                val p = v.split('|')
+                if (p.size != 3) throw CatalogException("file must be source|guest-path|mode: $v")
+                val dest = p[1]
+                if (!dest.startsWith("/opt/androkern/") || ".." in dest.split('/') || dest.endsWith("/") || "//" in dest) throw CatalogException("add-on files go under /opt/androkern/: $dest")
+                if (p[0].startsWith("/") || ".." in p[0].split('/')) throw CatalogException("bad file source '${p[0]}'")
+                if (p[2] != "644" && p[2] != "755") throw CatalogException("file mode must be 644 or 755: $v")
+                AddonFile(dest, p[2] == "755", reader(p[0]))
+            }
+            if (files.map { it.dest }.toSet().size != files.size) throw CatalogException("duplicate add-on file destination")
+            return Addon(id(c), c.req("name"), c.req("requires"), packages(c),
+                c.req("disk.mb").toIntOrNull() ?: throw CatalogException("disk.mb must be a number"),
+                c.req("ram.mb").toIntOrNull() ?: throw CatalogException("ram.mb must be a number"),
+                c.one("version")?.toIntOrNull() ?: 1, files)
+        }
     }
 }
 
@@ -107,7 +129,7 @@ data class FontSet(val id: String, val name: String, val baseUrl: String, val li
 /** All entries the app ships. [reader] maps a catalog-relative path (`distros/debian.conf`) to its text. */
 class Catalog(private val reader: (String) -> String) {
     val debian: Distro by lazy { Distro.parse(ConfFile.parse(reader("distros/debian.conf"))) }
-    val guiXfce: Addon by lazy { Addon.parse(ConfFile.parse(reader("addons/gui-xfce.conf"))).also { if (it.requires != debian.id) throw CatalogException("add-on requires unknown distro ${it.requires}") } }
+    val guiXfce: Addon by lazy { Addon.parse(ConfFile.parse(reader("addons/gui-xfce.conf")), reader).also { if (it.requires != debian.id) throw CatalogException("add-on requires unknown distro ${it.requires}") } }
     val zsh: ShellProfile by lazy { ShellProfile.parse(ConfFile.parse(reader("shells/zsh.conf"))) }
     val bash: ShellProfile by lazy { ShellProfile.parse(ConfFile.parse(reader("shells/bash.conf"))) }
     val fonts: FontSet by lazy { FontSet.parse(ConfFile.parse(reader("fonts.conf"))) }

@@ -58,7 +58,8 @@ class AddonRunner(
             guestRoot("set -eu\nmkdir -p /var/lib/androkern\n[ -f $snapshot ] || apt-mark showmanual | sort > $snapshot\n" + GuestScripts.aptInstall(addon.packages))
 
             events.stageStarted(AddonStage.FINALIZE); journal.step(op, AddonStage.FINALIZE.name)
-            store.update { it.with(key, "done").with("component.${addon.id}", "1") }
+            writeFiles()
+            store.update { it.with(key, "done").with("component.${addon.id}", addon.version.toString()) }
             journal.commit(op)
         } catch (e: Throwable) {
             journal.abort(op, e.message ?: e.javaClass.simpleName)
@@ -80,11 +81,47 @@ class AddonRunner(
                     "[ -f $snapshot ] || { echo 'no pre-install snapshot; refusing to guess what to remove' >&2; exit 1; }\n" +
                     "for p in ${toAuto.joinToString(" ")}; do grep -qx \"\$p\" $snapshot || apt-mark auto \"\$p\" >/dev/null || true; done\n" +
                     "apt-get autoremove --purge -y\napt-get clean\nrm -f $snapshot\n")
+            removeFiles()
             store.update { it.with(key, null).with("component.${addon.id}", null) }
             journal.commit(op)
         } catch (e: Throwable) {
             journal.abort(op, e.message ?: e.javaClass.simpleName)
             throw e
+        }
+    }
+
+    /**
+     * Rewrites the add-on's shipped files when the app brought a newer [Addon.version] than the one recorded (an app update
+     * must reach the scripts without reinstalling packages). Cheap and idempotent; call it at startup. Returns true if it wrote.
+     */
+    fun syncFiles(): Boolean {
+        if (!isInstalled || addon.files.isEmpty()) return false
+        if (store.load().get("component.${addon.id}") == addon.version.toString()) return false
+        writeFiles()
+        store.update { it.with("component.${addon.id}", addon.version.toString()) }
+        return true
+    }
+
+    /** Written from the host into the rootfs (atomic rename), so a kill mid-write never leaves a half script. */
+    private fun writeFiles() {
+        for (f in addon.files) {
+            val target = File(layout.rootfs, f.dest.removePrefix("/"))
+            target.parentFile!!.mkdirs()
+            val tmp = File(target.parentFile, ".${target.name}.tmp")
+            tmp.writeText(f.content)
+            tmp.setReadable(true, false); tmp.setWritable(true, true); tmp.setExecutable(f.executable, false)
+            if (!tmp.renameTo(target)) { tmp.delete(); throw AddonException("could not write ${f.dest}") }
+        }
+    }
+
+    /** Deletes only the files this add-on wrote, then any of their directories that ended up empty (never above /opt). */
+    private fun removeFiles() {
+        val opt = File(layout.rootfs, "opt")
+        for (f in addon.files) {
+            var d: File? = File(layout.rootfs, f.dest.removePrefix("/"))
+            d!!.delete()
+            d = d.parentFile
+            while (d != null && d != opt && d.startsWith(opt) && d.list().isNullOrEmpty() && d.delete()) d = d.parentFile
         }
     }
 

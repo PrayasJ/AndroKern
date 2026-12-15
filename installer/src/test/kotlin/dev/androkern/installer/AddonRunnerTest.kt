@@ -86,4 +86,50 @@ class AddonRunnerTest {
         assertFalse(e.addon().isInstalled)
         assertEquals(null, e.store.load().get("component.gui-xfce"))
     }
+
+    @Test fun installWritesTheSessionScriptsIntoTheRootfsAndRecordsTheVersion() {
+        val e = Env(catalog); e.addon().install()
+        val session = File(e.layout.rootfs, "opt/androkern/bin/androkern-session")
+        assertTrue(session.isFile && session.canExecute(), "session script is executable")
+        assertTrue(session.readText().startsWith("#!/bin/bash"))
+        val env = File(e.layout.rootfs, "opt/androkern/bin/androkern-gpu-env")
+        assertTrue(env.isFile && !env.canExecute(), "the env file is sourced, not executed")
+        assertEquals(catalog.guiXfce.version.toString(), e.store.load().get("component.gui-xfce"))
+        assertTrue("labwc" in e.runner.scripts[0] && "xwayland" in e.runner.scripts[0])
+    }
+
+    @Test fun removeDeletesTheScriptsAndTheirEmptyDirectoriesButNotOtherOptContent() {
+        val e = Env(catalog); e.addon().install()
+        File(e.layout.rootfs, "opt/androkern-gpu").mkdirs()
+        e.addon().remove()
+        assertFalse(File(e.layout.rootfs, "opt/androkern").exists())
+        assertTrue(File(e.layout.rootfs, "opt/androkern-gpu").isDirectory, "the GPU stack is not part of this add-on")
+    }
+
+    @Test fun removeKeepsFilesTheUserPutNextToTheScripts() {
+        val e = Env(catalog); e.addon().install()
+        File(e.layout.rootfs, "opt/androkern/bin/mine.sh").writeText("keep")
+        e.addon().remove()
+        assertFalse(File(e.layout.rootfs, "opt/androkern/bin/androkern-session").exists())
+        assertEquals("keep", File(e.layout.rootfs, "opt/androkern/bin/mine.sh").readText())
+    }
+
+    @Test fun syncFilesRefreshesScriptsAfterAnAppUpdateAndIsANoOpWhenCurrent() {
+        val e = Env(catalog); e.addon().install()
+        assertFalse(e.addon().syncFiles())
+        File(e.layout.rootfs, "opt/androkern/bin/androkern-session").writeText("old")
+        e.store.update { it.with("component.gui-xfce", "1") }
+        assertTrue(e.addon().syncFiles())
+        assertTrue(File(e.layout.rootfs, "opt/androkern/bin/androkern-session").readText().startsWith("#!/bin/bash"))
+        assertEquals(catalog.guiXfce.version.toString(), e.store.load().get("component.gui-xfce"))
+    }
+
+    @Test fun addonFileEntriesAreValidated() {
+        val base = "id=x\nname=X\nrequires=debian\npackage=a\ndisk.mb=1\nram.mb=1\n"
+        fun parse(file: String) = dev.androkern.installer.catalog.Addon.parse(dev.androkern.installer.catalog.ConfFile.parse(base + file), { "x" })
+        parse("file=a|/opt/androkern/bin/a|755")
+        for (bad in listOf("file=a|/etc/passwd|755", "file=a|/opt/androkern/../x|755", "file=../a|/opt/androkern/a|755", "file=a|/opt/androkern/a|777", "file=a|/opt/androkern/a")) {
+            assertFailsWith<dev.androkern.installer.catalog.CatalogException>(bad) { parse(bad) }
+        }
+    }
 }

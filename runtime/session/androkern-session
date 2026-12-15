@@ -1,0 +1,97 @@
+#!/bin/bash
+# AndroKern: starts the desktop session inside the guest and keeps it in the foreground until it ends.
+#
+# Runs as the normal user (not root), through `su -l` from the app. The app's Rust compositor listens on
+# /tmp/xdg/wayland-0; this script starts labwc (a small Wayland compositor) as a *client* of it, so labwc shows up as one
+# full-screen window and runs the XFCE panel and desktop inside it. X11 apps work through labwc's Xwayland.
+# Exit: SIGTERM/SIGINT/SIGHUP stops the session cleanly (children get SIGTERM, then SIGKILL after a grace period).
+set -eu
+
+SOCKET_WAIT_SECONDS="${ANDROKERN_SOCKET_WAIT:-30}"
+STOP_GRACE_SECONDS="${ANDROKERN_STOP_GRACE:-5}"
+BIN_DIR="$(dirname "$0")"
+
+export XDG_RUNTIME_DIR=/tmp/xdg
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=XFCE
+export XDG_SESSION_DESKTOP=labwc
+export LANG="${LANG:-C.UTF-8}"
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+log() { printf 'androkern-session: %s\n' "$*" >&2; }
+
+# Wait for the app's compositor socket (the app starts it before this script, but be tolerant of ordering).
+i=0
+while [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do
+    i=$((i + 1))
+    if [ "$i" -gt $((SOCKET_WAIT_SECONDS * 5)) ]; then
+        log "no Wayland socket at $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY after ${SOCKET_WAIT_SECONDS}s; is the desktop view open?"
+        exit 3
+    fi
+    sleep 0.2
+done
+
+# GPU environment (Turnip + Zink when a GPU enumerates, llvmpipe otherwise, or the user's opt-out).
+# shellcheck source=/dev/null
+. "$BIN_DIR/androkern-gpu-env"
+log "GPU mode: $ANDROKERN_GPU"
+
+# labwc as a nested compositor: Wayland backend (we are the host), pixman renderer because our host offers wl_shm only
+# (no dmabuf), no hardware cursor planes.
+export WLR_BACKENDS=wayland
+export WLR_RENDERER=pixman
+export WLR_NO_HARDWARE_CURSORS=1
+export XCURSOR_SIZE="${XCURSOR_SIZE:-32}"
+
+# labwc reads ~/.config/labwc/autostart; give the user a default one only if they have none (never overwrite).
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/labwc"
+if [ ! -e "$conf/autostart" ]; then
+    mkdir -p "$conf"
+    cat > "$conf/autostart" <<'AUTOSTART'
+# Written once by AndroKern; edit freely, it is never overwritten.
+xfdesktop >/dev/null 2>&1 &
+xfce4-panel >/dev/null 2>&1 &
+AUTOSTART
+fi
+
+child=0
+stopping=0
+# shellcheck disable=SC2329  # invoked through trap
+stop() {
+    [ "$stopping" = 1 ] && return
+    stopping=1
+    log "stopping"
+    if [ "$child" -gt 0 ]; then
+        kill -TERM "$child" 2>/dev/null || true
+        t=0
+        while kill -0 "$child" 2>/dev/null; do
+            t=$((t + 1))
+            if [ "$t" -gt $((STOP_GRACE_SECONDS * 5)) ]; then
+                log "still running after ${STOP_GRACE_SECONDS}s, killing"
+                kill -KILL "$child" 2>/dev/null || true
+                break
+            fi
+            sleep 0.2
+        done
+    fi
+}
+trap stop TERM INT HUP
+
+# A private D-Bus session for everything inside the desktop.
+if command -v dbus-run-session >/dev/null 2>&1; then
+    dbus-run-session -- labwc &
+else
+    dbus-launch --exit-with-session labwc &
+fi
+child=$!
+
+# `wait` returns early when a trapped signal arrives; loop until the child is really gone.
+status=0
+while kill -0 "$child" 2>/dev/null; do
+    wait "$child" || status=$?
+done
+[ "$stopping" = 1 ] && status=0
+log "ended (status $status)"
+exit "$status"
