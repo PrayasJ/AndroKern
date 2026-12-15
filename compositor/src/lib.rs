@@ -8,12 +8,14 @@
 
 pub mod handles;
 pub mod host;
+pub mod ime;
 pub mod input;
 pub mod layout;
 pub mod pacing;
 pub mod render;
 pub mod state;
 pub mod stats;
+pub mod textinput;
 
 #[cfg(target_os = "android")]
 pub mod android;

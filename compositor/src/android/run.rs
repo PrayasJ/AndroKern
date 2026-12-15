@@ -52,6 +52,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let xkb_root = PathBuf::from(socket_dir).join("../../usr/share/X11/xkb");
     let mut state = State::new(&dh, INITIAL_SIZE, 160, 60.0, xkb_root.to_str());
     state.stats = shared.stats.clone();
+    state.ime_sink = Some(Box::new(crate::jni_api::publish_ime));
     let mut scene = SceneRenderer::new(gles, &state.output);
     info!("frame path: {}", scene.path.name());
 
@@ -142,6 +143,19 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                     y,
                     time_ms,
                 } => state.touch_event(action, id, x, y, time_ms),
+                Cmd::PointerMotion { x, y, time_ms } => state.pointer_motion(x, y, time_ms),
+                Cmd::PointerButton {
+                    button,
+                    down,
+                    time_ms,
+                } => state.pointer_button(button, down, time_ms),
+                Cmd::PointerScroll {
+                    v120x,
+                    v120y,
+                    stop,
+                    time_ms,
+                } => state.pointer_scroll(v120x, v120y, stop, time_ms),
+                Cmd::Ime { edit, time_ms } => state.ime_edit(edit, time_ms),
                 Cmd::Key {
                     keycode,
                     down,

@@ -7,13 +7,14 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
 
-use jni::objects::{JClass, JObject, JString};
+use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jfloat, jint, jlong, jstring};
-use jni::JNIEnv;
+use jni::{JNIEnv, JavaVM};
 use log::{error, info};
 
 use crate::handles::HandleTable;
 use crate::host::{Cmd, NativeSurface, Shared};
+use crate::ime::{Delete, Edit, ImeState, Preedit};
 use crate::pacing::{Clock, MonotonicClock};
 
 fn table() -> &'static HandleTable<Shared> {
@@ -73,11 +74,12 @@ pub extern "system" fn Java_dev_androkern_app_CompositorBridge_nativeVersion(
 #[no_mangle]
 pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStart(
     mut env: JNIEnv,
-    _class: JClass,
+    class: JClass,
     socket_dir: JString,
 ) -> jlong {
     guard("nativeStart", 0, || {
         init_logging();
+        remember_callback(&env, &class);
         let dir: String = match env.get_string(&socket_dir) {
             Ok(s) => s.into(),
             Err(e) => {
@@ -213,6 +215,171 @@ pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeKey(
                 time_ms: now_ms(),
             })
         })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativePointerMotion(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    x: jfloat,
+    y: jfloat,
+) {
+    guard("nativePointerMotion", (), || {
+        with_handle(h, |s| {
+            s.push(Cmd::PointerMotion {
+                x,
+                y,
+                time_ms: now_ms(),
+            })
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativePointerButton(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    button: jint,
+    down: jboolean,
+) {
+    guard("nativePointerButton", (), || {
+        with_handle(h, |s| {
+            s.push(Cmd::PointerButton {
+                button: button.max(0) as u32,
+                down: down != 0,
+                time_ms: now_ms(),
+            })
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativePointerScroll(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    v120x: jint,
+    v120y: jint,
+    stop: jboolean,
+) {
+    guard("nativePointerScroll", (), || {
+        with_handle(h, |s| {
+            s.push(Cmd::PointerScroll {
+                v120x,
+                v120y,
+                stop: stop != 0,
+                time_ms: now_ms(),
+            })
+        })
+    })
+}
+
+/// One batched `InputConnection` edit. `commit` and `preedit` are null when absent; an empty preedit clears it.
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeImeEdit(
+    mut env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    commit: JString,
+    preedit: JString,
+    preedit_begin: jint,
+    preedit_end: jint,
+    del_before_bytes: jint,
+    del_after_bytes: jint,
+    del_before_chars: jint,
+    del_after_chars: jint,
+) {
+    guard("nativeImeEdit", (), || {
+        let mut text = |s: &JString| -> Option<String> {
+            if s.as_raw().is_null() {
+                None
+            } else {
+                env.get_string(s).ok().map(|s| s.into())
+            }
+        };
+        let commit = text(&commit);
+        let preedit = text(&preedit).map(|t| Preedit {
+            text: t,
+            begin: preedit_begin,
+            end: preedit_end,
+        });
+        let delete = Delete {
+            before_bytes: del_before_bytes.max(0) as u32,
+            after_bytes: del_after_bytes.max(0) as u32,
+            before_chars: del_before_chars.max(0) as u32,
+            after_chars: del_after_chars.max(0) as u32,
+        };
+        let delete = (delete.before_bytes + delete.after_bytes > 0).then_some(delete);
+        let edit = Edit {
+            commit,
+            preedit,
+            delete,
+        };
+        with_handle(h, |s| {
+            s.push(Cmd::Ime {
+                edit,
+                time_ms: now_ms(),
+            })
+        })
+    })
+}
+
+/// The JVM and the `CompositorHost` class, kept for calls from the compositor thread: a native thread cannot look up
+/// app classes itself.
+struct Callback {
+    vm: JavaVM,
+    class: GlobalRef,
+}
+
+static CALLBACK: OnceLock<Callback> = OnceLock::new();
+
+fn remember_callback(env: &JNIEnv, class: &JClass) {
+    if CALLBACK.get().is_some() {
+        return;
+    }
+    if let (Ok(vm), Ok(class)) = (env.get_java_vm(), env.new_global_ref(class)) {
+        let _ = CALLBACK.set(Callback { vm, class });
+    }
+}
+
+/// Reports the focused text field to `CompositorHost.onImeState`. Called on the compositor thread.
+pub fn publish_ime(st: ImeState) {
+    guard("publish_ime", (), || {
+        let Some(cb) = CALLBACK.get() else {
+            return;
+        };
+        let Ok(mut env) = cb.vm.attach_current_thread_permanently() else {
+            return;
+        };
+        let Ok(text) = env.new_string(&st.text) else {
+            return;
+        };
+        // SAFETY: the global reference is a live `java.lang.Class`; the temporary JClass does not outlive this call.
+        let class = unsafe { JClass::from_raw(cb.class.as_obj().as_raw()) };
+        let r = env.call_static_method(
+            &class,
+            "onImeState",
+            "(ZIILjava/lang/String;IIIIIIZ)V",
+            &[
+                JValue::Bool(st.active as jboolean),
+                JValue::Int(st.hint as jint),
+                JValue::Int(st.purpose as jint),
+                JValue::Object(&text),
+                JValue::Int(st.cursor),
+                JValue::Int(st.anchor),
+                JValue::Int(st.rect_px.0),
+                JValue::Int(st.rect_px.1),
+                JValue::Int(st.rect_px.2),
+                JValue::Int(st.rect_px.3),
+                JValue::Bool(st.use_keys as jboolean),
+            ],
+        );
+        if r.is_err() {
+            let _ = env.exception_clear();
+        }
     })
 }
 
