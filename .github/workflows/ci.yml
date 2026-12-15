@@ -40,6 +40,8 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
       - name: cargo-ndk
         run: cargo install cargo-ndk --locked --version 4.1.2
+      - name: Host packages for the compositor crate and the xkbcommon build
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev pkg-config bison flex python3-venv
       - name: Build, test, lint
         run: scripts/ci.sh all
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

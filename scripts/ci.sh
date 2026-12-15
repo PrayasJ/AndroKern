@@ -21,12 +21,14 @@ do_kotlin() {
 }
 do_rust() {
   step "rust: fmt, clippy, tests"
+  compositor/prepare-deps.sh
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets -- -D warnings
   cargo test --workspace
 }
 do_native() {
   step "native libraries (proot, compositor) for arm64 Android"
+  [ -f build/xkbcommon/android-arm64/lib/libxkbcommon.a ] || runtime/xkbcommon/build.sh
   scripts/stage-native.sh
 }
 do_app() {
