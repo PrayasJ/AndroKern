@@ -67,3 +67,13 @@ Add-on installed through the UI, then "Open desktop":
 - Rendering is llvmpipe (software) for now; the private Mesa (Turnip + Zink) is not installed by the add-on yet.
 
 Not measured yet: frame time during a window drag at 2880x1840 through labwc (two shm copies per frame), keyboard (needs the `xkb-data` the add-on now installs), long-run stability.
+
+## Sharpness (2026-12-16)
+
+Soft picture: labwc rendered at the logical size and our compositor stretched it by the density scale. Fixed by telling the compositor 160 dpi (scale 1, full physical size) and letting labwc apply the scale itself: the session script runs `wlr-randr --output <name> --custom-mode <WxH> --scale <S>` (labwc's nested output otherwise stays at wlroots' default 1280x720). The app passes `ANDROKERN_SCALE` (device density / 160 in quarter steps) and `ANDROKERN_SIZE`.
+
+Low-resolution icons: GTK had no SVG loader (`librsvg2-common` is only a recommended package) and no icon theme. The add-on now installs `librsvg2-common`, `tango-icon-theme` and `wlr-randr`, and the session writes `~/.config/gtk-3.0/settings.ini` (icon theme Tango) once if the user has none.
+
+Add-on files now sync by content (not only by version), so a changed script always reaches the guest.
+
+**Open:** existing installs do not get packages added in a newer add-on version (only files are synced); the tablet test guest was patched by hand with offline `dpkg -i`. An add-on "repair" step that installs missing packages when the catalog version rises is still to do. The size is read once at start, so rotation or split-screen needs a resize path (Phase 5).

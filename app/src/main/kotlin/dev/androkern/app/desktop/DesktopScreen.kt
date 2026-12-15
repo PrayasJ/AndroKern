@@ -101,8 +101,8 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
                         override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
                             val dm = sv.resources.displayMetrics
                             val hz = sv.display?.refreshRate ?: 60f
-                            Desktop.host.setSurface(SurfaceConfig(h.surface, w, hgt, dm.densityDpi, hz))
-                            Desktop.host.resize(w, hgt, dm.densityDpi)
+                            Desktop.host.setSurface(SurfaceConfig(h.surface, w, hgt, COMPOSITOR_DPI, hz))
+                            Desktop.host.resize(w, hgt, COMPOSITOR_DPI)
                         }
                         override fun surfaceDestroyed(h: SurfaceHolder) { Desktop.host.setSurface(null) }
                     })
@@ -183,3 +183,12 @@ private fun DesktopMenu(stats: String, onStop: () -> Unit, onBack: () -> Unit, o
 
 private fun Modifier.androidClickable(onClick: () -> Unit): Modifier =
     this.then(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick))
+
+/**
+ * The compositor is told 160 dpi (scale 1) so the hosted labwc gets the full physical resolution; the desktop scale is
+ * applied inside labwc instead (ANDROKERN_SCALE, see [guestScale]). That keeps text sharp.
+ */
+const val COMPOSITOR_DPI = 160
+
+/** Device density as a desktop scale, snapped to quarter steps and kept within 1x..3x. */
+fun guestScale(densityDpi: Int): Double = (Math.round(densityDpi / 160.0 * 4) / 4.0).coerceIn(1.0, 3.0)

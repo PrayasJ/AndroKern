@@ -56,6 +56,43 @@ xfce4-panel >/dev/null 2>&1 &
 AUTOSTART
 fi
 
+# The app's compositor shows labwc's picture 1:1 (it is told the density is 160 dpi), so labwc renders at the full
+# physical resolution and applies the desktop scale itself: sharp text and icons instead of a small picture stretched
+# up. ANDROKERN_SCALE comes from the app (device density / 160, snapped to quarter steps). labwc opens its own socket
+# (wayland-1, ...) next to ours; wlr-randr talks to it.
+apply_scale() {
+    sc="${ANDROKERN_SCALE:-1}"
+    case "$sc" in 1|1.0|"") [ -n "${ANDROKERN_SIZE:-}" ] || return 0 ;; esac
+    command -v wlr-randr >/dev/null 2>&1 || { log "wlr-randr not installed; staying at scale 1 (repair the desktop add-on)"; return 0; }
+    n=0
+    while [ "$n" -lt 100 ]; do
+        for sock in wayland-1 wayland-2 wayland-3; do
+            [ -S "$XDG_RUNTIME_DIR/$sock" ] || continue
+            out="$(WAYLAND_DISPLAY=$sock wlr-randr 2>/dev/null | sed -n '1s/ .*//p')"
+            # labwc's nested output starts at wlroots' default 1280x720 and ignores our window size, so give it the
+            # full physical size (ANDROKERN_SIZE=WxH from the app) together with the scale.
+            mode=""
+            case "${ANDROKERN_SIZE:-}" in [0-9]*x[0-9]*) mode="--custom-mode $ANDROKERN_SIZE" ;; esac
+            # shellcheck disable=SC2086  # $mode is deliberately split into two words
+            if [ -n "$out" ] && WAYLAND_DISPLAY=$sock wlr-randr --output "$out" $mode --scale "$sc" 2>/dev/null; then
+                log "desktop scale $sc, mode ${ANDROKERN_SIZE:-default} on $out ($sock)"
+                return 0
+            fi
+        done
+        n=$((n + 1))
+        sleep 0.3
+    done
+    log "could not set the desktop scale"
+}
+
+# GTK has no settings daemon here, so tell it which icon theme to use (Tango: scalable SVG, sharp at any scale).
+# Written once and never overwritten.
+gtk3="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/settings.ini"
+if [ ! -e "$gtk3" ]; then
+    mkdir -p "$(dirname "$gtk3")"
+    printf '[Settings]\ngtk-icon-theme-name=Tango\n' > "$gtk3"
+fi
+
 child=0
 stopping=0
 # shellcheck disable=SC2329  # invoked through trap
@@ -86,6 +123,7 @@ else
     dbus-launch --exit-with-session labwc &
 fi
 child=$!
+apply_scale &
 
 # `wait` returns early when a trapped signal arrives; loop until the child is really gone.
 status=0

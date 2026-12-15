@@ -21,7 +21,9 @@ object Desktop {
         if (!dev.androkern.installer.guest.DesktopSession.isInstalled(layout))
             throw IllegalStateException("The desktop add-on is not installed (or needs a repair).")
         CommandGuestDesktop(dev.androkern.installer.guest.DesktopSession.command(
-            dev.androkern.installer.guest.ProotConfig(java.io.File(context.applicationInfo.nativeLibraryDir), layout), user))
+            dev.androkern.installer.guest.ProotConfig(java.io.File(context.applicationInfo.nativeLibraryDir), layout), user,
+            mapOf("ANDROKERN_SCALE" to guestScale(context.resources.displayMetrics.densityDpi).toString(),
+                "ANDROKERN_SIZE" to context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds.let { "${it.width()}x${it.height()}" })))
     }
 
     /** True when the compositor library with the desktop API is in this build. */

@@ -91,13 +91,15 @@ class AddonRunner(
     }
 
     /**
-     * Rewrites the add-on's shipped files when the app brought a newer [Addon.version] than the one recorded (an app update
-     * must reach the scripts without reinstalling packages). Cheap and idempotent; call it at startup. Returns true if it wrote.
+     * Rewrites the add-on's shipped files when they differ from the ones the app carries (an app update must reach the
+     * scripts without reinstalling packages). Compares content, not just [Addon.version], so a changed script is never
+     * missed. Cheap and idempotent; call it at startup. Returns true if it wrote.
      */
     fun syncFiles(): Boolean {
         if (!isInstalled || addon.files.isEmpty()) return false
-        if (store.load().get("component.${addon.id}") == addon.version.toString()) return false
-        writeFiles()
+        val upToDate = addon.files.all { f -> File(layout.rootfs, f.dest.removePrefix("/")).let { it.isFile && it.readText() == f.content } }
+        if (upToDate && store.load().get("component.${addon.id}") == addon.version.toString()) return false
+        if (!upToDate) writeFiles()
         store.update { it.with("component.${addon.id}", addon.version.toString()) }
         return true
     }
