@@ -34,7 +34,7 @@ import com.termux.view.TerminalView
  * programs such as vim and htop redraw to the visible area.
  */
 @Composable
-fun TerminalScreen(session: TerminalSession, client: AkSessionClient, typeface: Typeface, modifier: Modifier = Modifier) {
+fun TerminalScreen(session: TerminalSession, client: AkSessionClient, typeface: Typeface, modifier: Modifier = Modifier, header: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val density = ctx.resources.displayMetrics.density
     val mods = remember { Modifiers() }
@@ -62,10 +62,12 @@ fun TerminalScreen(session: TerminalSession, client: AkSessionClient, typeface: 
         // emulator has the text, onDraw runs, the screen stays black). One short show/hide cycle unblocks it.
         // Root cause not found yet; see docs/PHASE2-PROGRESS.md.
         softForced = true; kotlinx.coroutines.delay(400); softForced = false
+        v.requestFocus() // the IME cycle moves focus away; hardware-keyboard input needs it back
     }
     val startPx = (14 * density * 1.15f).toInt()
 
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().imePadding().navigationBarsPadding()) {
+        header()
         AndroidView(
             // Reading screenTick in the draw phase makes Compose redraw this node on every text change; the embedded
             // view's own invalidate() did not get its new content onto the screen.

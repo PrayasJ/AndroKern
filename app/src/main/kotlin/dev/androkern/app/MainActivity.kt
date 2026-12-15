@@ -3,8 +3,8 @@ package dev.androkern.app
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
-import com.termux.terminal.TerminalSession
-import dev.androkern.app.terminal.AkSessionClient
+import dev.androkern.app.terminal.SessionRegistry
+import dev.androkern.app.terminal.TabBar
 import dev.androkern.app.terminal.TerminalScreen
 import dev.androkern.app.terminal.TerminalSessions
 import androidx.activity.ComponentActivity
@@ -42,8 +42,7 @@ class MainActivity : ComponentActivity() {
         startActivity(android.content.Intent.createChooser(send, "Share AndroKern report"))
     }
 
-    private var session: TerminalSession? = null
-    private var client: AkSessionClient? = null
+    private val notificationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,20 +56,25 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     var outcome by remember { mutableStateOf(startup.run()) }
                     var showTerminal by remember { mutableStateOf(false) }
-                    val active = session
-                    if (showTerminal && active != null) {
-                        BackHandler { showTerminal = false } // the session keeps running
-                        TerminalScreen(active, client!!, TerminalSessions.typeface(startup.layout))
+                    var selectedId by remember { mutableStateOf(-1) }
+                    val tabs = SessionRegistry.tabs
+                    val account = remember(outcome) { TerminalSessions.account(startup.layout) }
+                    val current = tabs.firstOrNull { it.id == selectedId } ?: tabs.lastOrNull()
+                    fun newTab() { account?.let { selectedId = SessionRegistry.open(this@MainActivity, startup.layout, it).id } }
+                    if (showTerminal && current != null) {
+                        BackHandler { showTerminal = false } // the sessions keep running
+                        androidx.compose.runtime.key(current.id) {
+                            TerminalScreen(current.session, current.client, TerminalSessions.typeface(startup.layout),
+                                header = { TabBar(tabs, current.id, { selectedId = it.id }, { SessionRegistry.close(it) }, ::newTab) })
+                        }
                     } else {
+                        showTerminal = false
                         Screen(
                             outcome,
-                            account = remember(outcome) { TerminalSessions.account(startup.layout) },
-                            onOpenTerminal = { user ->
-                                if (session?.isRunning != true) {
-                                    val c = AkSessionClient(this@MainActivity) { showTerminal = false; session = null }
-                                    client = c
-                                    session = TerminalSessions.start(TerminalSessions.loginCommand(this@MainActivity, startup.layout, user), c, "/")
-                                }
+                            account = account,
+                            onOpenTerminal = { _ ->
+                                if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                if (tabs.isEmpty()) newTab()
                                 showTerminal = true
                             },
                             onShareReport = { shareReport(outcome) },

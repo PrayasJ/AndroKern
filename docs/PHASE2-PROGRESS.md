@@ -19,12 +19,22 @@ Status: **headless slice done and unit-tested (79 installer tests). Nothing here
 - Oh My Zsh `4f609c7c`, zsh-autosuggestions `v0.7.1`, zsh-syntax-highlighting `0.8.0`, zsh-completions `0.35.0`, powerlevel10k `v1.20.0` (all commit-pinned in `catalog/shells/zsh.conf`).
 - MesloLGS NF (Apache-2.0) from romkatv/powerlevel10k-media at a pinned commit, per-file sha256.
 
+## Terminal and sessions (done, verified on the Brave Ark)
+
+- **Engine:** Termux's Apache-2.0 `terminal-emulator` and `terminal-view` (v0.118.3) are vendored in `third_party/termux/` (see its README for provenance and the one local change, `setReportsTextEditor`). `libtermux.so` (the PTY helper) is built by `scripts/stage-native.sh`. The 145 upstream emulator tests run in CI.
+- **App glue** (`app/.../terminal/`): `TerminalSessions` (login command via proot), `Clients` (clipboard, pinch-to-zoom, sticky modifiers), `ExtraKeys` (ESC/TAB/CTRL/ALT/arrows/symbols, long-press locks modifiers, keyboard toggle), `TerminalScreen` (Compose host, PTY resizes with the keyboard inset), `SessionRegistry` + `SessionService` (tabs live in the process, a foreground service with a "Close all" notification action keeps them alive in the background and stops itself with the last tab), `TabBar`.
+- **Hardware keyboard:** while one is attached the view reports "not a text editor", so Gboard's floating keyboard pill is not offered; the keyboard key in the extra-keys row brings the soft keyboard back.
+- **Close** is a hang-up (SIGHUP), then SIGKILL after a grace period.
+- **Device tests** (15 pass): PTY output/exit/resize/input, a real proot login shell as the installed user, tabs + service lifecycle, plus the Phase 1 suite and the opt-in full install.
+- **Open issue:** the terminal view is not composited until the IME has been shown once (text is in the emulator and `onDraw` runs, but the screen stays black). `TerminalScreen` does one short show/hide of the IME as a workaround. Root cause not found.
+
 ## Not done yet
 
-- **Terminal engine decision and implementation.** Termux `terminal-emulator`/`terminal-view` are Apache-2.0 (the rest of termux-app is GPLv3-only), compatible with a GPL-3.0 project, and are the leading candidate; a Rust PTY layer is the alternative. Not decided.
-- PTY handling, session manager and foreground service, first-run UI, extra-keys row, IME-inset resize, GUI add-on installer stage, backup/restore, doctor/tune, phantom-process guidance.
+- First-run UI wired to the installer (username, password, shell choice, progress, errors); the install currently runs only from tests.
+- GUI add-on installer stage, backup/restore, doctor/tune, phantom-process-killer guidance.
 - **proot file-syscall overhead investigation** (S4 measured 13-22x on syscall-heavy work).
-- Anything on a device: instrumented tests, a real install, real apt/zsh/git inside proot.
+- The zsh path in the terminal view (MesloLGS NF font) has not been looked at on screen.
+- Not yet run on the OnePlus 13 (deliberately: tablet first).
 
 ## Known risks
 
