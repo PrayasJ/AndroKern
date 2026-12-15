@@ -85,3 +85,18 @@ Add-on files now sync by content (not only by version), so a changed script alwa
 - **Idle:** no frames while nothing changes.
 
 Not yet measured: GPU-rendered clients (Turnip + Zink, needs the private Mesa packaged), a heavy app (Firefox), battery and temperature over time, long-run stability, rotation.
+
+## GPU (Turnip + Zink) vs software (llvmpipe) on the Brave Ark (2026-12-16)
+
+Private Mesa 26.2.8 installed by hand into the test guest (not yet shipped by the add-on). The session's gate picks `turnip-zink`; glmark2 reports `zink Vulkan 1.4 (Turnip Adreno (TM) 735)`. Test: glmark2-es2-wayland, Phong shading, 1024x768, 40 s; CPU from /proc/stat, GPU busy from `/sys/class/kgsl/kgsl-3d0/gpubusy` (counts all GPU users, including the app's own compositor), battery from the charge counter (screen on, discharging).
+
+| Client connected to | Renderer | FPS | CPU (of 8 cores) | GPU busy | Battery drain |
+|---|---|---|---|---|---|
+| our compositor directly | Turnip + Zink | **182** | 1.4 cores | 15% | about 2.1 A |
+| our compositor directly | llvmpipe | 117 | 3.1 cores | 6% | about 3.1 A |
+| nested in labwc (the real desktop) | Turnip + Zink | 97 | not meaningful | | |
+| nested in labwc | llvmpipe | 5 | not meaningful | | |
+
+Reading: direct, the GPU is 1.6x faster with less than half the CPU. Through the nested labwc path both modes are held back by frame pacing (es2gears sits at about 24 FPS = 120 Hz / 5 in both modes; llvmpipe glmark2 at 5 FPS while using almost no CPU), so those numbers show the nested chain, not the renderers. The battery counter is coarse and drifted between idle runs (385 to 1700 mA for the same idle load), so treat the battery column as indicative only; temperature did not move (32 C).
+
+**Open (next):** find why the nested path paces clients at about 24 FPS (frame-callback chain labwc -> our compositor, buffer release timing of labwc's wayland-backend swapchain, pixman output at 2880x1840). Candidates: send frame callbacks and release buffers right after upload instead of at the next vsync; labwc output size / adaptive sync settings; compare with `WLR_RENDERER=gles2` is not possible (no dmabuf).
