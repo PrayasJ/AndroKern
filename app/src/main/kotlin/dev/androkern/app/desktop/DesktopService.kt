@@ -112,6 +112,8 @@ class DesktopService : Service() {
         /** Starts (or retries) the desktop for the installation at [layout]. */
         fun start(context: Context, layout: Layout) {
             Desktop.layout = layout
+            Desktop.wm = WmChoice.resolve(context)
+            Desktop.host.innerWm = Desktop.wm == WmChoice.INNER
             context.startForegroundService(Intent(context, DesktopService::class.java))
         }
 

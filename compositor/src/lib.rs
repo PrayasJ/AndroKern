@@ -6,14 +6,19 @@
 //! host; everything that touches Android (EGL on an `ANativeWindow`, Choreographer, the compositor thread) is in
 //! the `android` module.
 
+pub mod chrome;
 pub mod handles;
 pub mod host;
+pub mod inner;
 pub mod input;
 pub mod layout;
 pub mod pacing;
 pub mod render;
+pub mod resize;
+pub mod responsive;
 pub mod state;
 pub mod stats;
+pub mod wm;
 
 #[cfg(target_os = "android")]
 pub mod android;

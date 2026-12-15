@@ -192,3 +192,46 @@ class DesktopRunnerTest {
         assertEquals(DesktopState.Stopped, r.state.value)
     }
 }
+
+class WindowManagerChoiceTest {
+    @Test fun nestedIsTheDefaultAndTheSafeFallback() {
+        assertEquals(WmChoice.NESTED, WmChoice.resolve(null, null))
+        assertEquals(WmChoice.NESTED, WmChoice.resolve("", "  "))
+        assertEquals(WmChoice.NESTED, WmChoice.resolve("bogus", "inner"), "an unrecognised env value does not fall through to the file")
+    }
+
+    @Test fun envWinsOverTheDebugFile() {
+        assertEquals(WmChoice.INNER, WmChoice.resolve("inner", "nested"))
+        assertEquals(WmChoice.NESTED, WmChoice.resolve("nested", "inner"))
+        assertEquals(WmChoice.INNER, WmChoice.resolve(null, " Inner\n"))
+    }
+}
+
+class EnvSnapshotTest {
+    private fun snap(ime: Int = 0, hinge: IntArray = intArrayOf(0, 0, 0, 0)) = EnvSnapshot(0, 0, 0, 0, 0, ime, false, false, WinMode.FULLSCREEN, hinge = hinge)
+
+    @Test fun windowModeFollowsTheActivity() {
+        assertEquals(WinMode.FULLSCREEN, EnvSnapshot.windowMode(false, false))
+        assertEquals(WinMode.SPLIT_SCREEN, EnvSnapshot.windowMode(false, true))
+        assertEquals(WinMode.PICTURE_IN_PICTURE, EnvSnapshot.windowMode(true, true))
+    }
+
+    @Test fun imeHeightOnlyWhileVisible() {
+        assertEquals(0, EnvSnapshot.imeHeight(false, 900))
+        assertEquals(900, EnvSnapshot.imeHeight(true, 900))
+        assertEquals(0, EnvSnapshot.imeHeight(true, -3))
+    }
+
+    @Test fun equalSnapshotsAreNotResent() {
+        assertEquals(snap(100), snap(100))
+        assertEquals(snap(100, intArrayOf(1, 2, 3, 4)), snap(100, intArrayOf(1, 2, 3, 4)))
+        assertFalse(snap(100) == snap(101))
+        assertFalse(snap(0, intArrayOf(1, 2, 3, 4)) == snap(0))
+    }
+
+    @Test fun codesMatchTheNativeContract() {
+        assertEquals(listOf(0, 1, 2, 3), WinMode.values().map { it.code })
+        assertEquals(listOf(0, 1, 2), FoldPosture.values().map { it.code })
+        assertEquals(listOf(0, 1, 2, 3, 4), WmAction.values().map { it.code })
+    }
+}

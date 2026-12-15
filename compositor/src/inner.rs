@@ -1,0 +1,1173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The inner window manager wired into the compositor state (`ANDROKERN_WM=inner`): xdg toplevels and popups,
+//! wlr-layer-shell clients (xfce4-panel, xfdesktop), xdg-decoration, the responsive layout, the coalesced
+//! configure/synced-resize pipeline and touch routing (chrome buttons, move/resize grips, switcher, clients).
+//!
+//! The pure parts live in `responsive`, `wm`, `resize` and `chrome`; this file only connects them to Smithay.
+//! Coordinates are logical unless a name says `_px`.
+
+use std::collections::HashMap;
+
+use log::{info, warn};
+use smithay::backend::input::ButtonState;
+use smithay::desktop::utils::under_from_surface_tree;
+use smithay::desktop::{layer_map_for_output, LayerSurface as DesktopLayer, PopupKind, PopupManager, WindowSurfaceType};
+use smithay::input::pointer::{ButtonEvent, MotionEvent};
+use smithay::input::touch::{DownEvent, MotionEvent as TouchMotion, UpEvent};
+use smithay::output::{Mode, Scale};
+use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecoMode;
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::Resource;
+use smithay::utils::{Logical, Point, Transform, SERIAL_COUNTER};
+use smithay::wayland::compositor::with_states;
+use smithay::wayland::shell::wlr_layer::{Layer, LayerSurface, LayerSurfaceCachedState};
+use smithay::wayland::shell::xdg::{
+    SurfaceCachedState, ToplevelSurface, XdgToplevelSurfaceData,
+};
+
+use crate::input::{TOUCH_CANCEL, TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP};
+use crate::pacing::{Clock, MonotonicClock};
+use crate::resize::{fit, Debounce, Fit, OutputSync, SYNC_TIMEOUT_NS};
+use crate::responsive::{decide, Env, InsetsPx, Layout, Posture, PxRect, Rect, WindowMode, WmMode};
+use crate::state::{announce_scale, State};
+use crate::wm::{switcher_cards, Hit, PlaceState, Placement, WinId, Wm};
+
+/// Keyboard animation insets are applied once they stop changing for this long.
+const IME_SETTLE_NS: u64 = 48_000_000;
+
+/// Parses the `ANDROKERN_WM` value: `inner` selects the inner window manager, anything else the nested labwc path.
+pub fn wm_mode_is_inner(v: Option<&str>) -> bool {
+    v.is_some_and(|s| s.trim().eq_ignore_ascii_case("inner"))
+}
+
+/// `nativeWmAction` codes.
+pub const ACTION_SWITCHER: i32 = 0;
+pub const ACTION_CLOSE: i32 = 1;
+pub const ACTION_MINIMIZE: i32 = 2;
+pub const ACTION_MAXIMIZE: i32 = 3;
+pub const ACTION_NEXT: i32 = 4;
+
+/// Android-side facts besides the output size and density (see `nativeSetEnvironment`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EnvUpdate {
+    pub rotation: i32,
+    pub insets: [i32; 4],
+    pub ime_px: i32,
+    pub mouse: bool,
+    pub hw_keyboard: bool,
+    /// 0 fullscreen, 1 split-screen, 2 freeform, 3 picture-in-picture.
+    pub window_mode: i32,
+    /// 0 flat, 1 tabletop, 2 book.
+    pub posture: i32,
+    /// Hinge strip `[left, top, right, bottom]` in window px, all zero when there is none.
+    pub hinge: [i32; 4],
+}
+
+/// Who owns a finger that is down.
+#[derive(Clone)]
+pub enum Owner {
+    Client {
+        surface: WlSurface,
+        origin: Point<f64, Logical>,
+        /// Fixed point of the scale-to-fit transform (where the buffer's top-left is on screen).
+        anchor: Point<f64, Logical>,
+        scale: f64,
+    },
+    /// Dragging a window (move or resize) or pressing chrome.
+    Chrome,
+    Ignored,
+}
+
+pub struct Inner {
+    pub active: bool,
+    initialised: bool,
+    pub env: Env,
+    hz: f32,
+    /// What clients are told and the window manager lays out with.
+    pub applied: Layout,
+    want: Layout,
+    want_px: (i32, i32),
+    applied_px: (i32, i32),
+    ime_applied: i32,
+    ime: Debounce<i32>,
+    osync: OutputSync,
+    env_dirty: bool,
+    pub wm: Wm,
+    next_id: WinId,
+    pub switcher: bool,
+    fingers: HashMap<i32, Owner>,
+    layers: Vec<LayerSurface>,
+    /// Layer surface that holds the keyboard (a panel entry, say), until a window is touched.
+    layer_focus: Option<WlSurface>,
+    /// Soonest time the loop must wake up for (hold timeouts, settling).
+    pub deadline: Option<u64>,
+    /// Log lines worth keeping for "decision logging".
+    pub last_decision: String,
+}
+
+impl Inner {
+    pub fn new() -> Inner {
+        let env = Env::default();
+        let l = decide(&env, None);
+        Inner {
+            active: false,
+            initialised: false,
+            env,
+            hz: 60.0,
+            applied: l,
+            want: l,
+            want_px: (env.width_px, env.height_px),
+            applied_px: (env.width_px, env.height_px),
+            ime_applied: 0,
+            ime: Debounce::new(IME_SETTLE_NS),
+            osync: OutputSync::new(l.scale, l.logical),
+            env_dirty: false,
+            wm: Wm::new(l),
+            next_id: 1,
+            switcher: false,
+            fingers: HashMap::new(),
+            layers: Vec::new(),
+            layer_focus: None,
+            deadline: None,
+            last_decision: String::new(),
+        }
+    }
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Where a window's client is drawn.
+#[derive(Clone, Copy, Debug)]
+pub struct Visual {
+    pub frame: Rect,
+    pub content: Rect,
+    pub fit: Fit,
+    /// Size of the client's window geometry (logical).
+    pub client: (i32, i32),
+    /// Offset of the window geometry inside the buffer's surface coordinates.
+    pub geo_off: (i32, i32),
+}
+
+pub fn client_geometry(surface: &WlSurface) -> (Rect, (i32, i32)) {
+    let geo = with_states(surface, |s| {
+        s.cached_state
+            .get::<SurfaceCachedState>()
+            .current()
+            .geometry
+    });
+    match geo {
+        Some(g) if g.size.w > 0 && g.size.h > 0 => (
+            Rect::new(g.loc.x, g.loc.y, g.size.w, g.size.h),
+            (g.size.w, g.size.h),
+        ),
+        _ => {
+            let b = smithay::desktop::utils::bbox_from_surface_tree(surface, (0, 0));
+            (
+                Rect::new(b.loc.x, b.loc.y, b.size.w.max(1), b.size.h.max(1)),
+                (b.size.w.max(1), b.size.h.max(1)),
+            )
+        }
+    }
+}
+
+pub fn app_id_of(surface: &WlSurface) -> String {
+    with_states(surface, |s| {
+        s.data_map
+            .get::<XdgToplevelSurfaceData>()
+            .and_then(|d| {
+                d.lock()
+                    .ok()
+                    .map(|d| d.app_id.clone().or_else(|| d.title.clone()))
+            })
+            .flatten()
+            .unwrap_or_default()
+    })
+}
+
+fn layer_cached(s: &WlSurface) -> LayerSurfaceCachedState {
+    with_states(s, |st| {
+        *st.cached_state.get::<LayerSurfaceCachedState>().current()
+    })
+}
+
+fn intersect(a: Rect, b: Rect) -> Rect {
+    let x = a.x.max(b.x);
+    let y = a.y.max(b.y);
+    let r = a.right().min(b.right());
+    let bt = a.bottom().min(b.bottom());
+    if r > x && bt > y {
+        Rect::new(x, y, r - x, bt - y)
+    } else {
+        a
+    }
+}
+
+impl State {
+    /// The scale clients are told (the render scale lags it by up to one frame on a scale change).
+    pub fn client_scale(&self) -> f64 {
+        if self.inner.active {
+            self.inner.osync.scale()
+        } else {
+            self.scale
+        }
+    }
+
+    pub fn set_wm_inner(&mut self, on: bool) {
+        if !self.windows.is_empty() {
+            warn!("window manager mode can only change while no window exists; ignored");
+            return;
+        }
+        self.inner.active = on;
+        info!("window manager: {}", if on { "inner" } else { "nested" });
+    }
+
+    // ------------------------------------------------------------------ display and environment
+
+    pub(crate) fn inner_set_display(&mut self, size_px: (i32, i32), dpi: i32, hz: f32) {
+        let i = &mut self.inner;
+        i.env.width_px = size_px.0.max(1);
+        i.env.height_px = size_px.1.max(1);
+        i.env.density_dpi = dpi;
+        i.hz = if hz >= 1.0 { hz } else { 60.0 };
+        self.refresh_hz = self.inner.hz;
+        if !self.inner.initialised {
+            self.inner.initialised = true;
+            let l = decide(&self.inner.env, None);
+            self.inner.osync = OutputSync::new(l.scale, l.logical);
+            self.inner.want = l;
+            self.inner.want_px = size_px;
+            self.apply_layout(l);
+        } else {
+            self.inner.env_dirty = true;
+            self.dirty = true;
+        }
+    }
+
+    pub fn inner_set_env(&mut self, u: EnvUpdate) {
+        let e = &mut self.inner.env;
+        e.rotation = (u.rotation & 3) as u8;
+        e.insets = InsetsPx {
+            left: u.insets[0],
+            top: u.insets[1],
+            right: u.insets[2],
+            bottom: u.insets[3],
+        };
+        e.ime_px = u.ime_px.max(0);
+        e.mouse = u.mouse;
+        e.hw_keyboard = u.hw_keyboard;
+        e.window_mode = match u.window_mode {
+            1 => WindowMode::SplitScreen,
+            2 => WindowMode::Freeform,
+            3 => WindowMode::PictureInPicture,
+            _ => WindowMode::Fullscreen,
+        };
+        e.posture = match u.posture {
+            1 => Posture::Tabletop,
+            2 => Posture::Book,
+            _ => Posture::Flat,
+        };
+        e.hinge = (u.hinge[2] > u.hinge[0] && u.hinge[3] > u.hinge[1]).then(|| PxRect {
+            x: u.hinge[0],
+            y: u.hinge[1],
+            w: u.hinge[2] - u.hinge[0],
+            h: u.hinge[3] - u.hinge[1],
+        });
+        self.inner.env_dirty = true;
+        self.dirty = true;
+    }
+
+    /// Applies a decided layout: output mode and scale, layer map, window manager. Never called in the same frame
+    /// as a scale announcement that still has a size change pending (see `inner_tick`).
+    fn apply_layout(&mut self, l: Layout) {
+        self.inner.applied = l;
+        self.inner.applied_px = self.inner.want_px;
+        self.size_px = self.inner.want_px;
+        self.scale = l.scale;
+        let mode = Mode {
+            size: self.size_px.into(),
+            refresh: (self.inner.hz * 1000.0).round() as i32,
+        };
+        self.output.change_current_state(
+            Some(mode),
+            Some(Transform::Normal),
+            Some(Scale::Fractional(l.scale)),
+            Some((0, 0).into()),
+        );
+        self.output.set_preferred(mode);
+        layer_map_for_output(&self.output).arrange();
+        self.refresh_wm_layout();
+        self.dirty = true;
+        self.inner.last_decision = format!(
+            "{}x{}px scale {:.3} logical {}x{} {:?} {:?} {:?} ime {} usable {:?}",
+            self.size_px.0,
+            self.size_px.1,
+            l.scale,
+            l.logical.0,
+            l.logical.1,
+            l.size_class,
+            l.wm,
+            l.input,
+            l.ime,
+            l.usable
+        );
+        info!("layout: {}", self.inner.last_decision);
+    }
+
+    /// The window manager's layout: the decided one with the usable area reduced by panels' exclusive zones.
+    fn refresh_wm_layout(&mut self) {
+        let zone = layer_map_for_output(&self.output).non_exclusive_zone();
+        let mut l = self.inner.applied;
+        let z = Rect::new(zone.loc.x, zone.loc.y, zone.size.w, zone.size.h);
+        if z.w > 0 && z.h > 0 {
+            l.usable = intersect(l.usable, z);
+        }
+        if l.usable != self.inner.wm.layout().usable
+            || self.inner.wm.layout().wm != l.wm
+            || *self.inner.wm.layout() != l
+        {
+            self.inner.wm.set_layout(l);
+            self.dirty = true;
+        }
+    }
+
+    // ------------------------------------------------------------------ the per-iteration tick
+
+    /// Runs once per loop iteration after clients were dispatched and before drawing: settles the keyboard inset,
+    /// takes a layout decision, announces scale before size, sends the coalesced configures and works out the next
+    /// time the loop has to wake up.
+    pub fn inner_tick(&mut self, now: u64) {
+        if !self.inner.active || !self.inner.initialised {
+            return;
+        }
+        let ime_now = self.inner.env.ime_px;
+        self.inner.ime.set(ime_now, now);
+        if let Some(v) = self.inner.ime.poll(now) {
+            self.inner.ime_applied = v;
+            self.inner.env_dirty = true;
+        }
+        if self.inner.env_dirty {
+            self.inner.env_dirty = false;
+            let mut env = self.inner.env;
+            env.ime_px = self.inner.ime_applied;
+            self.inner.want_px = (env.width_px, env.height_px);
+            self.inner.want = decide(&env, Some(&self.inner.applied));
+        }
+        let want = self.inner.want;
+        let want_px = self.inner.want_px;
+        let (plan, more) = self.inner.osync.plan(want.scale, want.logical);
+        if let Some(s) = plan.announce_scale {
+            let surfaces: Vec<WlSurface> = self
+                .windows
+                .iter()
+                .map(|w| w.toplevel.wl_surface().clone())
+                .chain(self.inner.layers.iter().map(|l| l.wl_surface().clone()))
+                .collect();
+            for sf in &surfaces {
+                announce_scale(sf, s);
+            }
+            info!(
+                "preferred scale {s:.3} announced{}",
+                if more {
+                    "; size follows next frame"
+                } else {
+                    ""
+                }
+            );
+        }
+        let pending_apply = more;
+        if pending_apply {
+            self.dirty = true; // come back next iteration to apply the size
+        } else if want != self.inner.applied || want_px != self.inner.applied_px {
+            self.apply_layout(want);
+        }
+        // A fresh layer map arrangement (panel appeared, size changed) can change the usable area.
+        self.refresh_wm_layout();
+        self.flush_configures(now);
+        self.inner.deadline = [
+            self.inner.ime.deadline(),
+            self.windows.iter().filter_map(|w| w.sync.deadline()).min(),
+            pending_apply.then_some(now),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        if self.inner.deadline.is_some_and(|d| d <= now) {
+            self.dirty = true;
+        }
+    }
+
+    /// One coalesced configure per window and frame; states follow the window manager.
+    fn flush_configures(&mut self, now: u64) {
+        let places = self.inner.wm.place();
+        let dragging = self.inner.wm.dragging();
+        let Self { windows, inner, .. } = self;
+        for p in &places {
+            let Some(win) = windows.iter_mut().find(|w| w.id == p.id) else {
+                continue;
+            };
+            win.rect = p.frame.into_layout();
+            win.sync.resolve(now, p.frame);
+            win.sync.want((p.content.w.max(1), p.content.h.max(1)));
+            let size = if win.toplevel.is_initial_configure_sent() {
+                win.sync.next_configure(now)
+            } else {
+                None
+            };
+            let resizing = dragging == Some(p.id) && inner.wm.layout().wm == WmMode::Floating;
+            win.toplevel.with_pending_state(|s| {
+                if let Some(sz) = size {
+                    s.size = Some(sz.into());
+                }
+                use xdg_toplevel::State as St;
+                let set =
+                    |s: &mut smithay::wayland::shell::xdg::ToplevelState, st: St, on: bool| {
+                        if on {
+                            s.states.set(st)
+                        } else {
+                            s.states.unset(st)
+                        };
+                    };
+                set(s, St::Maximized, p.state == PlaceState::Maximized);
+                for t in [St::TiledLeft, St::TiledRight, St::TiledTop, St::TiledBottom] {
+                    set(s, t, p.state == PlaceState::Tiled);
+                }
+                set(s, St::Activated, p.activated);
+                set(s, St::Resizing, resizing);
+                s.decoration_mode = Some(DecoMode::ServerSide);
+            });
+            if !win.toplevel.is_initial_configure_sent() {
+                continue;
+            }
+            match (win.toplevel.send_pending_configure(), size) {
+                (Some(serial), Some(sz)) => win.sync.sent(serial.into(), sz, now),
+                (None, Some(sz)) => win.sync.assume_settled(sz),
+                _ => {}
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ windows
+
+    pub(crate) fn force_server_decoration(&mut self, t: &ToplevelSurface) {
+        t.with_pending_state(|s| s.decoration_mode = Some(DecoMode::ServerSide));
+        if t.is_initial_configure_sent() {
+            t.send_pending_configure();
+        }
+    }
+
+    pub(crate) fn inner_new_toplevel(&mut self, surface: ToplevelSurface) {
+        let now = MonotonicClock.now_ns();
+        announce_scale(surface.wl_surface(), self.client_scale());
+        let id = self.inner.next_id;
+        self.inner.next_id += 1;
+        self.inner.wm.add(id, None);
+        self.inner.wm.focus(id);
+        self.inner.switcher = false;
+        self.windows.push(crate::state::Win {
+            toplevel: surface.clone(),
+            rect: crate::layout::Rect {
+                x: 0,
+                y: 0,
+                w: 0,
+                h: 0,
+            },
+            id,
+            sync: Default::default(),
+        });
+        // First configure with the size the window manager gives it, so it never draws at a wrong size first.
+        if let Some(p) = self.inner.wm.place().into_iter().find(|p| p.id == id) {
+            let size = (p.content.w.max(1), p.content.h.max(1));
+            surface.with_pending_state(|s| {
+                s.size = Some(size.into());
+                s.decoration_mode = Some(DecoMode::ServerSide);
+            });
+            let serial = surface.send_configure();
+            if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+                w.sync.want(size);
+                w.sync.sent(serial.into(), size, now);
+            }
+        }
+        self.inner_refocus();
+        self.dirty = true;
+        info!("inner: new toplevel {id} ({} windows)", self.windows.len());
+    }
+
+    pub(crate) fn inner_toplevel_destroyed(&mut self, surface: &ToplevelSurface) {
+        if let Some(w) = self.windows.iter().find(|w| &w.toplevel == surface) {
+            let id = w.id;
+            self.inner.wm.remove(id);
+        }
+        self.windows.retain(|w| &w.toplevel != surface);
+        let gone = surface.wl_surface().clone();
+        for o in self.inner.fingers.values_mut() {
+            if matches!(o, Owner::Client { surface: s, .. } if *s == gone) {
+                *o = Owner::Ignored;
+            }
+        }
+        self.inner_refocus();
+        self.dirty = true;
+        info!("inner: toplevel destroyed ({} windows)", self.windows.len());
+    }
+
+    pub(crate) fn inner_commit(&mut self, surface: &WlSurface) {
+        // A toplevel answering a configure?
+        let mut min: Option<(WinId, Option<(i32, i32)>)> = None;
+        if let Some(w) = self
+            .windows
+            .iter_mut()
+            .find(|w| w.toplevel.wl_surface() == surface)
+        {
+            let serial = with_states(surface, |s| {
+                s.data_map
+                    .get::<XdgToplevelSurfaceData>()
+                    .and_then(|d| d.lock().ok().and_then(|d| d.current_serial))
+            });
+            w.sync.on_commit(serial.map(Into::into));
+            let m = with_states(surface, |s| {
+                s.cached_state
+                    .get::<SurfaceCachedState>()
+                    .current()
+                    .min_size
+            });
+            min = Some((w.id, (m.w > 0 || m.h > 0).then_some((m.w, m.h))));
+        }
+        if let Some((id, m)) = min {
+            self.inner.wm.set_min(id, m);
+        }
+        // A layer surface (panel, background)?
+        let layer = {
+            let map = layer_map_for_output(&self.output);
+            map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
+                .cloned()
+        };
+        if let Some(layer) = layer {
+            layer_map_for_output(&self.output).arrange();
+            layer.layer_surface().ensure_configured();
+            self.refresh_wm_layout();
+        }
+        self.dirty = true;
+    }
+
+    pub(crate) fn inner_new_layer(&mut self, surface: LayerSurface, namespace: String) {
+        announce_scale(surface.wl_surface(), self.client_scale());
+        let l = DesktopLayer::new(surface.clone(), namespace);
+        if let Err(e) = layer_map_for_output(&self.output).map_layer(&l) {
+            warn!("layer surface not mapped: {e}");
+            return;
+        }
+        info!(
+            "inner: layer surface {:?} {}",
+            layer_cached(surface.wl_surface()).layer,
+            l.namespace()
+        );
+        self.inner.layers.push(surface);
+        self.dirty = true;
+    }
+
+    pub(crate) fn inner_layer_destroyed(&mut self, surface: &LayerSurface) {
+        let found = {
+            let map = layer_map_for_output(&self.output);
+            let f = map.layers().find(|l| l.layer_surface() == surface).cloned();
+            f
+        };
+        if let Some(l) = found {
+            layer_map_for_output(&self.output).unmap_layer(&l);
+        }
+        self.inner.layers.retain(|l| l != surface);
+        let gone = surface.wl_surface().clone();
+        if self.inner.layer_focus.as_ref() == Some(&gone) {
+            self.inner.layer_focus = None;
+        }
+        self.refresh_wm_layout();
+        self.inner_refocus();
+        self.dirty = true;
+    }
+
+    /// Keyboard focus: the layer surface the user last touched when it wants the keyboard, else the top window.
+    pub fn inner_refocus(&mut self) {
+        let focus = match self.inner.layer_focus.clone() {
+            Some(s) if s.is_alive() => Some(s),
+            _ => self
+                .inner
+                .wm
+                .focused()
+                .and_then(|id| self.windows.iter().find(|w| w.id == id))
+                .map(|w| w.toplevel.wl_surface().clone()),
+        };
+        if let Some(kb) = self.seat.get_keyboard() {
+            kb.set_focus(self, focus, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    // ------------------------------------------------------------------ visuals
+
+    /// Where a window is drawn right now (honouring a pending synced resize and scale-to-fit).
+    pub fn visual_of(&self, id: WinId, p: &Placement, now: u64) -> Option<Visual> {
+        let w = self.windows.iter().find(|w| w.id == id)?;
+        let frame = match (w.sync.holding(now), w.sync.shown()) {
+            (true, Some(old)) => old,
+            _ => p.frame,
+        };
+        let t = self
+            .inner
+            .wm
+            .layout()
+            .chrome
+            .title_h
+            .min(frame.h - 1)
+            .max(0);
+        let content = Rect::new(frame.x, frame.y + t, frame.w, frame.h - t);
+        let (geo, client) = client_geometry(w.toplevel.wl_surface());
+        let f = fit((content.w, content.h), client);
+        Some(Visual {
+            frame,
+            content,
+            fit: f,
+            client,
+            geo_off: (geo.x, geo.y),
+        })
+    }
+
+    /// Where the top-left of the window geometry is drawn on screen: the fixed point of the scale-to-fit transform.
+    pub fn anchor_of(v: &Visual) -> Point<f64, Logical> {
+        (
+            (v.content.x + v.fit.offset.0) as f64,
+            (v.content.y + v.fit.offset.1) as f64,
+        )
+            .into()
+    }
+
+    /// Where the surface's own (0,0) is when the window is shown unscaled at `anchor_of` (the "virtual" frame clients
+    /// get touch coordinates in).
+    pub fn origin_of(v: &Visual) -> Point<f64, Logical> {
+        Self::anchor_of(v) - Point::<f64, Logical>::from((v.geo_off.0 as f64, v.geo_off.1 as f64))
+    }
+
+    pub fn switcher_rects(&self) -> Vec<(WinId, Rect)> {
+        let l = self.inner.wm.layout();
+        let ids: Vec<WinId> = self.inner.wm.ids().into_iter().rev().collect();
+        let touch = l.chrome.button.max(24);
+        switcher_cards(l.usable, ids.len(), touch)
+            .into_iter()
+            .zip(ids)
+            .map(|(r, id)| (id, r))
+            .collect()
+    }
+
+    /// Layer surfaces and their popups, for frame callbacks and presentation feedback.
+    pub fn inner_layer_surfaces(&self) -> Vec<WlSurface> {
+        self.inner
+            .layers
+            .iter()
+            .flat_map(|l| {
+                let s = l.wl_surface().clone();
+                let popups = PopupManager::popups_for_surface(&s)
+                    .map(|(p, _)| p.wl_surface().clone())
+                    .collect::<Vec<_>>();
+                std::iter::once(s).chain(popups)
+            })
+            .collect()
+    }
+
+    pub fn layer_geometry(&self, layer: &LayerSurface) -> Option<Rect> {
+        let map = layer_map_for_output(&self.output);
+        let l = map.layers().find(|l| l.layer_surface() == layer)?;
+        map.layer_geometry(l)
+            .map(|g| Rect::new(g.loc.x, g.loc.y, g.size.w, g.size.h))
+    }
+
+    /// Layer surfaces on a layer, bottom to top, with their geometry.
+    pub fn layers_on(&self, layer: Layer) -> Vec<(LayerSurface, Rect)> {
+        let map = layer_map_for_output(&self.output);
+        map.layers_on(layer)
+            .filter_map(|l| {
+                map.layer_geometry(l).map(|g| {
+                    (
+                        l.layer_surface().clone(),
+                        Rect::new(g.loc.x, g.loc.y, g.size.w, g.size.h),
+                    )
+                })
+            })
+            .collect()
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    pub fn wm_action(&mut self, action: i32) {
+        if !self.inner.active {
+            return;
+        }
+        let focused = self.inner.wm.focused();
+        match action {
+            ACTION_SWITCHER => self.inner.switcher = !self.inner.switcher,
+            ACTION_CLOSE => {
+                if let Some(w) = focused.and_then(|id| self.windows.iter().find(|w| w.id == id)) {
+                    w.toplevel.send_close();
+                }
+            }
+            ACTION_MINIMIZE => {
+                if let Some(id) = focused {
+                    self.inner.wm.minimize(id);
+                }
+            }
+            ACTION_MAXIMIZE => {
+                if let Some(id) = focused {
+                    self.inner.wm.toggle_maximize(id);
+                }
+            }
+            ACTION_NEXT => {
+                // Bring the least recently used visible window up: Alt+Tab.
+                if let Some(id) = self
+                    .inner
+                    .wm
+                    .ids()
+                    .into_iter()
+                    .find(|i| self.inner.wm.win(*i).is_some_and(|w| !w.minimized))
+                {
+                    self.inner.wm.focus(id);
+                }
+            }
+            _ => {}
+        }
+        self.inner_refocus();
+        self.dirty = true;
+    }
+
+    // ------------------------------------------------------------------ touch
+
+    fn dismiss_popups(&mut self, keep: Option<&WlSurface>) {
+        let roots: Vec<WlSurface> = self
+            .windows
+            .iter()
+            .map(|w| w.toplevel.wl_surface().clone())
+            .chain(self.inner.layers.iter().map(|l| l.wl_surface().clone()))
+            .collect();
+        for r in roots {
+            for (popup, _) in PopupManager::popups_for_surface(&r) {
+                if let PopupKind::Xdg(p) = popup {
+                    if keep.is_none_or(|k| k != p.wl_surface()) {
+                        p.send_popup_done();
+                    }
+                }
+            }
+        }
+    }
+
+    /// The surface under a point in a root surface tree plus its popups (popups first).
+    fn pick_in_root(
+        &self,
+        root: &WlSurface,
+        origin: Point<f64, Logical>,
+        geo_off: Point<i32, Logical>,
+        p: Point<f64, Logical>,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        for (popup, off) in PopupManager::popups_for_surface(root) {
+            let loc = origin + (off - popup.geometry().loc).to_f64();
+            if let Some((s, o)) =
+                under_from_surface_tree(popup.wl_surface(), p - loc, (0, 0), WindowSurfaceType::ALL)
+            {
+                return Some((s, loc + o.to_f64()));
+            }
+        }
+        let _ = geo_off;
+        under_from_surface_tree(root, p - origin, (0, 0), WindowSurfaceType::ALL)
+            .map(|(s, o)| (s, origin + o.to_f64()))
+    }
+
+    fn pick_layers(
+        &self,
+        layer: Layer,
+        p: Point<f64, Logical>,
+    ) -> Option<(LayerSurface, WlSurface, Point<f64, Logical>)> {
+        for (ls, g) in self.layers_on(layer).into_iter().rev() {
+            let origin: Point<f64, Logical> = (g.x as f64, g.y as f64).into();
+            if let Some((s, o)) = self.pick_in_root(ls.wl_surface(), origin, (0, 0).into(), p) {
+                return Some((ls, s, o));
+            }
+        }
+        None
+    }
+
+    /// Touch input in inner mode. `x`, `y` are physical pixels.
+    pub fn inner_touch(&mut self, action: i32, id: i32, x: f32, y: f32, time_ms: u32) {
+        let p: Point<f64, Logical> = (x as f64 / self.scale, y as f64 / self.scale).into();
+        let now = MonotonicClock.now_ns();
+        match action {
+            TOUCH_DOWN => self.inner_down(id, p, time_ms, now),
+            TOUCH_MOVE => self.inner_move(id, p, time_ms, now),
+            TOUCH_UP => self.inner_up(id, time_ms),
+            TOUCH_CANCEL => {
+                if let Some(t) = self.seat.get_touch() {
+                    t.cancel(self);
+                }
+                if self.inner.wm.end_drag().is_some() {
+                    self.dirty = true;
+                }
+                self.inner.fingers.clear();
+            }
+            _ => {}
+        }
+        self.dirty = true;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn client_touch_down(
+        &mut self,
+        id: i32,
+        surface: WlSurface,
+        origin: Point<f64, Logical>,
+        anchor: Point<f64, Logical>,
+        scale: f64,
+        p: Point<f64, Logical>,
+        time_ms: u32,
+    ) {
+        let virt = anchor + (p - anchor).downscale(scale);
+        if let Some(t) = self.seat.get_touch() {
+            let slot = Some(id.max(0) as u32).into();
+            t.down(
+                self,
+                Some((surface.clone(), origin)),
+                &DownEvent {
+                    slot,
+                    location: virt,
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: time_ms,
+                },
+            );
+            t.frame(self);
+        }
+        if self.pointer_emulation && id == 0 {
+            if let Some(ptr) = self.seat.get_pointer() {
+                ptr.motion(
+                    self,
+                    Some((surface.clone(), origin)),
+                    &MotionEvent {
+                        location: virt,
+                        serial: SERIAL_COUNTER.next_serial(),
+                        time: time_ms,
+                    },
+                );
+                ptr.button(
+                    self,
+                    &ButtonEvent {
+                        button: 0x110,
+                        state: ButtonState::Pressed,
+                        serial: SERIAL_COUNTER.next_serial(),
+                        time: time_ms,
+                    },
+                );
+                ptr.frame(self);
+            }
+        }
+        self.inner.fingers.insert(
+            id,
+            Owner::Client {
+                surface,
+                origin,
+                anchor,
+                scale,
+            },
+        );
+    }
+
+    fn inner_down(&mut self, id: i32, p: Point<f64, Logical>, time_ms: u32, now: u64) {
+        // Task switcher: it covers the usable area and eats the touch.
+        if self.inner.switcher {
+            self.inner.fingers.insert(id, Owner::Chrome);
+            let hit = self
+                .switcher_rects()
+                .into_iter()
+                .find(|(_, r)| r.contains(p.x, p.y));
+            match hit {
+                Some((win, r)) => {
+                    let b = (self.inner.wm.layout().chrome.button).max(24).min(r.w / 2);
+                    let close = Rect::new(r.right() - b, r.y, b, b);
+                    if close.contains(p.x, p.y) {
+                        if let Some(w) = self.windows.iter().find(|w| w.id == win) {
+                            w.toplevel.send_close();
+                        }
+                    } else {
+                        self.inner.wm.focus(win);
+                        self.inner.switcher = false;
+                    }
+                }
+                None => self.inner.switcher = false,
+            }
+            self.inner_refocus();
+            return;
+        }
+        // Popups of any surface dismiss when the touch lands elsewhere.
+        let over_layer = [Layer::Overlay, Layer::Top]
+            .into_iter()
+            .find_map(|l| self.pick_layers(l, p));
+        if let Some((ls, s, o)) = over_layer {
+            self.dismiss_popups(Some(&s));
+            self.focus_layer(&ls);
+            self.client_touch_down(id, s, o, o, 1.0, p, time_ms);
+            return;
+        }
+        // Windows, topmost first; popups of a window sit above everything of it.
+        let places = self.inner.wm.place();
+        for pl in places.iter().rev().filter(|pl| pl.visible) {
+            let Some(w) = self.windows.iter().find(|w| w.id == pl.id) else {
+                continue;
+            };
+            let Some(v) = self.visual_of(pl.id, pl, now) else {
+                continue;
+            };
+            let root = w.toplevel.wl_surface().clone();
+            let origin = Self::origin_of(&v);
+            let anchor = Self::anchor_of(&v);
+            // popups first (unscaled)
+            for (popup, off) in PopupManager::popups_for_surface(&root) {
+                let loc = origin + (off - popup.geometry().loc).to_f64();
+                if let Some((s, o)) = under_from_surface_tree(
+                    popup.wl_surface(),
+                    p - loc,
+                    (0, 0),
+                    WindowSurfaceType::ALL,
+                ) {
+                    self.inner.layer_focus = None;
+                    self.dismiss_popups(Some(&s));
+                    self.client_touch_down(
+                        id,
+                        s,
+                        loc + o.to_f64(),
+                        loc + o.to_f64(),
+                        1.0,
+                        p,
+                        time_ms,
+                    );
+                    return;
+                }
+            }
+            if !v.frame.contains(p.x, p.y)
+                && !matches!(self.inner.wm.hit(p.x, p.y), Hit::Resize(w2, _) if w2 == pl.id)
+            {
+                continue;
+            }
+            let hit = self.inner.wm.hit(p.x, p.y);
+            match hit {
+                Hit::Content(win) if win == pl.id => {
+                    self.dismiss_popups(None);
+                    if self.inner.wm.focused() != Some(win) || self.inner.layer_focus.is_some() {
+                        self.inner.wm.focus(win);
+                        self.inner.layer_focus = None;
+                        self.inner_refocus();
+                    }
+                    let virt = anchor + (p - anchor).downscale(v.fit.scale);
+                    match under_from_surface_tree(
+                        &root,
+                        virt - origin,
+                        (0, 0),
+                        WindowSurfaceType::ALL,
+                    ) {
+                        Some((s, o)) => self.client_touch_down(
+                            id,
+                            s,
+                            origin + o.to_f64(),
+                            anchor,
+                            v.fit.scale,
+                            p,
+                            time_ms,
+                        ),
+                        None => {
+                            self.inner.fingers.insert(id, Owner::Ignored);
+                        }
+                    }
+                }
+                Hit::Close(win) => {
+                    if let Some(w) = self.windows.iter().find(|w| w.id == win) {
+                        w.toplevel.send_close();
+                    }
+                    self.inner.fingers.insert(id, Owner::Chrome);
+                }
+                Hit::Minimize(win) => {
+                    self.inner.wm.minimize(win);
+                    // Nothing left to look at: show the switcher instead of an empty desktop (phones).
+                    if !self.inner.wm.place().iter().any(|q| q.visible)
+                        && self.inner.wm.layout().wm != WmMode::Floating
+                    {
+                        self.inner.switcher = true;
+                    }
+                    self.inner_refocus();
+                    self.inner.fingers.insert(id, Owner::Chrome);
+                }
+                Hit::Maximize(win) => {
+                    self.inner.wm.toggle_maximize(win);
+                    self.inner.fingers.insert(id, Owner::Chrome);
+                }
+                Hit::Title(win) => {
+                    self.dismiss_popups(None);
+                    self.inner.wm.focus(win);
+                    self.inner.layer_focus = None;
+                    self.inner_refocus();
+                    self.inner.wm.begin_move(win, p.x, p.y);
+                    self.inner.fingers.insert(id, Owner::Chrome);
+                }
+                Hit::Resize(win, e) => {
+                    self.dismiss_popups(None);
+                    self.inner.wm.focus(win);
+                    self.inner.layer_focus = None;
+                    self.inner_refocus();
+                    self.inner.wm.begin_resize(win, e, p.x, p.y);
+                    self.inner.fingers.insert(id, Owner::Chrome);
+                }
+                _ => continue,
+            }
+            return;
+        }
+        // Panels below windows and the desktop background.
+        let under = [Layer::Bottom, Layer::Background]
+            .into_iter()
+            .find_map(|l| self.pick_layers(l, p));
+        if let Some((ls, s, o)) = under {
+            self.dismiss_popups(Some(&s));
+            self.focus_layer(&ls);
+            self.client_touch_down(id, s, o, o, 1.0, p, time_ms);
+            return;
+        }
+        self.dismiss_popups(None);
+        self.inner.fingers.insert(id, Owner::Ignored);
+    }
+
+    fn focus_layer(&mut self, ls: &LayerSurface) {
+        use smithay::wayland::shell::wlr_layer::KeyboardInteractivity;
+        if layer_cached(ls.wl_surface()).keyboard_interactivity != KeyboardInteractivity::None {
+            self.inner.layer_focus = Some(ls.wl_surface().clone());
+            self.inner_refocus();
+        }
+    }
+
+    fn inner_move(&mut self, id: i32, p: Point<f64, Logical>, time_ms: u32, _now: u64) {
+        match self.inner.fingers.get(&id).cloned() {
+            Some(Owner::Client {
+                surface,
+                origin,
+                anchor,
+                scale,
+            }) => {
+                if !surface.is_alive() {
+                    return;
+                }
+                let virt = anchor + (p - anchor).downscale(scale);
+                if let Some(t) = self.seat.get_touch() {
+                    t.motion(
+                        self,
+                        Some((surface.clone(), origin)),
+                        &TouchMotion {
+                            slot: Some(id.max(0) as u32).into(),
+                            location: virt,
+                            time: time_ms,
+                        },
+                    );
+                    t.frame(self);
+                }
+                if self.pointer_emulation && id == 0 {
+                    if let Some(ptr) = self.seat.get_pointer() {
+                        ptr.motion(
+                            self,
+                            Some((surface, origin)),
+                            &MotionEvent {
+                                location: virt,
+                                serial: SERIAL_COUNTER.next_serial(),
+                                time: time_ms,
+                            },
+                        );
+                        ptr.frame(self);
+                    }
+                }
+            }
+            Some(Owner::Chrome) if self.inner.wm.drag_to(p.x, p.y) => self.dirty = true,
+            _ => {}
+        }
+    }
+
+    fn inner_up(&mut self, id: i32, time_ms: u32) {
+        match self.inner.fingers.remove(&id) {
+            Some(Owner::Client {
+                surface, origin, ..
+            }) => {
+                if let Some(t) = self.seat.get_touch() {
+                    t.up(
+                        self,
+                        &UpEvent {
+                            slot: Some(id.max(0) as u32).into(),
+                            serial: SERIAL_COUNTER.next_serial(),
+                            time: time_ms,
+                        },
+                    );
+                    t.frame(self);
+                }
+                if self.pointer_emulation && id == 0 {
+                    if let Some(ptr) = self.seat.get_pointer() {
+                        let _ = (&surface, origin);
+                        ptr.button(
+                            self,
+                            &ButtonEvent {
+                                button: 0x110,
+                                state: ButtonState::Released,
+                                serial: SERIAL_COUNTER.next_serial(),
+                                time: time_ms,
+                            },
+                        );
+                        ptr.frame(self);
+                    }
+                }
+            }
+            Some(Owner::Chrome) if self.inner.wm.end_drag().is_some() => self.dirty = true,
+            _ => {}
+        }
+    }
+
+    /// Time of the hold timeout constant, for the docs/tests.
+    pub fn sync_timeout_ns() -> u64 {
+        SYNC_TIMEOUT_NS
+    }
+}
+
+impl Rect {
+    /// Converts to the nested-mode layout rectangle type (only used for the stats and the legacy field).
+    fn into_layout(self) -> crate::layout::Rect {
+        crate::layout::Rect {
+            x: self.x,
+            y: self.y,
+            w: self.w,
+            h: self.h,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wm_mode_parsing() {
+        assert!(wm_mode_is_inner(Some("inner")));
+        assert!(wm_mode_is_inner(Some(" Inner\n")));
+        assert!(!wm_mode_is_inner(Some("nested")));
+        assert!(!wm_mode_is_inner(Some("")));
+        assert!(!wm_mode_is_inner(None), "default is nested");
+    }
+
+    #[test]
+    fn intersect_falls_back_to_the_first_rect_when_disjoint() {
+        let a = Rect::new(0, 0, 100, 100);
+        assert_eq!(
+            intersect(a, Rect::new(50, 50, 100, 100)),
+            Rect::new(50, 50, 50, 50)
+        );
+        assert_eq!(intersect(a, Rect::new(200, 200, 5, 5)), a);
+    }
+
+    #[test]
+    fn inner_state_defaults_to_nested() {
+        assert!(!Inner::new().active);
+    }
+}

@@ -25,6 +25,11 @@ const LOST_AFTER_NS: u64 = 100_000_000;
 /// Window size to start with, until the app attaches a surface.
 const INITIAL_SIZE: (i32, i32) = (1280, 800);
 
+/// `ANDROKERN_WM=inner` selects the inner window manager; anything else (or nothing) the nested labwc path.
+fn wm_inner_from_env() -> bool {
+    crate::inner::wm_mode_is_inner(std::env::var("ANDROKERN_WM").ok().as_deref())
+}
+
 pub fn run_thread(shared: Arc<Shared>, socket_dir: String) {
     if let Err(e) = run(&shared, &socket_dir) {
         error!("compositor stopped: {e}");
@@ -52,6 +57,8 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let xkb_root = PathBuf::from(socket_dir).join("../../usr/share/X11/xkb");
     let mut state = State::new(&dh, INITIAL_SIZE, 160, 60.0, xkb_root.to_str());
     state.stats = shared.stats.clone();
+    let wm_inner = wm_inner_from_env();
+    state.set_wm_inner(wm_inner);
     let mut scene = SceneRenderer::new(gles, &state.output);
     info!("frame path: {}", scene.path.name());
 
@@ -63,7 +70,15 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
 
     while running {
         // Sleep until something happens. While idle (no pending vsync) the timeout is infinite.
-        let timeout_ms: i32 = match pacer.timeout_ns(clock.now_ns()) {
+        let now0 = clock.now_ns();
+        let wake_ns = [
+            pacer.timeout_ns(now0),
+            state.inner.deadline.map(|d| d.saturating_sub(now0)),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        let timeout_ms: i32 = match wake_ns {
             None => -1,
             Some(ns) => ns.div_ceil(1_000_000).min(i32::MAX as u64) as i32,
         };
@@ -97,10 +112,10 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
 
         // New clients.
         while let Some(stream) = listener.accept().map_err(|e| format!("accept: {e}"))? {
-            match dh
-                .clone()
-                .insert_client(stream, new_client_state(shared.clients.clone()))
-            {
+            match dh.clone().insert_client(
+                stream,
+                new_client_state(shared.clients.clone(), state.inner.active),
+            ) {
                 Ok(_) => info!("client connected"),
                 Err(e) => warn!("client rejected: {e}"),
             }
@@ -135,6 +150,9 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                         .unwrap_or(60.0);
                     state.set_output((width, height), dpi, hz);
                 }
+                Cmd::SetEnv(u) => state.inner_set_env(u),
+                Cmd::WmAction(a) => state.wm_action(a),
+                Cmd::SetWmInner(on) => state.set_wm_inner(on),
                 Cmd::Touch {
                     action,
                     id,
@@ -157,6 +175,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         shared
             .windows
             .store(state.windows.len(), std::sync::atomic::Ordering::Relaxed);
+        state.inner_tick(clock.now_ns());
 
         // Pacing. Changes ask for a vsync; the vsync (or the loss timeout) renders.
         let now = clock.now_ns();

@@ -42,6 +42,12 @@ pub enum Cmd {
         down: bool,
         time_ms: u32,
     },
+    /// Display facts besides size and density (rotation, insets, keyboard, window mode, posture).
+    SetEnv(crate::inner::EnvUpdate),
+    /// Inner window manager action (`inner::ACTION_*`).
+    WmAction(i32),
+    /// Selects the window manager before any client connects: true = inner, false = nested labwc.
+    SetWmInner(bool),
     Stop,
 }
 
