@@ -23,6 +23,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,8 @@ class MainActivity : ComponentActivity() {
                     if (outcome == null) { dev.androkern.app.ui.StartingScreen(startLines); return@Surface }
 
                     var showTerminal by remember { mutableStateOf(false) }
+                    var showDesktop by remember { mutableStateOf(intent?.getBooleanExtra(dev.androkern.app.desktop.DesktopService.EXTRA_OPEN_DESKTOP, false) == true && dev.androkern.app.desktop.Desktop.runner.state.value !is dev.androkern.app.desktop.DesktopState.Stopped) }
+                    val desktopState by dev.androkern.app.desktop.Desktop.state.collectAsState()
                     var selectedId by remember { mutableStateOf(-1) }
                     val tabs = SessionRegistry.tabs
                     var setupVersion by remember { mutableStateOf(0) }
@@ -81,6 +84,15 @@ class MainActivity : ComponentActivity() {
                     val installer = remember { dev.androkern.app.setup.InstallController(this@MainActivity, startup.layout) }
                     val current = tabs.firstOrNull { it.id == selectedId } ?: tabs.lastOrNull()
                     fun newTab() { account?.let { selectedId = SessionRegistry.open(this@MainActivity, startup.layout, it).id } }
+                    if (showDesktop) {
+                        // Back leaves the desktop running; the menu and the notification stop it.
+                        dev.androkern.app.desktop.DesktopScreen(
+                            onBack = { showDesktop = false },
+                            onStop = { dev.androkern.app.desktop.DesktopService.stop(this@MainActivity) },
+                            onRetry = { dev.androkern.app.desktop.DesktopService.start(this@MainActivity, startup.layout) },
+                        )
+                        return@Surface
+                    }
                     if (showTerminal && current != null) {
                         BackHandler { showTerminal = false } // the sessions keep running
                         androidx.compose.runtime.key(current.id) {
@@ -115,6 +127,17 @@ class MainActivity : ComponentActivity() {
                             onBackup = { pickBackupTarget.launch("androkern-home-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.tar.gz") },
                             onRestore = { pickBackupSource.launch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream")) },
                             onShareReport = { shareReport(outcome) },
+                            desktop = dev.androkern.app.desktop.DesktopControls(
+                                state = desktopState, available = dev.androkern.app.desktop.Desktop.available,
+                                onOpen = {
+                                    if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    if (!desktopState.let { it is dev.androkern.app.desktop.DesktopState.Starting || it is dev.androkern.app.desktop.DesktopState.Running }) {
+                                        dev.androkern.app.desktop.DesktopService.start(this@MainActivity, startup.layout)
+                                    }
+                                    showDesktop = true
+                                },
+                                onStop = { dev.androkern.app.desktop.DesktopService.stop(this@MainActivity) },
+                            ),
                         )
                     }
                 }

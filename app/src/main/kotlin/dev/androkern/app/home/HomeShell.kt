@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import dev.androkern.app.BuildInfo
+import dev.androkern.app.desktop.DesktopControls
 import dev.androkern.app.setup.AddonController
 import dev.androkern.app.setup.BackupCard
 import dev.androkern.app.setup.BackupController
@@ -35,16 +36,17 @@ fun HomeShell(
     addon: AddonController, backup: BackupController,
     onOpenTerminal: () -> Unit, onOpenTab: (Tab) -> Unit, onCloseTab: (Tab) -> Unit, onNewSession: () -> Unit,
     onBackup: () -> Unit, onRestore: () -> Unit, onShareReport: () -> Unit,
+    desktop: DesktopControls = DesktopControls(),
 ) {
     var dest by rememberSaveable { mutableStateOf(Dest.Home) }
     val wide = LocalConfiguration.current.screenWidthDp >= 600
-    val badge = mapOf(Dest.Sessions to tabs.size)
+    val badge = mapOf(Dest.Sessions to tabs.size + if (desktop.active) 1 else 0)
     val body: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(if (wide) 28.dp else 16.dp)) {
                 when (dest) {
-                    Dest.Home -> HomeScreen(account, debianVersion, report, tabs, addon, layout, wide, onOpenTerminal, onOpenTab, onOpenSessions = { dest = Dest.Sessions })
-                    Dest.Sessions -> SessionsTab(tabs, account, onOpenTab, onCloseTab, onNewSession)
+                    Dest.Home -> HomeScreen(account, debianVersion, report, tabs, addon, layout, wide, onOpenTerminal, onOpenTab, onOpenSessions = { dest = Dest.Sessions }, desktop = desktop)
+                    Dest.Sessions -> SessionsTab(tabs, account, onOpenTab, onCloseTab, onNewSession, desktop)
                     Dest.Backups -> BackupCard(backup, sessionsOpen = tabs.isNotEmpty(), onBackup = onBackup, onRestore = onRestore)
                     Dest.Settings -> SettingsTab(report, onShareReport)
                 }
