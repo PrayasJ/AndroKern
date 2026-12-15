@@ -1,0 +1,532 @@
+{
+  "attachments": {},
+  "boards": {
+    "Loader.dc.html": {
+      "h": 1120,
+      "title": "Loader animation",
+      "w": 1320,
+      "x": 1400,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "h": 960,
+      "title": "Logo",
+      "w": 1320,
+      "x": 0,
+      "y": 0
+    },
+    "Phone.dc.html": {
+      "h": 1040,
+      "title": "Phone: first run, terminal, desktop",
+      "w": 1350,
+      "x": 0,
+      "y": 2880
+    },
+    "PhoneAbout.dc.html": {
+      "h": 1040,
+      "title": "Phone: about, licences, reports, systems",
+      "w": 1800,
+      "x": 0,
+      "y": 12700
+    },
+    "PhoneBackupFlow.dc.html": {
+      "h": 1040,
+      "title": "Phone: backup and restore flow",
+      "w": 1800,
+      "x": 1430,
+      "y": 10420
+    },
+    "PhoneDesktopUI.dc.html": {
+      "h": 1040,
+      "title": "Phone: desktop interaction",
+      "w": 1800,
+      "x": 1880,
+      "y": 5420
+    },
+    "PhoneDialogs.dc.html": {
+      "h": 1040,
+      "title": "Phone: confirmations",
+      "w": 1800,
+      "x": 3310,
+      "y": 10420
+    },
+    "PhoneErrors2.dc.html": {
+      "h": 1040,
+      "title": "Phone: error variants of the new flows",
+      "w": 2238,
+      "x": 1880,
+      "y": 14100
+    },
+    "PhoneGestures.dc.html": {
+      "h": 1040,
+      "title": "Phone: gestures and window chrome",
+      "w": 2238,
+      "x": 0,
+      "y": 6560
+    },
+    "PhoneHelp.dc.html": {
+      "h": 1040,
+      "title": "Phone: prompt wizard and background help",
+      "w": 1800,
+      "x": 1880,
+      "y": 4020
+    },
+    "PhoneHome.dc.html": {
+      "h": 1040,
+      "title": "Phone: welcome, permissions, home",
+      "w": 1362,
+      "x": 1430,
+      "y": 2880
+    },
+    "PhoneInstall.dc.html": {
+      "h": 1040,
+      "title": "Phone: install and add-on",
+      "w": 1350,
+      "x": 2872,
+      "y": 2880
+    },
+    "PhoneIntegrations.dc.html": {
+      "h": 1040,
+      "title": "Phone: audio, clipboard and files",
+      "w": 1800,
+      "x": 2318,
+      "y": 11560
+    },
+    "PhoneLandscape.dc.html": {
+      "h": 1500,
+      "title": "Phone: landscape",
+      "w": 940,
+      "x": 3692,
+      "y": 6560
+    },
+    "PhoneLandscape2.dc.html": {
+      "h": 1900,
+      "title": "Phone: landscape, more screens",
+      "w": 940,
+      "x": 0,
+      "y": 8160
+    },
+    "PhoneLight.dc.html": {
+      "h": 1040,
+      "title": "Phone: light theme",
+      "w": 1350,
+      "x": 4198,
+      "y": 14100
+    },
+    "PhoneLightMore.dc.html": {
+      "h": 1040,
+      "title": "Phone: new screens in the light theme",
+      "w": 2238,
+      "x": 0,
+      "y": 15240
+    },
+    "PhoneSessions.dc.html": {
+      "h": 1040,
+      "title": "Phone: sessions",
+      "w": 1800,
+      "x": 0,
+      "y": 4020
+    },
+    "PhoneSettings.dc.html": {
+      "h": 1040,
+      "title": "Phone: settings, backups, doctor",
+      "w": 1350,
+      "x": 0,
+      "y": 10420
+    },
+    "PhoneStates.dc.html": {
+      "h": 1040,
+      "title": "Phone: errors and special states",
+      "w": 1800,
+      "x": 0,
+      "y": 14100
+    },
+    "PhoneTerminalUI.dc.html": {
+      "h": 1040,
+      "title": "Phone: terminal interaction",
+      "w": 1800,
+      "x": 0,
+      "y": 5420
+    },
+    "PhoneUpdate.dc.html": {
+      "h": 1040,
+      "title": "Phone: updates",
+      "w": 2238,
+      "x": 0,
+      "y": 11560
+    },
+    "ResponsiveLayouts.dc.html": {
+      "h": 1480,
+      "title": "Responsive layouts",
+      "w": 1294,
+      "x": 2318,
+      "y": 6560
+    },
+    "Splash.dc.html": {
+      "h": 1040,
+      "title": "Splash: phone",
+      "w": 1350,
+      "x": 0,
+      "y": 1480
+    },
+    "SplashTablet.dc.html": {
+      "h": 800,
+      "title": "Splash: tablet",
+      "w": 1280,
+      "x": 1430,
+      "y": 1480
+    },
+    "TabletAbout.dc.html": {
+      "h": 1180,
+      "title": "Tablet: about, licences, reports, systems",
+      "w": 1500,
+      "x": 1360,
+      "y": 26320
+    },
+    "TabletBackupFlow.dc.html": {
+      "h": 1180,
+      "title": "Tablet: backup and restore flow",
+      "w": 1500,
+      "x": 2720,
+      "y": 23760
+    },
+    "TabletBackups.dc.html": {
+      "h": 800,
+      "title": "Tablet: backups and restore",
+      "w": 1280,
+      "x": 1360,
+      "y": 23760
+    },
+    "TabletDesktop.dc.html": {
+      "h": 800,
+      "title": "Tablet: desktop, floating",
+      "w": 1280,
+      "x": 2940,
+      "y": 19080
+    },
+    "TabletDesktopKeyboard.dc.html": {
+      "h": 800,
+      "title": "Tablet: desktop with keyboard",
+      "w": 1280,
+      "x": 0,
+      "y": 20360
+    },
+    "TabletDesktopTiled.dc.html": {
+      "h": 800,
+      "title": "Tablet: desktop, tiled",
+      "w": 1280,
+      "x": 4300,
+      "y": 19080
+    },
+    "TabletDesktopUI.dc.html": {
+      "h": 1180,
+      "title": "Tablet: desktop interaction",
+      "w": 1500,
+      "x": 2720,
+      "y": 20360
+    },
+    "TabletDialogs.dc.html": {
+      "h": 1180,
+      "title": "Tablet: confirmations",
+      "w": 1500,
+      "x": 0,
+      "y": 25040
+    },
+    "TabletHome.dc.html": {
+      "h": 800,
+      "title": "Tablet: home",
+      "w": 1280,
+      "x": 4080,
+      "y": 16640
+    },
+    "TabletHomeLight.dc.html": {
+      "h": 800,
+      "title": "Tablet: home, light",
+      "w": 1280,
+      "x": 1580,
+      "y": 27860
+    },
+    "TabletInstall.dc.html": {
+      "h": 800,
+      "title": "Tablet: install",
+      "w": 1280,
+      "x": 2720,
+      "y": 16640
+    },
+    "TabletIntegrations.dc.html": {
+      "h": 800,
+      "title": "Tablet: audio and sharing",
+      "w": 1280,
+      "x": 0,
+      "y": 26320
+    },
+    "TabletOverview.dc.html": {
+      "h": 800,
+      "title": "Tablet: window overview",
+      "w": 1280,
+      "x": 1360,
+      "y": 20360
+    },
+    "TabletP10k.dc.html": {
+      "h": 800,
+      "title": "Tablet: prompt wizard",
+      "w": 1280,
+      "x": 1480,
+      "y": 21640
+    },
+    "TabletPortraitDesktop.dc.html": {
+      "h": 1280,
+      "title": "Tablet portrait: desktop",
+      "w": 800,
+      "x": 880,
+      "y": 29140
+    },
+    "TabletPortraitHome.dc.html": {
+      "h": 1280,
+      "title": "Tablet portrait: home",
+      "w": 800,
+      "x": 0,
+      "y": 29140
+    },
+    "TabletSessionStates.dc.html": {
+      "h": 1180,
+      "title": "Tablet: notifications, stopped and help",
+      "w": 1500,
+      "x": 1360,
+      "y": 17540
+    },
+    "TabletSessions.dc.html": {
+      "h": 800,
+      "title": "Tablet: sessions",
+      "w": 1280,
+      "x": 0,
+      "y": 17540
+    },
+    "TabletSettings.dc.html": {
+      "h": 800,
+      "title": "Tablet: settings and storage",
+      "w": 1280,
+      "x": 0,
+      "y": 23760
+    },
+    "TabletSettingsLight.dc.html": {
+      "h": 800,
+      "title": "Tablet: settings, light",
+      "w": 1280,
+      "x": 4300,
+      "y": 27860
+    },
+    "TabletSetup.dc.html": {
+      "h": 800,
+      "title": "Tablet: first run",
+      "w": 1280,
+      "x": 1360,
+      "y": 16640
+    },
+    "TabletStates.dc.html": {
+      "h": 1180,
+      "title": "Tablet: errors and special states",
+      "w": 1500,
+      "x": 0,
+      "y": 27860
+    },
+    "TabletTerminal.dc.html": {
+      "h": 800,
+      "title": "Tablet: terminal",
+      "w": 1280,
+      "x": 0,
+      "y": 19080
+    },
+    "TabletTerminalLight.dc.html": {
+      "h": 800,
+      "title": "Tablet: terminal, light",
+      "w": 1280,
+      "x": 2940,
+      "y": 27860
+    },
+    "TabletTerminalUI.dc.html": {
+      "h": 1180,
+      "title": "Tablet: terminal interaction",
+      "w": 1500,
+      "x": 1360,
+      "y": 19080
+    },
+    "TabletUpdate.dc.html": {
+      "h": 800,
+      "title": "Tablet: update",
+      "w": 1280,
+      "x": 1580,
+      "y": 25040
+    },
+    "TabletUpdateStates.dc.html": {
+      "h": 1180,
+      "title": "Tablet: update failures and recovery",
+      "w": 1500,
+      "x": 2940,
+      "y": 25040
+    },
+    "TabletWelcome.dc.html": {
+      "h": 800,
+      "title": "Tablet: welcome and permissions",
+      "w": 1280,
+      "x": 0,
+      "y": 16640
+    },
+    "TabletWindowing.dc.html": {
+      "h": 1760,
+      "title": "Tablet: split-screen and desktop mode",
+      "w": 1400,
+      "x": 0,
+      "y": 21640
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-15T18:30:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Brand",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "t10": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Tablet: states, light theme and portrait",
+      "w": 240,
+      "x": 0,
+      "y": 27600
+    },
+    "t2": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Splash",
+      "w": 240,
+      "x": 0,
+      "y": 1220
+    },
+    "t3": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Phone: first run and daily use",
+      "w": 240,
+      "x": 0,
+      "y": 2620
+    },
+    "t4": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Phone: terminal and desktop",
+      "w": 240,
+      "x": 0,
+      "y": 5160
+    },
+    "t5": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Phone: data, updates and system",
+      "w": 240,
+      "x": 0,
+      "y": 10160
+    },
+    "t6": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Phone: states and light theme",
+      "w": 240,
+      "x": 0,
+      "y": 13840
+    },
+    "t7": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Tablet: first run, home and sessions",
+      "w": 240,
+      "x": 0,
+      "y": 16380
+    },
+    "t8": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Tablet: terminal and desktop",
+      "w": 240,
+      "x": 0,
+      "y": 18820
+    },
+    "t9": {
+      "kind": "title1",
+      "maxW": 5600,
+      "text": "Tablet: data, updates and system",
+      "w": 240,
+      "x": 0,
+      "y": 23500
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Loader.dc.html",
+    "Splash.dc.html",
+    "SplashTablet.dc.html",
+    "Phone.dc.html",
+    "PhoneHome.dc.html",
+    "PhoneInstall.dc.html",
+    "PhoneSessions.dc.html",
+    "PhoneHelp.dc.html",
+    "PhoneTerminalUI.dc.html",
+    "PhoneDesktopUI.dc.html",
+    "PhoneGestures.dc.html",
+    "ResponsiveLayouts.dc.html",
+    "PhoneLandscape.dc.html",
+    "PhoneLandscape2.dc.html",
+    "PhoneSettings.dc.html",
+    "PhoneBackupFlow.dc.html",
+    "PhoneDialogs.dc.html",
+    "PhoneUpdate.dc.html",
+    "PhoneIntegrations.dc.html",
+    "PhoneAbout.dc.html",
+    "PhoneStates.dc.html",
+    "PhoneErrors2.dc.html",
+    "PhoneLight.dc.html",
+    "PhoneLightMore.dc.html",
+    "TabletWelcome.dc.html",
+    "TabletSetup.dc.html",
+    "TabletInstall.dc.html",
+    "TabletHome.dc.html",
+    "TabletSessions.dc.html",
+    "TabletSessionStates.dc.html",
+    "TabletTerminal.dc.html",
+    "TabletTerminalUI.dc.html",
+    "TabletDesktop.dc.html",
+    "TabletDesktopTiled.dc.html",
+    "TabletDesktopKeyboard.dc.html",
+    "TabletOverview.dc.html",
+    "TabletDesktopUI.dc.html",
+    "TabletWindowing.dc.html",
+    "TabletP10k.dc.html",
+    "TabletSettings.dc.html",
+    "TabletBackups.dc.html",
+    "TabletBackupFlow.dc.html",
+    "TabletDialogs.dc.html",
+    "TabletUpdate.dc.html",
+    "TabletUpdateStates.dc.html",
+    "TabletIntegrations.dc.html",
+    "TabletAbout.dc.html",
+    "TabletStates.dc.html",
+    "TabletHomeLight.dc.html",
+    "TabletTerminalLight.dc.html",
+    "TabletSettingsLight.dc.html",
+    "TabletPortraitHome.dc.html",
+    "TabletPortraitDesktop.dc.html"
+  ],
+  "pages": [],
+  "title": "AndroKern: logo and screen concepts",
+  "v": 3
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AndroKern tablet install</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1116;font-family:Inter,system-ui,sans-serif;color:#E6EDF3}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font-family:inherit;cursor:pointer}
+.hx-draw{stroke-dasharray:100;animation:hxd 2.6s ease-in-out infinite}
+@keyframes hxd{0%{stroke-dashoffset:100;opacity:1}50%,88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.hx-core{transform-box:fill-box;transform-origin:center;animation:hxc 2.6s ease-in-out infinite}
+@keyframes hxc{0%,30%{transform:scale(0);opacity:1}48%{transform:scale(1.18)}58%,88%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+.hx-pulse{transform-box:fill-box;transform-origin:center;animation:hxp 1.8s ease-out infinite}
+@keyframes hxp{0%{transform:scale(.8);opacity:.7}100%{transform:scale(2.6);opacity:0}}
+.hx-chase{stroke-dasharray:22 78;animation:hxs 1.6s linear infinite}
+@keyframes hxs{to{stroke-dashoffset:-100}}
+.hx-fill{transform-box:fill-box;transform-origin:50% 100%;animation:hxf 3.2s ease-in-out infinite}
+@keyframes hxf{0%{transform:scaleY(0);opacity:1}70%,92%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+.hx-breathe{transform-box:fill-box;transform-origin:center;animation:hxb 1.8s ease-in-out infinite}
+@keyframes hxb{50%{transform:scale(1.15)}}
+.cur{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;display:flex;background:#0E1116;color:#E6EDF3">
+<div style="width:520px;box-sizing:border-box;padding:48px;display:flex;flex-direction:column;gap:24px;border-right:1px solid #2A3340"><div style="display:flex;align-items:center;gap:20px"><svg viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Installing" style="display:block"><clipPath id="c96fill"><path d="M48 8 82 27V65L48 84 14 65V27Z"/></clipPath><g clip-path="url(#c96fill)"><rect class="hx-fill" x="14" y="8" width="68" height="76" fill="#3DDC97" opacity=".35"/></g><path d="M48 8 82 27V65L48 84 14 65V27Z" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linejoin="round"/><circle class="" cx="48" cy="46" r="13" fill="#FFB454"/></svg><div><h1 style="margin:0;font-size:30px">Installing Debian</h1><p style="margin:6px 0 0;font-size:15px;color:#98A4B3">Step 5 of 8 · about 2 minutes left</p></div></div><div style="height:10px;border-radius:5px;background:#2A3340;overflow:hidden"><div style="width:62%;height:100%;background:#3DDC97;border-radius:5px"></div></div><div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;background:#3DDC97;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#06241A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:500;color:#E6EDF3">Checking space</span><span style="font-size:13px;color:#98A4B3">1.8 GB free</span></div></div><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;background:#3DDC97;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#06241A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:500;color:#E6EDF3">Downloading Debian</span><span style="font-size:13px;color:#98A4B3">30 MB, verified</span></div></div><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;background:#3DDC97;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#06241A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:500;color:#E6EDF3">Unpacking</span></div></div><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;background:#3DDC97;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#06241A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:500;color:#E6EDF3">Configuring</span></div></div><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;border:3px solid #2A3340;border-top-color:#FFB454;box-sizing:border-box"></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:600;color:#E6EDF3">Installing base packages</span><span style="font-size:13px;color:#98A4B3">git, curl, zsh, fzf</span></div></div><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;border:2px solid #2A3340;box-sizing:border-box"></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:500;color:#98A4B3">Creating your account</span></div></div><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;border:2px solid #2A3340;box-sizing:border-box"></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:500;color:#98A4B3">Setting up zsh</span><span style="font-size:13px;color:#98A4B3">Oh My Zsh, plugins, Powerlevel10k</span></div></div><div style="display:flex;align-items:center;gap:14px;min-height:40px"><div style="width:24px;height:24px;border-radius:12px;border:2px solid #2A3340;box-sizing:border-box"></div><div style="display:flex;flex-direction:column;gap:1px;flex:1"><span style="font-size:15px;font-weight:500;color:#98A4B3">Finishing</span></div></div></div><div style="flex:1"></div><span style="font-size:13px;color:#98A4B3">You can leave the app. The install resumes where it stopped.</span><button style="height:48px;border-radius:18px;border:0;background:#1C232C;color:#E6EDF3;font-size:16px;font-weight:700;padding:0 20px;width:100%">Cancel install</button></div>
+<div style="flex:1;padding:48px;display:flex;flex-direction:column;gap:12px;min-width:0"><div class="m" style="font-size:12px;letter-spacing:1px;color:#98A4B3">LIVE LOG</div><div class="m" style="flex:1;background:#151A21;border:1px solid #2A3340;border-radius:16px;padding:20px;font-size:13px;line-height:1.75;overflow:hidden"><div style="color:#98A4B3">Get:47 http://deb.debian.org/debian trixie/main arm64 liberror-perl all 0.17030-1 [26.9 kB]</div><div style="color:#98A4B3">Fetched 21.4 MB in 8s (2,640 kB/s)</div><div style="color:#98A4B3">Selecting previously unselected package liberror-perl.</div><div style="color:#98A4B3">Preparing to unpack .../40-liberror-perl_0.17030-1_all.deb ...</div><div style="color:#98A4B3">Unpacking liberror-perl (0.17030-1) ...</div><div style="color:#98A4B3">Selecting previously unselected package git.</div><div style="color:#98A4B3">Unpacking git (1:2.47.3-0+deb13u1) ...</div><div style="color:#E6EDF3">Setting up liberror-perl (0.17030-1) ...</div><div style="color:#E6EDF3">Setting up git (1:2.47.3-0+deb13u1) ...</div><div><span class="cur" style="display:inline-block;width:8px;height:15px;background:#E6EDF3;vertical-align:-3px"></span></div></div></div></div></x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AndroKern splash</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1116;font-family:Inter,system-ui,sans-serif;color:#E6EDF3}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font-family:inherit;cursor:pointer}
+.hx-draw{stroke-dasharray:100;animation:hxd 2.6s ease-in-out infinite}
+@keyframes hxd{0%{stroke-dashoffset:100;opacity:1}50%,88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.hx-core{transform-box:fill-box;transform-origin:center;animation:hxc 2.6s ease-in-out infinite}
+@keyframes hxc{0%,30%{transform:scale(0);opacity:1}48%{transform:scale(1.18)}58%,88%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+.hx-pulse{transform-box:fill-box;transform-origin:center;animation:hxp 1.8s ease-out infinite}
+@keyframes hxp{0%{transform:scale(.8);opacity:.7}100%{transform:scale(2.6);opacity:0}}
+.hx-chase{stroke-dasharray:22 78;animation:hxs 1.6s linear infinite}
+@keyframes hxs{to{stroke-dashoffset:-100}}
+.hx-fill{transform-box:fill-box;transform-origin:50% 100%;animation:hxf 3.2s ease-in-out infinite}
+@keyframes hxf{0%{transform:scaleY(0);opacity:1}70%,92%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+.hx-breathe{transform-box:fill-box;transform-origin:center;animation:hxb 1.8s ease-in-out infinite}
+@keyframes hxb{50%{transform:scale(1.15)}}
+.cur{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.sp-word{animation:spw 2.6s ease-out infinite}
+@keyframes spw{0%,38%{opacity:0;transform:translateY(10px)}58%,88%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+.sp-tag{animation:spw 2.6s ease-out .15s infinite}
+.sp-bar{animation:spb 1.6s ease-in-out infinite}
+@keyframes spb{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+</style>
+</helmet>
+<div style="width:1350px;height:1040px;box-sizing:border-box;padding:40px 48px;background:#0E1116;display:flex;flex-direction:column;gap:6px;color:#E6EDF3"><h1 style="margin:0;font-size:32px;font-weight:700;letter-spacing:-0.5px">Splash screen, phone</h1><p style="margin:0 0 20px;font-size:15px;color:#98A4B3">The outline draws, the core pops, the name fades in. Loops here for review; in the app it plays once.</p><div style="display:flex;gap:48px"><div><div class="m" style="font-size:13px;letter-spacing:1px;color:#98A4B3;margin-bottom:14px">01 · LAUNCH (DARK)</div><div style="width:390px;height:844px;box-sizing:border-box;border-radius:40px;border:1px solid #2A3340;background:#0E1116;overflow:hidden;display:flex;flex-direction:column;flex:none;position:relative;"><div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;color:#E6EDF3"><svg viewBox="0 0 96 96" width="148" height="148" role="img" aria-label="AndroKern" style="display:block"><path class="hx-draw" pathLength="100" d="M48 8 82 27V65L48 84 14 65V27Z" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" /><circle class="hx-core" cx="48" cy="46" r="13" fill="#FFB454"/></svg><div style="display:flex;flex-direction:column;align-items:center;gap:8px"><span class="sp-word" style="font-size:36px;font-weight:600;letter-spacing:-1px">Andro<span style="color:#3DDC97">Kern</span></span><span class="sp-tag m" style="font-size:13px;color:#98A4B3;letter-spacing:.5px">Linux in your pocket</span></div></div></div></div><div><div class="m" style="font-size:13px;letter-spacing:1px;color:#98A4B3;margin-bottom:14px">02 · STARTING THE SYSTEM</div><div style="width:390px;height:844px;box-sizing:border-box;border-radius:40px;border:1px solid #2A3340;background:#0E1116;overflow:hidden;display:flex;flex-direction:column;flex:none;position:relative;"><div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;color:#E6EDF3"><svg viewBox="0 0 96 96" width="124" height="124" role="img" aria-label="Starting" style="display:block"><path d="M48 8 82 27V65L48 84 14 65V27Z" fill="none" stroke="#2A3340" stroke-width="7" stroke-linejoin="round"/><path class="hx-chase" pathLength="100" d="M48 8 82 27V65L48 84 14 65V27Z" fill="none" stroke="#3DDC97" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" /><circle class="hx-breathe" cx="48" cy="46" r="13" fill="#FFB454"/></svg><div style="display:flex;flex-direction:column;align-items:center;gap:10px"><span style="font-size:28px;font-weight:600;letter-spacing:-0.5px">Andro<span style="color:#3DDC97">Kern</span></span><div class="m" style="font-size:13px;color:#98A4B3;line-height:1.8;text-align:center">checking layout ✓<br>running doctor ✓<br>starting Debian<span class="cur" style="display:inline-block;width:7px;height:14px;background:#E6EDF3;vertical-align:-3px"></span></div></div></div><div style="padding:0 60px 80px"><div style="height:4px;border-radius:2px;background:#2A3340;overflow:hidden"><div class="sp-bar" style="width:40%;height:100%;background:#3DDC97;border-radius:2px"></div></div></div></div></div><div><div class="m" style="font-size:13px;letter-spacing:1px;color:#98A4B3;margin-bottom:14px">03 · LAUNCH (LIGHT)</div><div style="width:390px;height:844px;box-sizing:border-box;border-radius:40px;border:1px solid #D5DDE5;background:#F4F6F8;overflow:hidden;display:flex;flex-direction:column;flex:none;position:relative;"><div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;color:#14202B"><svg viewBox="0 0 96 96" width="148" height="148" role="img" aria-label="AndroKern" style="display:block"><path class="hx-draw" pathLength="100" d="M48 8 82 27V65L48 84 14 65V27Z" fill="none" stroke="#0B7A52" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" /><circle class="hx-core" cx="48" cy="46" r="13" fill="#9A5B00"/></svg><div style="display:flex;flex-direction:column;align-items:center;gap:8px"><span class="sp-word" style="font-size:36px;font-weight:600;letter-spacing:-1px">Andro<span style="color:#0B7A52">Kern</span></span><span class="sp-tag m" style="font-size:13px;color:#52606F;letter-spacing:.5px">Linux in your pocket</span></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1350,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

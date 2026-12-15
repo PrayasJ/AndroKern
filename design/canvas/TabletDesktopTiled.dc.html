@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AndroKern tablet desktop, tiled</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1116;font-family:Inter,system-ui,sans-serif;color:#E6EDF3}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font-family:inherit;cursor:pointer}
+.hx-draw{stroke-dasharray:100;animation:hxd 2.6s ease-in-out infinite}
+@keyframes hxd{0%{stroke-dashoffset:100;opacity:1}50%,88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.hx-core{transform-box:fill-box;transform-origin:center;animation:hxc 2.6s ease-in-out infinite}
+@keyframes hxc{0%,30%{transform:scale(0);opacity:1}48%{transform:scale(1.18)}58%,88%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+.hx-pulse{transform-box:fill-box;transform-origin:center;animation:hxp 1.8s ease-out infinite}
+@keyframes hxp{0%{transform:scale(.8);opacity:.7}100%{transform:scale(2.6);opacity:0}}
+.hx-chase{stroke-dasharray:22 78;animation:hxs 1.6s linear infinite}
+@keyframes hxs{to{stroke-dashoffset:-100}}
+.hx-fill{transform-box:fill-box;transform-origin:50% 100%;animation:hxf 3.2s ease-in-out infinite}
+@keyframes hxf{0%{transform:scaleY(0);opacity:1}70%,92%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+.hx-breathe{transform-box:fill-box;transform-origin:center;animation:hxb 1.8s ease-in-out infinite}
+@keyframes hxb{50%{transform:scale(1.15)}}
+.cur{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;position:relative;overflow:hidden;background:linear-gradient(150deg,#0F3340 0%,#0E1A2B 55%,#1D1236 100%)"><div style="position:absolute;left:0;right:0;top:0;height:40px;background:rgba(10,13,17,.78);display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:14px;color:#E6EDF3"><span style="font-weight:600">Applications</span><span class="m">Tue 21:40</span><span class="m" style="color:#3DDC97;font-size:12px">Zink · Turnip · 120 Hz</span></div><div style="position:absolute;left:12px;top:52px;width:622px;height:640px;border-radius:14px;background:#151A21;border:1px solid #2A3340;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45);color:#E6EDF3;"><div style="height:40px;flex:none;background:#1C232C;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:14px;font-weight:600"><span>Files</span><span style="color:#98A4B3;letter-spacing:10px">– □ ×</span></div><div style="display:flex;flex:1"><div style="width:140px;background:#12161C;padding:12px;display:flex;flex-direction:column;gap:10px;font-size:13px;color:#98A4B3"><span style="color:#E6EDF3">Home</span><span>Desktop</span><span>Documents</span><span>Android storage</span></div><div style="flex:1;padding:18px;display:flex;flex-wrap:wrap;gap:14px;align-content:flex-start"><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:56px;height:46px;border-radius:8px;background:#2B6CB0"></div><span style="font-size:12px">Documents</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:56px;height:46px;border-radius:8px;background:#2B6CB0"></div><span style="font-size:12px">Projects</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:56px;height:46px;border-radius:8px;background:#2B6CB0"></div><span style="font-size:12px">Downloads</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:56px;height:46px;border-radius:8px;background:#4A5568"></div><span style="font-size:12px">notes.txt</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:56px;height:46px;border-radius:8px;background:#4A5568"></div><span style="font-size:12px">build.sh</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:56px;height:46px;border-radius:8px;background:#2B6CB0"></div><span style="font-size:12px">Pictures</span></div></div></div></div><div style="position:absolute;left:646px;top:52px;width:622px;height:640px;border-radius:14px;background:#151A21;border:1px solid #2A3340;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45);color:#E6EDF3;"><div style="height:40px;flex:none;background:#1C232C;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:14px;font-weight:600"><span>Terminal — alice@debian</span><span style="color:#98A4B3;letter-spacing:10px">– □ ×</span></div><div class="m" style="padding:16px;font-size:13px;line-height:1.7;flex:1;color:#E6EDF3"><div><span style="color:#3DDC97">alice</span><span style="color:#98A4B3">@debian</span> <span style="color:#6CB6FF">~</span> <span style="color:#FFB454">❯</span> glmark2-es2-wayland</div><div style="color:#98A4B3">GL_RENDERER: zink Turnip Adreno (TM) 735</div><div>[build] 60 FPS</div><div style="color:#3DDC97">glmark2 Score: 4310</div><div><span style="color:#3DDC97">alice</span><span style="color:#98A4B3">@debian</span> <span style="color:#6CB6FF">~</span> <span style="color:#FFB454">❯</span> <span class="cur" style="display:inline-block;width:9px;height:17px;background:#E6EDF3;vertical-align:-3px"></span></div></div></div><div style="position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:14px;padding:10px 16px;border-radius:26px;background:rgba(10,13,17,.7)"><div style="width:60px;height:60px;border-radius:18px;background:#2B6CB0;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#E6EDF3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"/></svg></div><div style="width:60px;height:60px;border-radius:18px;background:#1C232C;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#E6EDF3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 4-5 4M12 17h7"/></svg></div><div style="width:60px;height:60px;border-radius:18px;background:#C05621;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#E6EDF3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></div><div style="width:60px;height:60px;border-radius:18px;background:#4A5568;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#E6EDF3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></div></div></div></x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
