@@ -18,7 +18,7 @@ use smithay::desktop::PopupManager;
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as FeedbackKind;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Monotonic, Physical, Point};
+use smithay::utils::{Transform, Monotonic, Physical, Point};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::presentation::Refresh;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
@@ -46,6 +46,9 @@ const CLEAR: [f32; 4] = [0.055, 0.063, 0.086, 1.0];
 pub struct SceneRenderer {
     pub gles: GlesRenderer,
     tracker: OutputDamageTracker,
+    /// Never advertised to clients: mirrors the real output's mode and scale but is flipped, because an EGL window surface
+    /// has its origin at the bottom left (the real output stays `Normal` so clients are not told to pre-rotate).
+    flipped: Output,
     pub path: Box<dyn FramePath + Send>,
 }
 
@@ -55,7 +58,12 @@ fn window_geometry_offset(surface: &WlSurface) -> Point<i32, smithay::utils::Log
 
 impl SceneRenderer {
     pub fn new(gles: GlesRenderer, output: &Output) -> Self {
-        Self { gles, tracker: OutputDamageTracker::from_output(output), path: Box::new(ShmUpload) }
+        let flipped = Output::new(
+            "androkern-render".into(),
+            smithay::output::PhysicalProperties { size: (0, 0).into(), subpixel: smithay::output::Subpixel::Unknown, make: "AndroKern".into(), model: "render".into() },
+        );
+        flipped.change_current_state(output.current_mode(), Some(Transform::Flipped180), Some(output.current_scale()), None);
+        Self { gles, tracker: OutputDamageTracker::from_output(&flipped), flipped, path: Box::new(ShmUpload) }
     }
 
     /// Render elements, front to back: each window's popups, then the window itself, topmost window first.
@@ -81,6 +89,10 @@ impl SceneRenderer {
     /// `vsync_ns` is the Choreographer timestamp (CLOCK_MONOTONIC) of the frame being produced.
     pub fn render_frame(&mut self, state: &mut State, target: &mut EGLSurface, vsync_ns: u64) -> Result<(), String> {
         let elements = self.elements(state);
+        let (mode, scale) = (state.output.current_mode(), state.output.current_scale());
+        if self.flipped.current_mode() != mode || self.flipped.current_scale().fractional_scale() != scale.fractional_scale() {
+            self.flipped.change_current_state(mode, Some(Transform::Flipped180), Some(scale), None);
+        }
         let age = target.buffer_age().unwrap_or(0).max(0) as usize;
         let damage = {
             let mut fb = self.gles.bind(target).map_err(|e| format!("bind: {e}"))?;

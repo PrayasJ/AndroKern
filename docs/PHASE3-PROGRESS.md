@@ -55,3 +55,15 @@ Verified: `cargo test -p androkern_compositor` (26 tests pass), `cargo clippy --
 - Window geometry from `set_window_geometry` is only used to offset drawing; min/max size hints are not honoured.
 - High refresh: the app must request it (`Surface.setFrameRate`); the compositor reports the value it is given.
 - Per-device behaviour (OnePlus 13) untested.
+
+## First run on the device (Brave Ark, 2026-12-16)
+
+Add-on installed through the UI, then "Open desktop":
+
+- labwc (nested, pixman) starts inside our compositor; xfdesktop, xfce4-panel and the dock appear; Debian 13 package names `labwc`, `xkb-data`, `libgtk-layer-shell0` all resolved.
+- **Bug found and fixed:** the picture was upside down (an EGL window surface has its origin at the bottom left). The compositor now renders with a hidden, flipped output that mirrors the real one; the real output stays `Normal` so clients are not told to pre-rotate.
+- Touch works end to end: a tap on the dock's terminal icon opened xfce4-terminal with a bash prompt.
+- Idle: a static desktop produces no frames (15 frames in 15 s after start).
+- Rendering is llvmpipe (software) for now; the private Mesa (Turnip + Zink) is not installed by the add-on yet.
+
+Not measured yet: frame time during a window drag at 2880x1840 through labwc (two shm copies per frame), keyboard (needs the `xkb-data` the add-on now installs), long-run stability.
