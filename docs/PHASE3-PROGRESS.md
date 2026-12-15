@@ -119,3 +119,22 @@ What it means:
 - Large non-aware windows (Xwayland apps, games, GL test clients) are the slow case, worse with a higher scale.
 - Fix options: (1) the planned Phase 5 inner window manager in our own compositor (GLES scales for free; no nested CPU compositor); (2) `zwp_linux_dmabuf` in our compositor so labwc can use GLES; (3) as a stopgap, offer an integer desktop scale (1, 2 or 3) in settings so GTK3 clients blit 1:1.
 - The compositor-side chain is also limited to two vsyncs per client frame (59 FPS at 120 Hz); sending frame callbacks as soon as a commit is accepted, instead of after the next render, could lift that.
+
+## Pacing fix: render on commit (2026-12-16, branch phase3-pacing)
+
+Measured with the new `nativeStats` fields `lat_ms` (first unrendered client change to the frame that showed it) and `draw_ms` (time inside `render_frame`). Before the change, at labwc scale 1 the compositor rendered exactly once per commit but each commit waited **13.6 ms** for the Choreographer callback (draw itself 1.75 ms); that wait plus labwc's own render fills one 16.7 ms cycle, which is the 60 FPS ceiling, and at higher scales the wait added a vsync tick on top of labwc's CPU render time.
+
+Change: `pacing::Mode::OnCommit` (default). A dispatched client change renders immediately; `eglSwapBuffers` blocks until the display can take the frame, so the rate is still capped at the refresh rate. Idle is unchanged (no change, no render, no timers: frames stayed at 3876 over 6 s). `Mode::Vsync` (the Choreographer path) is kept for A/B and for devices where blocking in the swap is a problem. The window also asks Android for the panel rate with `ANativeWindow_setFrameRate` (looked up at run time: the symbol is in libnativewindow.so, a link-time reference stops the library from loading).
+
+es2gears nested in labwc, es2gears client FPS (compositor-reported FPS equal):
+
+| labwc scale | before | after | lat_ms before -> after |
+|---|---|---|---|
+| 1 | 59 | 60 | 13.6 -> 13.3 (see below) |
+| 2 | 29.5 | **48** | n/a -> 1.5 |
+| 2.5 | 24 | **30** | 11.0 -> 5.6 |
+| 3 | 19.6 | **23.3** | n/a -> 1.9 |
+
+Remaining limits:
+- **labwc's own CPU (pixman) render** now dominates at scales above 1: about 4 ms x scale^2 per frame of a scaled 1x client. That is the 30 / 23 FPS floor and cannot be fixed compositor-side (Phase 5 inner window manager, or dmabuf so labwc can use GLES).
+- **Panel refresh rate at scale 1:** the swap still blocks about 13 ms. `dumpsys display` shows the panel in the 60 Hz mode (`mActiveModeId=4`) with `frameRateOverride {uid=... 60 Hz}` while no one touches the screen, even though the window requested 120 Hz (`ANativeWindow_setFrameRate` returned 0). During touch the panel went to 120 Hz in the earlier drag test (112 FPS). So an idle-touch client such as es2gears is capped at 60 by Android's refresh policy, not by us. Things to try next (app side or ASurfaceTransaction, outside this fork): frame-rate category HIGH, `Surface.setFrameRate` from the app with CHANGE_FRAME_RATE_ALWAYS, `preferredDisplayModeId`, or checking the device's "smooth display" setting.

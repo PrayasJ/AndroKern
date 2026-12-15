@@ -14,6 +14,30 @@ pub struct FrameStats {
     renders: VecDeque<u64>,
     pub frames: u64,
     pub commits: u64,
+    /// (timestamp, ms) of recent commit-to-render latencies and of the time spent drawing a frame.
+    latency: VecDeque<(u64, f64)>,
+    draw: VecDeque<(u64, f64)>,
+}
+
+fn push_sample(q: &mut VecDeque<(u64, f64)>, now_ns: u64, ms: f64) {
+    q.push_back((now_ns, ms));
+    while q.len() > MAX_SAMPLES {
+        q.pop_front();
+    }
+}
+
+/// Mean of the samples no older than the window, 0 when there are none.
+fn recent_mean(q: &VecDeque<(u64, f64)>, now_ns: u64) -> f64 {
+    let v: Vec<f64> = q
+        .iter()
+        .filter(|(t, _)| now_ns.saturating_sub(*t) <= WINDOW_NS)
+        .map(|(_, ms)| *ms)
+        .collect();
+    if v.is_empty() {
+        0.0
+    } else {
+        v.iter().sum::<f64>() / v.len() as f64
+    }
 }
 
 /// Nearest-rank percentile of an ascending slice; 0 when empty.
@@ -35,6 +59,16 @@ impl FrameStats {
         while self.renders.len() > MAX_SAMPLES {
             self.renders.pop_front();
         }
+    }
+
+    /// Time from the first unrendered client change to the frame that showed it.
+    pub fn record_latency(&mut self, now_ns: u64, ms: f64) {
+        push_sample(&mut self.latency, now_ns, ms);
+    }
+
+    /// Time spent inside `render_frame` (elements, upload, draw, swap).
+    pub fn record_draw(&mut self, now_ns: u64, ms: f64) {
+        push_sample(&mut self.draw, now_ns, ms);
     }
 
     fn recent(&self, now_ns: u64) -> Vec<u64> {
@@ -76,8 +110,16 @@ impl FrameStats {
     pub fn json(&self, now_ns: u64, clients: usize, windows: usize) -> String {
         let (p50, p95) = self.frame_ms(now_ns);
         format!(
-            "{{\"fps\":{:.1},\"p50_ms\":{:.2},\"p95_ms\":{:.2},\"clients\":{},\"windows\":{},\"frames\":{},\"commits\":{}}}",
-            self.fps(now_ns), p50, p95, clients, windows, self.frames, self.commits
+            "{{\"fps\":{:.1},\"p50_ms\":{:.2},\"p95_ms\":{:.2},\"clients\":{},\"windows\":{},\"frames\":{},\"commits\":{},\"lat_ms\":{:.2},\"draw_ms\":{:.2}}}",
+            self.fps(now_ns),
+            p50,
+            p95,
+            clients,
+            windows,
+            self.frames,
+            self.commits,
+            recent_mean(&self.latency, now_ns),
+            recent_mean(&self.draw, now_ns)
         )
     }
 }
@@ -87,6 +129,20 @@ mod tests {
     use super::*;
 
     const MS: u64 = 1_000_000;
+
+    #[test]
+    fn latency_and_draw_means_use_the_recent_window_only() {
+        let mut s = FrameStats::new();
+        s.record_latency(0, 100.0); // too old
+        s.record_latency(3_000 * MS, 4.0);
+        s.record_latency(3_010 * MS, 6.0);
+        s.record_draw(3_010 * MS, 2.0);
+        let j = s.json(3_020 * MS, 1, 1);
+        assert!(j.contains("\"lat_ms\":5.00"), "{j}");
+        assert!(j.contains("\"draw_ms\":2.00"), "{j}");
+        assert!(!j.contains('\n'));
+        assert!(j.contains("\"fps\"") && j.contains("\"p95_ms\"") && j.contains("\"commits\""));
+    }
 
     #[test]
     fn percentile_basics() {

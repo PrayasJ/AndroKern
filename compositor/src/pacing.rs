@@ -24,6 +24,25 @@ impl Clock for MonotonicClock {
     }
 }
 
+/// How frames are started.
+///
+/// `OnCommit`: render as soon as a client change has been dispatched; `eglSwapBuffers` blocks until the display can take
+/// the frame, so the rate is still capped at the refresh rate, but a change never waits for a vsync callback first.
+/// (Measured on the Brave Ark: with `Vsync`, a commit waited 11 to 14 ms on average at 120 Hz, which capped a
+/// nested client at 60 FPS and below.) `Vsync`: wait for a Choreographer callback after each change (kept for
+/// devices where blocking in the swap is a problem).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    OnCommit,
+    Vsync,
+}
+
+/// Immediate-mode decision: draw now when there is a surface to draw on and something changed. Idle (nothing changed)
+/// never draws, so there are still no frames and no wakeups when nothing moves.
+pub fn render_now(mode: Mode, has_surface: bool, changed: bool) -> bool {
+    mode == Mode::OnCommit && has_surface && changed
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     /// Nothing to draw, nothing requested.
@@ -114,6 +133,20 @@ mod tests {
         }
     }
     const MS: u64 = 1_000_000;
+
+    #[test]
+    fn on_commit_mode_draws_only_for_changes_with_a_surface() {
+        assert!(render_now(Mode::OnCommit, true, true));
+        assert!(
+            !render_now(Mode::OnCommit, true, false),
+            "idle: nothing drawn"
+        );
+        assert!(!render_now(Mode::OnCommit, false, true), "no surface yet");
+        assert!(
+            !render_now(Mode::Vsync, true, true),
+            "vsync mode waits for the callback"
+        );
+    }
 
     #[test]
     fn idle_has_no_pending_work_and_no_timeout() {
