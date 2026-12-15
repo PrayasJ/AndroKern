@@ -92,6 +92,20 @@
       "x": 2318,
       "y": 11560
     },
+    "PhoneKeepRunning.dc.html": {
+      "h": 1040,
+      "title": "Phone: keep Linux running, with Shizuku",
+      "w": 3114,
+      "x": 0,
+      "y": 42800
+    },
+    "PhoneKeepRunningLight.dc.html": {
+      "h": 1040,
+      "title": "Phone: keep Linux running, light theme",
+      "w": 1800,
+      "x": 0,
+      "y": 43940
+    },
     "PhoneLandscape.dc.html": {
       "h": 1500,
       "title": "Phone: landscape",
@@ -294,6 +308,20 @@
       "w": 1280,
       "x": 0,
       "y": 26320
+    },
+    "TabletKeepRunning.dc.html": {
+      "h": 2190,
+      "title": "Tablet: keep Linux running, with Shizuku",
+      "w": 1500,
+      "x": 0,
+      "y": 45080
+    },
+    "TabletKeepRunningLight.dc.html": {
+      "h": 1190,
+      "title": "Tablet: keep Linux running, light theme",
+      "w": 1500,
+      "x": 0,
+      "y": 47370
     },
     "TabletMigrateLight.dc.html": {
       "h": 1180,
@@ -603,7 +631,11 @@
     "TabletMigrateSend.dc.html",
     "TabletMigrateReceive.dc.html",
     "TabletMigrateStates.dc.html",
-    "TabletMigrateLight.dc.html"
+    "TabletMigrateLight.dc.html",
+    "PhoneKeepRunning.dc.html",
+    "PhoneKeepRunningLight.dc.html",
+    "TabletKeepRunning.dc.html",
+    "TabletKeepRunningLight.dc.html"
   ],
   "pages": [],
   "title": "AndroKern: logo and screen concepts",
