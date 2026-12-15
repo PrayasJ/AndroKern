@@ -79,6 +79,8 @@ Exit: app launches, creates layout, runs a no-op migration, survives kill -9 mid
 - Session manager: terminal and GUI session types; foreground service with notification; graceful shutdown (SIGTERM, flush, sync); multiple sessions/tabs.
 - **Terminal session:** PTY + terminal view (evaluate Termux terminal libraries, license check, vs Rust `alacritty_terminal`/`vte`), extra-keys row, hardware keyboard modifiers, resize with IME inset.
 - Phantom process killer: detect and guide (adb/developer-options instructions) with a clear help screen; foreground service type.
+  - **Shizuku path (no computer needed):** the guidance card detects [Shizuku](https://github.com/RikkaApps/Shizuku) (installed, running, permission granted) and, when available, offers "Fix it for me": the app asks for the Shizuku permission and runs the limit-lifting commands itself (`device_config put activity_manager max_phantom_processes 2147483647` and `settings put global settings_enable_monitor_phantom_procs false`) through Shizuku's shell, then re-reads the values to confirm. If Shizuku is missing the card explains the two ways to get it running (wireless debugging on the device itself, or one adb command from a computer) and links to it; the existing copy-the-adb-command and the Android 14+ "Disable child process restrictions" toggle stay as the other two options. Uses the Shizuku API library (Apache-2.0, added to the third-party notices); no extra permission beyond Shizuku's own; nothing runs without an explicit tap; the change is undoable from the same card. To verify on the Brave Ark (Android 16) and OnePlus 13: that Shizuku can write these settings, whether the values survive a reboot, and what the card shows in each state (not installed, installed but stopped, running without permission, granted, applied).
+  - Design: boards for these states on phone and tablet (`PhoneKeepRunning`, `TabletKeepRunning`).
 - **Backup/restore v1:** export/import of `home/` (optionally rootfs) to a user-chosen folder via Storage Access Framework, checksummed, with prompts before migrations. Built as a streaming engine with staging-then-swap, so Phase 7c (device-to-device migration) reuses it.
 - `doctor`/`tune` commands, apt-update guidance, package-manager compatibility range check.
 
@@ -200,7 +202,7 @@ Proposed, to be set against measured Local Desktop/Tessera baselines on the two 
 | Smithay on Android pain (xkbcommon, forks) | S3; keep own buffer module; hand-built fallback decided at the spike |
 | IME/toolkit differences (GTK, Qt) | Dedicated IME test matrix in Phase 4 |
 | Apps with large fixed minimum sizes on phones | Scale-to-fit/letterbox policy, per-app overrides |
-| Phantom process killer / background kills | Foreground service, guided setup, doctor checks |
+| Phantom process killer / background kills | Foreground service, guided setup with a one-tap Shizuku fix or adb command, doctor checks |
 | Data loss on uninstall/clear data | Prompted backups, clear warnings, home outside rootfs |
 | Signing key lost or changed | Generated with user approval, backed up from day one |
 | Brave Ark software unfinished / no update promise | Use OnePlus 13 as primary; treat the tablet as a second target |
