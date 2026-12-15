@@ -126,7 +126,7 @@ trap stop TERM INT HUP
 if [ "$WM_MODE" = inner ]; then
     export GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland MOZ_ENABLE_WAYLAND=1 SDL_VIDEODRIVER=wayland
     # shellcheck disable=SC2016  # expanded by the inner bash, not here
-    inner_cmd='trap "kill 0" TERM INT HUP; xfdesktop >/dev/null 2>&1 & xfce4-panel >/dev/null 2>&1 & wait'
+    inner_cmd='trap "kill 0" TERM INT HUP; xfdesktop >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & xfce4-panel >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & wait'
     wm_cmd=(bash -c "$inner_cmd")
 else
     wm_cmd=(labwc)
