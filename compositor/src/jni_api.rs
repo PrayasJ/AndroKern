@@ -392,6 +392,52 @@ pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeImeEd
     })
 }
 
+/// Android's clipboard text, pushed by the app only while the desktop has window focus (never polled).
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeClipboardSet(
+    mut env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    text: JString,
+) {
+    guard("nativeClipboardSet", (), || {
+        if text.as_raw().is_null() {
+            return;
+        }
+        if let Ok(t) = env.get_string(&text) {
+            let t: String = t.into();
+            with_handle(h, |s| s.push(Cmd::ClipboardAndroid(t)));
+        }
+    })
+}
+
+/// Reports text copied in the guest to `CompositorHost.onClipboardText`. Called on the compositor thread. Never logs
+/// the text.
+pub fn publish_clipboard(text: &str, sensitive: bool) {
+    guard("publish_clipboard", (), || {
+        let Some(cb) = CALLBACK.get() else {
+            return;
+        };
+        let Ok(mut env) = cb.vm.attach_current_thread_permanently() else {
+            return;
+        };
+        let Ok(text) = env.new_string(text) else {
+            return;
+        };
+        // SAFETY: the global reference is a live `java.lang.Class`; the temporary JClass does not outlive this call.
+        let class = unsafe { JClass::from_raw(cb.class.as_obj().as_raw()) };
+        let r = env.call_static_method(
+            &class,
+            "onClipboardText",
+            "(Ljava/lang/String;Z)V",
+            &[JValue::Object(&text), JValue::Bool(sensitive as jboolean)],
+        );
+        if r.is_err() {
+            let _ = env.exception_clear();
+        }
+    })
+}
+
 /// The JVM and the `CompositorHost` class, kept for calls from the compositor thread: a native thread cannot look up
 /// app classes itself.
 struct Callback {

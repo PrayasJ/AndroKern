@@ -26,6 +26,8 @@ object CompositorHost {
         h: Long, commit: String?, preedit: String?, preeditBegin: Int, preeditEnd: Int,
         deleteBeforeBytes: Int, deleteAfterBytes: Int, deleteBeforeChars: Int, deleteAfterChars: Int,
     )
+    /** Android's clipboard text, pushed only while the desktop has window focus (Phase 6). Offered to guest clients. */
+    @JvmStatic external fun nativeClipboardSet(h: Long, text: String)
     @JvmStatic external fun nativeStats(h: Long): String
     /** True when a touch at this physical position starts on a window title bar or resize grip (inner window manager). */
     @JvmStatic external fun nativeGripAt(h: Long, x: Float, y: Float): Boolean
@@ -45,6 +47,14 @@ object CompositorHost {
 
     /** Receives the focused text field; set by [DesktopHost]. Called on the compositor thread. */
     @JvmStatic @Volatile var imeListener: ((ImeField) -> Unit)? = null
+
+    /** Receives text copied in the guest (text, sensitive); set by [DesktopHost]. Called on the compositor thread. */
+    @JvmStatic @Volatile var clipboardListener: ((String, Boolean) -> Unit)? = null
+
+    /** Called from native code (the compositor thread) when a guest copies text: name and signature are a contract. */
+    @JvmStatic fun onClipboardText(text: String, sensitive: Boolean) {
+        clipboardListener?.invoke(text, sensitive)
+    }
 
     /** Called from native code (the compositor thread) when the focused text field changes: name and signature are a contract. */
     @JvmStatic fun onImeState(

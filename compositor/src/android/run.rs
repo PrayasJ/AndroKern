@@ -61,6 +61,11 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let wm_inner = wm_inner_from_env();
     state.set_wm_inner(wm_inner);
     state.ime_sink = Some(Box::new(crate::jni_api::publish_ime));
+    state.clipboard.sink = Some(Box::new(crate::jni_api::publish_clipboard));
+    {
+        let sh = shared.clone();
+        state.clipboard.poster = Some(Arc::new(move |r| sh.push(Cmd::ClipboardGuest(r))));
+    }
     let mut scene = SceneRenderer::new(gles, &state.output);
     info!("frame path: {}", scene.path.name());
 
@@ -175,6 +180,8 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                     time_ms,
                 } => state.pointer_scroll(v120x, v120y, stop, time_ms),
                 Cmd::Ime { edit, time_ms } => state.ime_edit(edit, time_ms),
+                Cmd::ClipboardAndroid(t) => state.clipboard_android_text(&t),
+                Cmd::ClipboardGuest(r) => state.clipboard_guest_read(r),
                 Cmd::Key {
                     keycode,
                     down,
@@ -187,6 +194,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         if let Err(e) = display.dispatch_clients(&mut state) {
             return Err(format!("dispatch: {e}"));
         }
+        state.clipboard_poll();
         shared
             .windows
             .store(state.windows.len(), std::sync::atomic::Ordering::Relaxed);

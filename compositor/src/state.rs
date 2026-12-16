@@ -45,7 +45,7 @@ use smithay::wayland::selection::data_device::{
     set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
     ServerDndGrabHandler,
 };
-use smithay::wayland::selection::SelectionHandler;
+use smithay::wayland::selection::{SelectionHandler, SelectionSource, SelectionTarget};
 use smithay::wayland::shell::wlr_layer::{Layer, WlrLayerShellHandler, WlrLayerShellState};
 use smithay::wayland::shell::xdg::decoration::{XdgDecorationHandler, XdgDecorationState};
 use smithay::wayland::shell::xdg::{
@@ -132,6 +132,8 @@ pub struct State {
     pub cursor: CursorImageStatus,
     /// Touch-grab zones (x0, y0, x1, y1 in physical px) for the Android gesture layer, see `publish_grips`.
     pub grips: Arc<Mutex<Vec<[i32; 4]>>>,
+    /// Clipboard sharing with Android (`clipboard.rs`).
+    pub clipboard: crate::clipboard::Clipboard,
 }
 
 /// 1/120 steps, the granularity wp_fractional_scale uses.
@@ -209,6 +211,7 @@ impl State {
             ime_sink: None,
             cursor: CursorImageStatus::default_named(),
             grips: Arc::new(Mutex::new(Vec::new())),
+            clipboard: crate::clipboard::Clipboard::new(dh),
         };
         s.set_output(size_px, dpi, refresh_hz);
         s
@@ -406,6 +409,26 @@ impl SeatHandler for State {
 
 impl SelectionHandler for State {
     type SelectionUserData = ();
+
+    fn new_selection(
+        &mut self,
+        ty: SelectionTarget,
+        source: Option<SelectionSource>,
+        _seat: Seat<State>,
+    ) {
+        self.clipboard_new_selection(ty, source);
+    }
+
+    fn send_selection(
+        &mut self,
+        ty: SelectionTarget,
+        mime_type: String,
+        fd: std::os::fd::OwnedFd,
+        _seat: Seat<State>,
+        _user_data: &(),
+    ) {
+        self.clipboard_send_selection(ty, &mime_type, fd);
+    }
 }
 
 impl DataDeviceHandler for State {
@@ -649,6 +672,8 @@ delegate_xdg_shell!(State);
 delegate_output!(State);
 delegate_seat!(State);
 delegate_data_device!(State);
+smithay::delegate_primary_selection!(State);
+smithay::delegate_data_control!(State);
 delegate_viewporter!(State);
 delegate_fractional_scale!(State);
 delegate_presentation!(State);

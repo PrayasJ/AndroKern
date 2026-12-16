@@ -235,3 +235,83 @@ class EnvSnapshotTest {
         assertEquals(listOf(0, 1, 2, 3, 4, 5), WmAction.values().map { it.code })
     }
 }
+
+class ClipboardTest {
+    private class FakePort : ClipboardPort {
+        var text: String? = null
+        var reads = 0
+        val writes = mutableListOf<Pair<String, Boolean>>()
+        var onChange: (() -> Unit)? = null
+        override fun readText(): String? { reads++; return text }
+        override fun writeText(text: String, sensitive: Boolean) { writes += text to sensitive; this.text = text; onChange?.invoke() }
+        override fun listen(onChange: (() -> Unit)?) { this.onChange = onChange }
+    }
+
+    private fun rig(): Triple<FakePort, MutableList<String>, ClipboardBridge> {
+        val port = FakePort()
+        val sent = mutableListOf<String>()
+        return Triple(port, sent, ClipboardBridge(port, ClipboardSink { sent += it }, runOnMain = { it() }))
+    }
+
+    @Test fun neverReadsUntilTheDesktopHasFocus() {
+        val (port, sent, b) = rig()
+        port.text = "hello"
+        assertEquals(0, port.reads)
+        assertTrue(sent.isEmpty())
+        b.onFocus(true)
+        assertEquals(1, port.reads)
+        assertEquals(listOf("hello"), sent)
+    }
+
+    @Test fun noReadsAndNoListenerAfterFocusIsLost() {
+        val (port, sent, b) = rig()
+        b.onFocus(true)
+        b.onFocus(false)
+        val reads = port.reads
+        port.text = "late"
+        port.onChange?.invoke()
+        assertEquals(reads, port.reads)
+        assertTrue(sent.isEmpty())
+        assertNull(port.onChange)
+    }
+
+    @Test fun changesWhileFocusedAreForwardedOnceAndDeduplicated() {
+        val (port, sent, b) = rig()
+        b.onFocus(true)
+        port.text = "a"; port.onChange?.invoke()
+        port.onChange?.invoke() // same value again
+        b.onFocus(false); b.onFocus(true) // refocus with an unchanged clipboard
+        port.text = "b"; port.onChange?.invoke()
+        assertEquals(listOf("a", "b"), sent)
+    }
+
+    @Test fun guestTextIsWrittenOnceAndNotBouncedBack() {
+        val (port, sent, b) = rig()
+        b.onFocus(true)
+        b.onGuestText("from guest", false)
+        assertEquals(listOf("from guest" to false), port.writes)
+        assertTrue(sent.isEmpty(), "our own write fires the change listener but is not sent back")
+        b.onFocus(false); b.onFocus(true)
+        assertTrue(sent.isEmpty())
+        b.onGuestText("from guest", false)
+        assertEquals(1, port.writes.size)
+    }
+
+    @Test fun sensitiveFlagIsPassedToTheWriter() {
+        val (port, _, b) = rig()
+        b.onGuestText("secret", true)
+        assertEquals(listOf("secret" to true), port.writes)
+    }
+
+    @Test fun sizeCapIsInUtf8BytesAndNothingIsTruncated() {
+        val p = ClipboardPolicy(maxBytes = 10)
+        assertEquals("1234567890", p.fromAndroid("1234567890"))
+        assertNull(p.fromAndroid("12345678901"))
+        assertNull(p.fromAndroid("ééééée")) // 12 bytes
+        assertEquals("ééééé", p.fromAndroid("ééééé")) // exactly 10
+        assertFalse(p.fromGuest("x".repeat(11)))
+        assertFalse(p.fromGuest(""))
+        assertNull(p.fromAndroid(null))
+        assertNull(p.fromAndroid(""))
+    }
+}

@@ -69,6 +69,10 @@ pub enum Cmd {
         edit: crate::ime::Edit,
         time_ms: u32,
     },
+    /// Android's clipboard text (pushed by the app while the desktop has focus).
+    ClipboardAndroid(String),
+    /// A guest selection finished reading on a worker thread.
+    ClipboardGuest(crate::clipboard::GuestRead),
     Stop,
 }
 

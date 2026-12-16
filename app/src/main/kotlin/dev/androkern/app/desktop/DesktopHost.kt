@@ -118,6 +118,12 @@ class DesktopHost : CompositorApi {
     /** Where the compositor reports the focused text field (on the compositor thread). */
     fun setImeListener(l: ((ImeField) -> Unit)?) { CompositorHost.imeListener = l }
 
+    /** Android's clipboard text for the guest. */
+    fun clipboardSet(text: String) { val h = handle; if (h != 0L) guard { CompositorHost.nativeClipboardSet(h, text) } }
+
+    /** Where text copied in the guest arrives (on the compositor thread). */
+    fun setClipboardListener(l: ((String, Boolean) -> Unit)?) { CompositorHost.clipboardListener = l }
+
     /** Sends one operation of the touch/pointer/keyboard layer; haptics and edge swipes are for the view, not the compositor. */
     fun send(op: Op) {
         when (op) {

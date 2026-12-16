@@ -66,11 +66,14 @@ import dev.androkern.app.ui.MonoFamily
 private class DesktopSurfaceView(context: Context) : SurfaceView(context) {
     var input: DesktopInput? = null
     var field = ImeField()
+    /** Clipboard bridge: reads Android's clipboard only when this window gains focus. */
+    var clipboard: ClipboardBridge? = null
     init { isFocusable = true; isFocusableInTouchMode = true }
     override fun onCheckIsTextEditor() = true
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (!hasWindowFocus) input?.releaseAll()
+        clipboard?.onFocus(hasWindowFocus)
     }
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -187,6 +190,8 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
     DisposableEffect(Unit) {
         onDispose {
             (imeController as? ImeController)?.stop()
+            (surfaceView as? DesktopSurfaceView)?.clipboard?.stop()
+            Desktop.host.setClipboardListener(null)
             ((surfaceView as? DesktopSurfaceView)?.input)?.releaseAll()
         }
     }
@@ -207,6 +212,10 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
                     val input = DesktopInput(Desktop.host, sv, ctx.resources.displayMetrics.densityDpi)
                     sv.input = input
                     imeController = ImeController(sv, input).also { it.start() }
+                    val clip = ClipboardBridge(AndroidClipboardPort(ctx), ClipboardSink { Desktop.host.clipboardSet(it) })
+                    sv.clipboard = clip
+                    Desktop.host.setClipboardListener { text, sensitive -> clip.onGuestText(text, sensitive) }
+                    sv.post { if (sv.hasWindowFocus()) clip.onFocus(true) }
                     sv.holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(h: SurfaceHolder) {}
                         override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
