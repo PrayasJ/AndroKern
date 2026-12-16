@@ -17,6 +17,7 @@ fails when the catalog's add-on version moves past the newest fixture.
 | Add-on v9 | 1 | + `androkern-audio`, `androkern-sink.conf` (audio); 43 packages |
 | Add-on v10 | 1 | `androkern-sink.conf` now also fixes PipeWire client access, + `androkern-wp-access.conf` (WirePlumber rule); same 43 packages |
 | Add-on v11 | 1 | `androkern-session` only: Xwayland starts with `-ac -nolisten local` (the inner window manager could not connect as its window manager) and the session waits up to 30 s for it; same files and packages |
+| Add-on v12 | 1 | `androkern-session` only: once per user, turns off the bottom dock's autohide in `xfce4-panel.xml` (marker `~/.androkern/dock-reserve.done`) so it reserves its strip instead of covering maximized windows; same files and packages |
 | Builds with the add-on repair feature | 1 | additionally `component.gui-xfce.packages` (sorted, comma separated) |
 | GPU component | 1 | `component.gpu-mesa=<version>`, `rootfs/opt/androkern-gpu/<ver>` |
 

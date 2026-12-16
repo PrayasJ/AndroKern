@@ -181,6 +181,13 @@ if [ "$WM_MODE" = inner ]; then
         # No Xwayland: make toolkits use Wayland (X11-only apps do not start in this mode).
         export GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland SDL_VIDEODRIVER=wayland
     fi
+    # The bottom dock autohides by default, which leaves it floating over maximized windows (a Wayland panel cannot see
+    # them). Turn autohide off once so the dock reserves its strip; the user can change it back afterwards.
+    panel_xml="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+    if [ -f "$panel_xml" ] && [ ! -e "$HOME/.androkern/dock-reserve.done" ]; then
+        mkdir -p "$HOME/.androkern"
+        sed -i 's/"autohide-behavior" type="uint" value="1"/"autohide-behavior" type="uint" value="0"/' "$panel_xml" && : >"$HOME/.androkern/dock-reserve.done"
+    fi
     # shellcheck disable=SC2016  # expanded by the inner bash, not here
     inner_cmd='trap "kill 0" TERM INT HUP; xfdesktop >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & xfce4-panel >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & wait'
     wm_cmd=(bash -c "$inner_cmd")

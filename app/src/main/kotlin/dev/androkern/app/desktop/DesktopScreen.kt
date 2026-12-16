@@ -74,15 +74,26 @@ private class DesktopSurfaceView(context: Context) : SurfaceView(context) {
     var field = ImeField()
     /** Clipboard bridge: reads Android's clipboard only when this window gains focus. */
     var clipboard: ClipboardBridge? = null
-    init { isFocusable = true; isFocusableInTouchMode = true }
+    init {
+        isFocusable = true; isFocusableInTouchMode = true
+        // No stylus-handwriting toolbar from the keyboard: this view is a key target, not a text field.
+        if (android.os.Build.VERSION.SDK_INT >= 34) setAutoHandwritingEnabled(false)
+    }
     override fun onCheckIsTextEditor() = true
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        post { if (!hasFocus()) requestFocus() }
+    }
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
+        // Keys (hardware, adb, IME) only reach the desktop while this view holds focus.
+        if (hasWindowFocus && !hasFocus()) requestFocus()
         if (!hasWindowFocus) input?.releaseAll()
         clipboard?.onFocus(hasWindowFocus)
     }
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        if (android.os.Build.VERSION.SDK_INT >= 33) outAttrs.setStylusHandwritingEnabled(false)
         val i = input
         val f = field
         if (i == null || !f.active) {
@@ -256,7 +267,7 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
                         }
                         override fun surfaceDestroyed(h: SurfaceHolder) { Desktop.host.setSurface(null) }
                     })
-                    sv.setOnTouchListener { _, e -> input.onTouch(e) }
+                    sv.setOnTouchListener { v, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && !v.hasFocus()) v.requestFocus(); input.onTouch(e) }
                     sv.setOnGenericMotionListener { _, e -> input.onGenericMotion(e) }
                     sv.setOnKeyListener { _, _, e -> input.onKey(e) }
                     sv.requestFocus()
