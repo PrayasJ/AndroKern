@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
         )
         // Debug builds only: use another data root under files/ (the device tests install into e2e-bash and keep it).
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val sub = if (debuggable) intent.getStringExtra("root")?.takeIf { Regex("[A-Za-z0-9_-]+").matches(it) } else null
+        val sub = dev.androkern.installer.DebugRoot.resolve(debuggable, intent.getStringExtra("root"))
         startup = if (sub != null) Startup(this, java.io.File(filesDir, sub)) else Startup(this)
         val themeCtl = dev.androkern.app.ui.ThemeController(startup.layout)
         // Apply the (off by default) link hand-off setting to the guest and start/stop its listener.

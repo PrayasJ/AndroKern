@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One entry point for CI and for local checks: what runs on GitHub is exactly this.
-#   scripts/ci.sh [step ...]     steps: shell kotlin rust native app lint all   (default: all)
+#   scripts/ci.sh [step ...]     steps: shell licenses kotlin rust native app lint all   (default: all)
 # Needs: JDK 17+, Android SDK (platform 36, build-tools 36.0.0, NDK 27.3.13750724), Rust + cargo-ndk.
 # No step touches a device. On-device tests are run separately (scripts/device-tests.sh).
 set -euo pipefail
@@ -14,6 +14,10 @@ do_shell() {
   local f
   for f in scripts/*.sh runtime/*/build.sh compositor/build.sh; do bash -n "$f" && echo "ok $f"; done
   if command -v shellcheck >/dev/null; then step "shellcheck"; shellcheck -S warning scripts/*.sh runtime/*/build.sh compositor/build.sh; fi
+}
+do_licenses() {
+  step "licenses: unknown / GPL-3.0-or-later incompatible check, generated notices up to date"
+  scripts/licenses.sh check
 }
 do_kotlin() {
   step "installer unit tests (compiled against the Android API surface only)"
@@ -45,8 +49,8 @@ do_lint() {
 steps=("$@"); [ ${#steps[@]} -gt 0 ] || steps=(all)
 for s in "${steps[@]}"; do
   case "$s" in
-    shell) do_shell ;; kotlin) do_kotlin ;; rust) do_rust ;; native) do_native ;; app) do_app ;; lint) do_lint ;;
-    all) do_shell; do_rust; do_kotlin; do_native; do_app; do_lint ;;
+    shell) do_shell ;; licenses) do_licenses ;; kotlin) do_kotlin ;; rust) do_rust ;; native) do_native ;; app) do_app ;; lint) do_lint ;;
+    all) do_shell; do_licenses; do_rust; do_kotlin; do_native; do_app; do_lint ;;
     *) echo "unknown step $s" >&2; exit 2 ;;
   esac
 done
