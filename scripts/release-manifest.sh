@@ -30,8 +30,9 @@ case "$cmd" in
     sha=$(sha256sum "$out/$name" | cut -d' ' -f1)
     size=$(stat -c %s "$out/$name")
     apksigner=$(ls "${ANDROID_HOME:?}"/build-tools/*/apksigner | sort -V | tail -1)
-    cert=$("$apksigner" verify --print-certs "$out/$name" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
-    [ ${#cert} -eq 64 ] || { echo "could not read the signing certificate digest" >&2; exit 1; }
+    sigout=$("$apksigner" verify --print-certs "$out/$name" 2>&1 || true)
+    cert=$(printf '%s\n' "$sigout" | tr -d '\r' | sed -n 's/^Signer #1 certificate SHA-256 digest: *//p' | head -1)
+    [ ${#cert} -eq 64 ] || { echo "could not read the signing certificate digest (apksigner: $apksigner)" >&2; printf '%s\n' "$sigout" >&2; exit 1; }
     channel=stable; [[ "$tag" == *-beta.* ]] && channel=beta
     notes=$("$0" notes "$tag")
     [ -n "$notes" ] || { echo "CHANGELOG.md has no section for $v" >&2; exit 1; }
