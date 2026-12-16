@@ -40,6 +40,10 @@ class GuestScriptsTest {
         for (s in scripts) { val r = runner.run(Command(listOf("/bin/bash", "-n", "-c", s)), null, 10); assertTrue(r.ok, r.output + "\n---\n" + s) }
     }
 
+    @Test fun powerlevel10kWizardDoesNotNagInEveryShell() {
+        assertTrue("POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true" in GuestScripts.zshSetup(catalog.zsh))
+    }
+
     @Test fun injectionAttemptsAreRejectedBeforeAnyScriptIsBuilt() {
         assertFailsWith<IllegalArgumentException> { GuestScripts.createUser("a; rm -rf /", LoginShell.BASH) }
         assertFailsWith<IllegalArgumentException> { GuestScripts.aptInstall(listOf("git; reboot")) }

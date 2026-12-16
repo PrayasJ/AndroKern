@@ -65,6 +65,8 @@ object GuestScripts {
         val zshrc = buildString {
             append("export ZSH=\"\$HOME/.oh-my-zsh\"\n")
             if (profile.theme != null) append("ZSH_THEME=\"${profile.theme}\"\n")
+            // Without this, Powerlevel10k starts its wizard in every new shell until ~/.p10k.zsh exists. Run `p10k configure` any time.
+            if (profile.theme?.startsWith("powerlevel10k") == true) append("POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true\n")
             append("plugins=($plugins)\n")
             append("fpath+=\"\$ZSH/custom/plugins/zsh-completions/src\"\n")
             append("source \"\$ZSH/oh-my-zsh.sh\"\n")
