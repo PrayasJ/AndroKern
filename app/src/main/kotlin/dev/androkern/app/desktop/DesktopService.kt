@@ -50,6 +50,7 @@ class DesktopService : Service() {
             val factory = Desktop.guestFactory
             Desktop.runner.start(File(layout.rootfs, "tmp/xdg")) { factory(this, layout, account.user) }
         }
+        layout?.let { dev.androkern.app.audio.AudioBridge.acquire(this, it, "desktop") }
         watch()
         return START_NOT_STICKY // a desktop cannot survive process death, so there is nothing to restart
     }
@@ -73,6 +74,7 @@ class DesktopService : Service() {
     }
 
     private fun finish() {
+        dev.androkern.app.audio.AudioBridge.release("desktop")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -80,6 +82,7 @@ class DesktopService : Service() {
     private fun notify(text: String) = getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
 
     override fun onDestroy() {
+        dev.androkern.app.audio.AudioBridge.release("desktop")
         scope.cancel()
         // Never leave a guest or compositor running without the service that keeps the process alive.
         if (Desktop.state.value is DesktopState.Running || Desktop.state.value is DesktopState.Starting) Desktop.runner.stop()
