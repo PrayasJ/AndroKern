@@ -285,17 +285,17 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
 
 private fun Modifier.fillMaxWidthCompat(): Modifier = this.then(Modifier.fillMaxWidth())
 
-/** The small pill at the top right; opens Stop desktop, Back to home and the keyboard toggle. */
+/** The small pill at the middle of the right edge (the top right holds window buttons); opens Stop desktop, Back to home and the keyboard toggle. */
 @Composable
 private fun DesktopMenu(stats: String, onStop: () -> Unit, onBack: () -> Unit, onKeyboard: () -> Unit) {
     val c = Ak.colors
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), contentAlignment = Alignment.TopEnd) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(4.dp), contentAlignment = if (open) Alignment.TopEnd else Alignment.CenterEnd) {
         if (!open) {
             Text("⋯", color = c.text, fontSize = 22.sp, textAlign = TextAlign.Center,
                 modifier = Modifier
                     .semantics { contentDescription = "Desktop menu" }
-                    .background(c.surf.copy(alpha = .86f), androidx.compose.foundation.shape.CircleShape)
+                    .background(c.surf.copy(alpha = .6f), androidx.compose.foundation.shape.CircleShape)
                     .androidClickable { open = true }
                     .padding(horizontal = 18.dp, vertical = 10.dp))
         } else {
