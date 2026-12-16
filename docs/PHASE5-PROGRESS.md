@@ -56,3 +56,17 @@ Enable with `adb shell run-as dev.androkern sh -c 'echo inner > files/androkern-
 - **Layout log on rotation** (portrait 1840x2880): `Medium Tiled`, scale 2.5, logical 736x1152; landscape `Expanded Floating`, logical 1152x736.
 - **Not verified on the device:** title drag, grips, minimize and switcher by touch (an injected `draganddrop` did not produce a drag; the gesture layer needs a real long-press drag), IME inset behaviour, a clean rotation round trip (the screen went to sleep during the test), split-screen.
 - **Seen:** xfce4-terminal is GTK3 and draws its own header bar (GTK3 has no xdg-decoration), so there are two title bars. Hiding ours for client-decorated windows needs `xdg_toplevel.move/resize` requests implemented first.
+
+## Cursor and client-side decorations (inner mode)
+
+- **Cursor.** `State.cursor` stores what the client asked for through `wl_pointer.set_cursor` (surface plus hotspot, a named
+  shape, or hidden). `render.rs` draws it front-most at `inner.pointer`: the client's surface offset by the hotspot, or a
+  built-in arrow (`cursor.rs`) for named shapes and clients that set nothing. Hidden stays hidden. It is only drawn while
+  the layout's input mode is Pointer (a mouse or stylus is in use), not for plain finger touch.
+- **Title bar.** Per window: `Deco` (what xdg-decoration negotiated) decides `wants_chrome`. Server-side or no preference
+  gets our bar; a client that chooses client-side gets none. A client that never binds the protocol (GTK3, GTK4) gets none
+  as soon as it sets a window geometry or asks for an interactive move or resize. `Placement.title` is 0 for such windows.
+- **Requests.** `xdg_toplevel` move and resize (taken over from the pressed pointer or finger, floating mode only),
+  set/unset_maximized, set_minimized, set/unset_fullscreen are honoured. `show_window_menu` is ignored (maximize,
+  minimize and close stay in the switcher and the Kotlin `nativeWmAction`).
+- Not verified on a device yet.

@@ -31,6 +31,7 @@ use smithay::desktop::PopupManager;
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as FeedbackKind;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Transform, Monotonic, Physical, Point};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::presentation::Refresh;
@@ -50,6 +51,9 @@ impl FramePath for ShmUpload {
         "wl_shm (Smithay, damage-only upload)"
     }
 }
+
+/// Key space of the cursor's solid quads (window chrome uses id*64, the switcher 0x1_0000_0000 and up).
+const CURSOR_KEY: u64 = 0x2_0000_0000;
 
 type Element = WaylandSurfaceRenderElement<GlesRenderer>;
 
@@ -263,6 +267,49 @@ impl SceneRenderer {
         }
     }
 
+    /// The mouse cursor, in front of everything: the client's cursor surface at its hotspot, or the built-in arrow.
+    fn cursor_elements(
+        &mut self,
+        out: &mut Vec<InnerElement>,
+        state: &State,
+        input: crate::responsive::InputMode,
+        scale: f64,
+    ) {
+        use smithay::input::pointer::{CursorImageAttributes, CursorImageStatus};
+        let hidden = matches!(state.cursor, CursorImageStatus::Hidden);
+        if !crate::cursor::visible(input, hidden) {
+            return;
+        }
+        let at = (state.inner.pointer.x, state.inner.pointer.y);
+        if let CursorImageStatus::Surface(s) = &state.cursor {
+            if s.is_alive() {
+                let hot = with_states(s, |d| {
+                    d.data_map
+                        .get::<std::sync::Mutex<CursorImageAttributes>>()
+                        .and_then(|m| m.lock().ok().map(|a| (a.hotspot.x, a.hotspot.y)))
+                        .unwrap_or((0, 0))
+                });
+                let o = crate::cursor::image_origin(at, hot);
+                let phys: Point<i32, Physical> =
+                    Point::<f64, smithay::utils::Logical>::from(o).to_physical_precise_round(scale);
+                let before = out.len();
+                out.extend(render_elements_from_surface_tree::<_, InnerElement>(
+                    &mut self.gles,
+                    s,
+                    phys,
+                    scale,
+                    1.0,
+                    Kind::Cursor,
+                ));
+                if out.len() > before {
+                    return;
+                }
+            }
+        }
+        let tip = (at.0.round() as i32, at.1.round() as i32);
+        self.quads(out, CURSOR_KEY, crate::cursor::arrow_quads(tip), scale);
+    }
+
     /// Everything of the inner window manager, front to back: overlay and top layers, the task switcher, windows with
     /// their chrome, bottom and background layers.
     fn inner_elements(&mut self, state: &mut State) -> Vec<InnerElement> {
@@ -270,8 +317,9 @@ impl SceneRenderer {
         let scale = state.scale;
         let now = MonotonicClock.now_ns();
         let mut out: Vec<InnerElement> = Vec::new();
-        self.layers_front_to_back(&mut out, state, &[Layer::Overlay, Layer::Top], scale);
         let layout = *state.inner.wm.layout();
+        self.cursor_elements(&mut out, state, layout.input, scale);
+        self.layers_front_to_back(&mut out, state, &[Layer::Overlay, Layer::Top], scale);
         let places = state.inner.wm.place();
 
         if state.inner.switcher {
@@ -423,6 +471,9 @@ impl SceneRenderer {
         let mut surfaces = surfaces;
         if state.inner.active {
             surfaces.extend(state.inner_layer_surfaces());
+            if let smithay::input::pointer::CursorImageStatus::Surface(c) = &state.cursor {
+                surfaces.push(c.clone());
+            }
         }
         for s in &surfaces {
             take_presentation_feedback_surface_tree(

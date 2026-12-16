@@ -31,7 +31,7 @@ use crate::pacing::{Clock, MonotonicClock};
 use crate::resize::{fit, Debounce, Fit, OutputSync, SYNC_TIMEOUT_NS};
 use crate::responsive::{decide, Env, InsetsPx, Layout, Posture, PxRect, Rect, WindowMode, WmMode};
 use crate::state::{announce_scale, State};
-use crate::wm::{switcher_cards, Hit, PlaceState, Placement, WinId, Wm};
+use crate::wm::{switcher_cards, wants_chrome, Deco, Edges, Hit, PlaceState, Placement, WinId, Wm};
 
 /// Keyboard animation insets are applied once they stop changing for this long.
 const IME_SETTLE_NS: u64 = 48_000_000;
@@ -53,6 +53,53 @@ pub const ACTION_CLOSE: i32 = 1;
 pub const ACTION_MINIMIZE: i32 = 2;
 pub const ACTION_MAXIMIZE: i32 = 3;
 pub const ACTION_NEXT: i32 = 4;
+
+/// Window state changes a client asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientRequest {
+    Maximize(bool),
+    Fullscreen(bool),
+    Minimize,
+}
+
+/// `xdg_toplevel.resize_edge` to the window manager's edges.
+pub fn edges_from_xdg(e: xdg_toplevel::ResizeEdge) -> Edges {
+    use xdg_toplevel::ResizeEdge as R;
+    let (l, r, t, b) = match e {
+        R::Top => (false, false, true, false),
+        R::Bottom => (false, false, false, true),
+        R::Left => (true, false, false, false),
+        R::Right => (false, true, false, false),
+        R::TopLeft => (true, false, true, false),
+        R::TopRight => (false, true, true, false),
+        R::BottomLeft => (true, false, false, true),
+        R::BottomRight => (false, true, false, true),
+        _ => (false, false, false, false),
+    };
+    Edges {
+        left: l,
+        right: r,
+        top: t,
+        bottom: b,
+    }
+}
+
+fn deco_mode(d: Deco) -> DecoMode {
+    if d == Deco::Client {
+        DecoMode::ClientSide
+    } else {
+        DecoMode::ServerSide
+    }
+}
+
+/// The toplevel (or layer) surface a subsurface belongs to.
+fn root_of(s: &WlSurface) -> WlSurface {
+    let mut r = s.clone();
+    while let Some(p) = smithay::wayland::compositor::get_parent(&r) {
+        r = p;
+    }
+    r
+}
 
 /// Android-side facts besides the output size and density (see `nativeSetEnvironment`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -109,7 +156,7 @@ pub struct Inner {
     /// Soonest time the loop must wake up for (hold timeouts, settling).
     pub deadline: Option<u64>,
     /// Last pointer position (logical), for button events that carry none.
-    pointer: Point<f64, Logical>,
+    pub pointer: Point<f64, Logical>,
     /// Log lines worth keeping for "decision logging".
     pub last_decision: String,
 }
@@ -447,7 +494,8 @@ impl State {
                 }
                 set(s, St::Activated, p.activated);
                 set(s, St::Resizing, resizing);
-                s.decoration_mode = Some(DecoMode::ServerSide);
+                set(s, St::Fullscreen, p.fullscreen);
+                s.decoration_mode = Some(deco_mode(win.deco));
             });
             if !win.toplevel.is_initial_configure_sent() {
                 continue;
@@ -462,11 +510,130 @@ impl State {
 
     // ------------------------------------------------------------------ windows
 
-    pub(crate) fn force_server_decoration(&mut self, t: &ToplevelSurface) {
-        t.with_pending_state(|s| s.decoration_mode = Some(DecoMode::ServerSide));
+    fn win_id_of(&self, t: &ToplevelSurface) -> Option<WinId> {
+        self.windows.iter().find(|w| &w.toplevel == t).map(|w| w.id)
+    }
+
+    /// The client bound xdg-decoration or changed its mode: answer, and show or hide the title bar to match.
+    pub(crate) fn inner_negotiate_decoration(&mut self, t: &ToplevelSurface, deco: Deco) {
+        if let Some(w) = self.windows.iter_mut().find(|w| &w.toplevel == t) {
+            w.deco = deco;
+        }
+        t.with_pending_state(|s| s.decoration_mode = Some(deco_mode(deco)));
         if t.is_initial_configure_sent() {
             t.send_pending_configure();
         }
+        self.inner_sync_chrome(t.wl_surface());
+        info!("inner: decoration {deco:?}");
+    }
+
+    /// Title bar on or off from what is known about the window (negotiated mode, window geometry, move requests).
+    pub(crate) fn inner_sync_chrome(&mut self, surface: &WlSurface) {
+        let Some(w) = self
+            .windows
+            .iter()
+            .find(|w| w.toplevel.wl_surface() == surface)
+        else {
+            return;
+        };
+        let has_geo = with_states(surface, |s| {
+            s.cached_state
+                .get::<SurfaceCachedState>()
+                .current()
+                .geometry
+                .is_some()
+        });
+        let (id, want) = (w.id, wants_chrome(w.deco, has_geo, w.csd_hint));
+        if self.inner.wm.has_chrome(id) != want {
+            self.inner.wm.set_chrome(id, want);
+            info!(
+                "inner: window {id} title bar {}",
+                if want {
+                    "on"
+                } else {
+                    "off (client-side decoration)"
+                }
+            );
+            self.dirty = true;
+        }
+    }
+
+    /// A client asked to move (`edges` None) or resize the window interactively. It only makes sense while the pointer
+    /// or a finger is down on the window: that touch is taken over by the window manager.
+    pub(crate) fn inner_client_drag(&mut self, t: &ToplevelSurface, edges: Option<Edges>) {
+        if !self.inner.active {
+            return;
+        }
+        let Some(id) = self.win_id_of(t) else { return };
+        if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+            w.csd_hint = true;
+        }
+        self.inner_sync_chrome(t.wl_surface());
+        let root = t.wl_surface().clone();
+        let finger = self
+            .inner
+            .fingers
+            .iter()
+            .find(|(_, o)| matches!(o, Owner::Client { surface, .. } if root_of(surface) == root))
+            .map(|(k, _)| *k);
+        let Some(fid) = finger else {
+            info!("inner: move/resize request without a press ignored");
+            return;
+        };
+        let p = self.inner.pointer;
+        let ok = match edges {
+            None => self.inner.wm.begin_move(id, p.x, p.y),
+            Some(e) => self.inner.wm.begin_resize(id, e, p.x, p.y),
+        };
+        if !ok {
+            return;
+        }
+        // The client no longer gets the touch or the button.
+        if fid == POINTER_ID {
+            if let Some(ptr) = self.seat.get_pointer() {
+                ptr.button(
+                    self,
+                    &ButtonEvent {
+                        button: 0x110,
+                        state: ButtonState::Released,
+                        serial: SERIAL_COUNTER.next_serial(),
+                        time: 0,
+                    },
+                );
+                ptr.frame(self);
+            }
+        } else if let Some(touch) = self.seat.get_touch() {
+            touch.cancel(self);
+        }
+        self.inner.fingers.insert(fid, Owner::Chrome);
+        self.inner.wm.focus(id);
+        self.dirty = true;
+        info!(
+            "inner: client {} window {id}",
+            if edges.is_some() { "resize" } else { "move" }
+        );
+    }
+
+    /// maximize, fullscreen and minimize requests of a client.
+    pub(crate) fn inner_client_state(&mut self, t: &ToplevelSurface, r: ClientRequest) {
+        let Some(id) = self.win_id_of(t) else { return };
+        match r {
+            ClientRequest::Maximize(on) => self.inner.wm.set_maximized(id, on),
+            ClientRequest::Fullscreen(on) => self.inner.wm.set_fullscreen(id, on),
+            ClientRequest::Minimize => self.minimize_window(id),
+        }
+        self.dirty = true;
+    }
+
+    pub(crate) fn minimize_window(&mut self, win: WinId) {
+        self.inner.wm.minimize(win);
+        // Nothing left to look at: show the switcher instead of an empty desktop (phones).
+        if !self.inner.wm.place().iter().any(|q| q.visible)
+            && self.inner.wm.layout().wm != WmMode::Floating
+        {
+            self.inner.switcher = true;
+        }
+        self.inner_refocus();
     }
 
     pub(crate) fn inner_new_toplevel(&mut self, surface: ToplevelSurface) {
@@ -487,6 +654,8 @@ impl State {
             },
             id,
             sync: Default::default(),
+            deco: Deco::Unbound,
+            csd_hint: false,
         });
         // First configure with the size the window manager gives it, so it never draws at a wrong size first.
         if let Some(p) = self.inner.wm.place().into_iter().find(|p| p.id == id) {
@@ -547,6 +716,7 @@ impl State {
         }
         if let Some((id, m)) = min {
             self.inner.wm.set_min(id, m);
+            self.inner_sync_chrome(surface);
         }
         // A layer surface (panel, background)?
         let layer = {
@@ -623,14 +793,7 @@ impl State {
             (true, Some(old)) => old,
             _ => p.frame,
         };
-        let t = self
-            .inner
-            .wm
-            .layout()
-            .chrome
-            .title_h
-            .min(frame.h - 1)
-            .max(0);
+        let t = p.title.min(frame.h - 1).max(0);
         let content = Rect::new(frame.x, frame.y + t, frame.w, frame.h - t);
         let (geo, client) = client_geometry(w.toplevel.wl_surface());
         let f = fit((content.w, content.h), client);
@@ -1006,6 +1169,7 @@ impl State {
     }
 
     fn inner_down(&mut self, id: i32, p: Point<f64, Logical>, time_ms: u32, now: u64) {
+        self.inner.pointer = p;
         // Task switcher: it covers the usable area and eats the touch.
         if self.inner.switcher {
             self.inner.fingers.insert(id, Owner::Chrome);
@@ -1119,14 +1283,7 @@ impl State {
                     self.inner.fingers.insert(id, Owner::Chrome);
                 }
                 Hit::Minimize(win) => {
-                    self.inner.wm.minimize(win);
-                    // Nothing left to look at: show the switcher instead of an empty desktop (phones).
-                    if !self.inner.wm.place().iter().any(|q| q.visible)
-                        && self.inner.wm.layout().wm != WmMode::Floating
-                    {
-                        self.inner.switcher = true;
-                    }
-                    self.inner_refocus();
+                    self.minimize_window(win);
                     self.inner.fingers.insert(id, Owner::Chrome);
                 }
                 Hit::Maximize(win) => {
@@ -1176,6 +1333,7 @@ impl State {
     }
 
     fn inner_move(&mut self, id: i32, p: Point<f64, Logical>, time_ms: u32, _now: u64) {
+        self.inner.pointer = p;
         match self.inner.fingers.get(&id).cloned() {
             Some(Owner::Client {
                 surface,
@@ -1295,6 +1453,24 @@ mod tests {
             Rect::new(50, 50, 50, 50)
         );
         assert_eq!(intersect(a, Rect::new(200, 200, 5, 5)), a);
+    }
+
+    #[test]
+    fn resize_edges_map_to_the_window_manager_edges() {
+        use xdg_toplevel::ResizeEdge as R;
+        let e = edges_from_xdg(R::TopLeft);
+        assert!(e.top && e.left && !e.bottom && !e.right);
+        let e = edges_from_xdg(R::Right);
+        assert!(e.right && !e.left && !e.top && !e.bottom);
+        assert!(edges_from_xdg(R::BottomRight).bottom);
+        assert!(!edges_from_xdg(R::None).any());
+    }
+
+    #[test]
+    fn decoration_modes() {
+        assert_eq!(deco_mode(Deco::Client), DecoMode::ClientSide);
+        assert_eq!(deco_mode(Deco::Server), DecoMode::ServerSide);
+        assert_eq!(deco_mode(Deco::Unbound), DecoMode::ServerSide);
     }
 
     #[test]

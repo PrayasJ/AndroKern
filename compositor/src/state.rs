@@ -89,6 +89,10 @@ pub struct Win {
     /// Id in the inner window manager (`inner.rs`); unused in nested mode.
     pub id: u64,
     pub sync: WinSync,
+    /// What the client negotiated through xdg-decoration (inner mode).
+    pub deco: crate::wm::Deco,
+    /// The client asked for an interactive move or resize, so it draws its own decoration.
+    pub csd_hint: bool,
 }
 
 pub struct State {
@@ -124,6 +128,8 @@ pub struct State {
     pub text_inputs: crate::textinput::TextInputs,
     /// Receives the focused text field's state whenever it changes (the JNI bridge on Android).
     pub ime_sink: Option<Box<dyn FnMut(crate::ime::ImeState)>>,
+    /// What the client asked the pointer to look like (`wl_pointer.set_cursor`); drawn by the inner window manager.
+    pub cursor: CursorImageStatus,
 }
 
 /// 1/120 steps, the granularity wp_fractional_scale uses.
@@ -199,6 +205,7 @@ impl State {
             refresh_hz: 60.0,
             text_inputs: Default::default(),
             ime_sink: None,
+            cursor: CursorImageStatus::default_named(),
         };
         s.set_output(size_px, dpi, refresh_hz);
         s
@@ -388,7 +395,10 @@ impl SeatHandler for State {
         self.text_input_focus(focused);
     }
 
-    fn cursor_image(&mut self, _seat: &Seat<State>, _image: CursorImageStatus) {}
+    fn cursor_image(&mut self, _seat: &Seat<State>, image: CursorImageStatus) {
+        self.cursor = image;
+        self.dirty = true;
+    }
 }
 
 impl SelectionHandler for State {
@@ -433,6 +443,8 @@ impl XdgShellHandler for State {
             },
             id: 0,
             sync: WinSync::default(),
+            deco: Default::default(),
+            csd_hint: false,
         });
         self.relayout();
         // relayout only sends for windows that already had their first configure; this is the first one.
@@ -450,6 +462,69 @@ impl XdgShellHandler for State {
         self.relayout();
         self.refocus();
         info!("toplevel destroyed ({} windows)", self.windows.len());
+    }
+
+    fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, _serial: Serial) {
+        self.inner_client_drag(&surface, None);
+    }
+
+    fn resize_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: WlSeat,
+        _serial: Serial,
+        edges: xdg_toplevel::ResizeEdge,
+    ) {
+        self.inner_client_drag(&surface, Some(crate::inner::edges_from_xdg(edges)));
+    }
+
+    fn show_window_menu(
+        &mut self,
+        _surface: ToplevelSurface,
+        _seat: WlSeat,
+        _serial: Serial,
+        _location: smithay::utils::Point<i32, smithay::utils::Logical>,
+    ) {
+        // No window menu: maximize, minimize and close are in the switcher and on the server-side title bar.
+        info!("inner: show_window_menu ignored");
+    }
+
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        if self.inner.active {
+            self.inner_client_state(&surface, crate::inner::ClientRequest::Maximize(true));
+        } else {
+            surface.send_configure();
+        }
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        if self.inner.active {
+            self.inner_client_state(&surface, crate::inner::ClientRequest::Maximize(false));
+        }
+    }
+
+    fn fullscreen_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>,
+    ) {
+        if self.inner.active {
+            self.inner_client_state(&surface, crate::inner::ClientRequest::Fullscreen(true));
+        } else {
+            surface.send_configure();
+        }
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        if self.inner.active {
+            self.inner_client_state(&surface, crate::inner::ClientRequest::Fullscreen(false));
+        }
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if self.inner.active {
+            self.inner_client_state(&surface, crate::inner::ClientRequest::Minimize);
+        }
     }
 
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
@@ -514,18 +589,25 @@ impl WlrLayerShellHandler for State {
 
 impl XdgDecorationHandler for State {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        self.force_server_decoration(&toplevel);
+        // We prefer server-side until the client says otherwise.
+        self.inner_negotiate_decoration(&toplevel, crate::wm::Deco::Server);
     }
     fn request_mode(
         &mut self,
         toplevel: ToplevelSurface,
-        _mode: smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode,
+        mode: smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode,
     ) {
-        // The window manager draws the title bar, always.
-        self.force_server_decoration(&toplevel);
+        use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
+        // Honour the request: the title bar is ours only when the client asks for or accepts server-side.
+        let d = if mode == Mode::ClientSide {
+            crate::wm::Deco::Client
+        } else {
+            crate::wm::Deco::Server
+        };
+        self.inner_negotiate_decoration(&toplevel, d);
     }
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        self.force_server_decoration(&toplevel);
+        self.inner_negotiate_decoration(&toplevel, crate::wm::Deco::Server);
     }
 }
 

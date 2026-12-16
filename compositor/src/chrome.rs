@@ -95,7 +95,7 @@ pub fn minimize_glyph(b: Rect) -> Vec<Quad> {
 
 /// Everything drawn around a window's content: title bar, accent stripe, buttons, a thin border when floating.
 pub fn window_chrome(wm: &Wm, layout: &Layout, p: &Placement, accent: Color) -> Vec<Quad> {
-    let t = layout.chrome.title_h;
+    let t = p.title;
     if t == 0 {
         return Vec::new();
     }
