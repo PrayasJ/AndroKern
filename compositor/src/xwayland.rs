@@ -69,6 +69,8 @@ pub struct Xwl {
     /// Host path of Xwayland's X11 socket and of the marker the session script waits for.
     pub x_socket: Option<PathBuf>,
     pub ready_marker: Option<PathBuf>,
+    /// Readiness probe of the X server (see `xwl_tick`): `PROBE_PENDING`, `PROBE_READY` or `PROBE_FAILED`.
+    probe: Option<Arc<std::sync::atomic::AtomicU8>>,
     pub clipboard: Box<dyn XClipboard>,
 }
 
@@ -86,6 +88,7 @@ impl Xwl {
             handle: None,
             x_socket: None,
             ready_marker: None,
+            probe: None,
             clipboard: Box::new(NoClipboard),
         }
     }
@@ -134,6 +137,31 @@ pub fn configure_x11(x: &X11Surface, p: &Placement, resizing: bool) {
     }
 }
 
+const PROBE_PENDING: u8 = 0;
+const PROBE_READY: u8 = 1;
+const PROBE_FAILED: u8 = 2;
+
+/// Waits (on its own thread) until the X server answers the X11 connection setup. Xwayland accepts connections on its
+/// socket before it is initialised, and it can only finish initialising by talking to this compositor over Wayland. The
+/// window manager handshake (`X11Wm::start_wm`) blocks on the compositor thread until the server answers, so starting it
+/// too early deadlocks the whole compositor: no client is ever served again. The probe takes the wait off that thread.
+fn spawn_x_probe(path: PathBuf, out: Arc<std::sync::atomic::AtomicU8>) {
+    use std::io::{Read, Write};
+    use std::sync::atomic::Ordering;
+    std::thread::spawn(move || {
+        let r = (|| -> std::io::Result<()> {
+            let mut s = UnixStream::connect(&path)?;
+            s.set_read_timeout(Some(std::time::Duration::from_secs(20)))?;
+            // Byte order 'l', protocol 11.0, no authorization.
+            s.write_all(&[b'l', 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0])?;
+            let mut head = [0u8; 8];
+            s.read_exact(&mut head)?;
+            Ok(())
+        })();
+        out.store(if r.is_ok() { PROBE_READY } else { PROBE_FAILED }, Ordering::Release);
+    });
+}
+
 impl State {
     /// Wires the Xwayland state to the calloop handle the compositor thread dispatches (X11 events arrive there) and to
     /// the host paths of the X11 socket and the ready marker (`socket_dir` is `<rootfs>/tmp/xdg`).
@@ -178,6 +206,28 @@ impl State {
         ) else {
             return;
         };
+        // Do not start the window manager before the server answers (see `spawn_x_probe`).
+        match self.xwl.probe.clone() {
+            None => {
+                let out = Arc::new(std::sync::atomic::AtomicU8::new(PROBE_PENDING));
+                spawn_x_probe(path, out.clone());
+                self.xwl.probe = Some(out);
+                self.xwl.link = self.xwl.link.wait_more(now);
+                return;
+            }
+            Some(p) => match p.load(std::sync::atomic::Ordering::Acquire) {
+                PROBE_PENDING => {
+                    self.xwl.link = self.xwl.link.wait_more(now);
+                    return;
+                }
+                PROBE_READY => self.xwl.probe = None,
+                _ => {
+                    self.xwl.probe = None;
+                    self.xwl.link = self.xwl.link.attempt_failed(now);
+                    return;
+                }
+            },
+        }
         let attempt = UnixStream::connect(&path)
             .map_err(|e| e.to_string())
             .and_then(|s| X11Wm::start_wm(handle, s, client).map_err(|e| e.to_string()));

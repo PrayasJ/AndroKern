@@ -86,3 +86,13 @@ Enable with `adb shell run-as dev.androkern sh -c 'echo inner > files/androkern-
   `nativeGripAt` lets the Kotlin `GestureRecognizer` (`grabAt`) press the left button at once for a touch that
   starts there (before the screen-edge rule), so move and resize are plain press-and-drag.
 - Phones (compact) keep one maximized window: there is nothing to resize, no split option.
+
+## First device run of the inner window manager (Dec 2026)
+
+Enabled with `echo inner > files/androkern-wm`. It showed a blank screen with 0 clients. Causes found and fixed:
+
+- **Compositor deadlock.** `xwl_tick` ran `X11Wm::start_wm` on the compositor thread as soon as Xwayland connected to `wayland-xwl`. Xwayland accepts X11 connections before it is initialised, and it can only finish (xkbcomp, Wayland roundtrips) while the compositor thread serves it, so the blocking X handshake waited forever and no Wayland client was ever accepted again. A probe thread now waits for the X server's connection-setup reply first; the window manager starts only after it.
+- **X11 setup refused** ("Authorization required"): the compositor connects from the app's real uid, which the guest's user does not match. The session now starts Xwayland with `-ac -nolisten tcp -nolisten local` (no abstract socket, so only the socket file in the private rootfs is reachable). Add-on v11.
+- Xwayland needs about 15 s here (xkbcomp under proot); the session waits up to 30 s for `xwm-ready` instead of 10 s.
+
+Checked on the OnePlus 13: panel, desktop icons and a maximized terminal show, X11 window manager starts, and the clipboard works in both directions in this mode (it does not in the nested labwc mode, see docs/SECURITY.md F11 and `clipboard.rs`).

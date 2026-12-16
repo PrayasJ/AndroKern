@@ -149,11 +149,15 @@ start_xwayland() {
     mkdir -p /tmp/.X11-unix
     chmod 1777 /tmp/.X11-unix 2>/dev/null || true
     # -shm: no glamor (our compositor has no dmabuf); -noreset keeps the server across the last client leaving.
-    WAYLAND_DISPLAY=wayland-xwl Xwayland :0 -rootless -noreset -shm -nolisten tcp \
+    # -ac: the app's compositor is the window manager and connects from the app's real uid, which the guest's user does
+    # not match, so the server's default local-user check refuses it ("Authorization required"). Safe because the only
+    # listener left is the socket file inside the app's private rootfs: -nolisten local turns off the abstract socket
+    # (other Android apps share the network namespace and could reach it) and -nolisten tcp the network one.
+    WAYLAND_DISPLAY=wayland-xwl Xwayland :0 -rootless -noreset -shm -ac -nolisten tcp -nolisten local \
         >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-xwayland.log" 2>&1 &
     xwl=$!
     n=0
-    while [ "$n" -lt 50 ]; do
+    while [ "$n" -lt 150 ]; do
         [ -e "$XDG_RUNTIME_DIR/xwm-ready" ] && { export DISPLAY=:0; log "Xwayland ready (DISPLAY=:0)"; return 0; }
         kill -0 "$xwl" 2>/dev/null || break
         n=$((n + 1))

@@ -199,6 +199,16 @@ impl Link {
             other => other,
         }
     }
+    /// Still waiting for the X server to answer (not a failure): check again at `now_ns + CONNECT_RETRY_NS`.
+    pub fn wait_more(self, now_ns: u64) -> Link {
+        match self {
+            Link::Connecting { tries, .. } => Link::Connecting {
+                tries,
+                next_ns: now_ns + CONNECT_RETRY_NS,
+            },
+            other => other,
+        }
+    }
     pub fn started(self) -> Link {
         Link::Running
     }
@@ -325,5 +335,16 @@ mod tests {
         ));
         assert_eq!(Link::Running.client_connected(9), Link::Running);
         assert_eq!(Link::Running.client_gone(), Link::Idle);
+    }
+
+    #[test]
+    fn waiting_for_the_server_does_not_use_up_tries() {
+        let mut l = Link::Idle.client_connected(0);
+        for i in 0..(CONNECT_MAX_TRIES * 3) {
+            l = l.wait_more(i as u64);
+        }
+        assert!(matches!(l, Link::Connecting { tries: 0, .. }));
+        assert!(!l.should_try(CONNECT_MAX_TRIES as u64 * 3 - 1));
+        assert_eq!(Link::Running.wait_more(5), Link::Running);
     }
 }

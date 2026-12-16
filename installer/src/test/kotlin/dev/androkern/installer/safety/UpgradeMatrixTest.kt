@@ -40,9 +40,9 @@ class UpgradeMatrixTest {
 
     @Test fun fixtureSetCoversEveryEraAndAddonVersion() {
         val names = Fixtures.all().map { it.name }
-        for (v in 1..10) assertTrue("addon-v$v" in names, "add-on version $v missing")
+        for (v in 1..11) assertTrue("addon-v$v" in names, "add-on version $v missing")
         assertEquals(names.size, names.toSet().size)
-        assertEquals(10, Fixtures.catalog.guiXfce.version, "a new add-on version needs a new fixture row (update Fixtures.filesAt / packageSince)")
+        assertEquals(11, Fixtures.catalog.guiXfce.version, "a new add-on version needs a new fixture row (update Fixtures.filesAt / packageSince)")
     }
 
     @Test fun everyFixtureStartsUpToTheCurrentSchemaWithNothingLost() {
@@ -87,7 +87,7 @@ class UpgradeMatrixTest {
         assertTrue(before.contains("ui.theme=dark"))
     }
 
-    // --- add-on versions 1..10: scripts refreshed, missing packages repaired, nothing else touched -----------------------
+    // --- add-on versions 1..11: scripts refreshed, missing packages repaired, nothing else touched -----------------------
 
     @Test fun everyAddonVersionUpgradesToCurrentThroughSyncAndRepair() {
         val cat = Fixtures.catalog
@@ -103,7 +103,7 @@ class UpgradeMatrixTest {
 
             val s = StateStore(l).load()
             assertEquals("done", s.get("addon.gui-xfce"), fx.name)
-            assertEquals("10", s.get("component.gui-xfce"), fx.name)
+            assertEquals("11", s.get("component.gui-xfce"), fx.name)
             assertEquals(cat.guiXfce.packages.distinct().sorted().joinToString(","), s.get("component.gui-xfce.packages"), "${fx.name}: package record not refreshed")
             for (f in cat.guiXfce.files) assertEquals(f.content, File(l.rootfs, f.dest.removePrefix("/")).readText(), "${fx.name}: ${f.dest} not refreshed")
             assertEquals(homeBefore, Fixtures.homeHash(l), "${fx.name}: home changed by the add-on refresh")
