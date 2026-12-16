@@ -8,8 +8,14 @@ that may update directly to that release; see docs/RELEASING.md.
 
 ## [Unreleased]
 
-- Update check and install from GitHub releases (Settings > Updates), github build only.
+## [0.1.0] - 2026-12-16
 
-## [0.1.0]
+First public release.
 
-- Development builds; not published.
+- Debian 13 (arm64) on Android without root, through proot: install, terminal with tabs and a hardware keyboard, zsh or bash.
+- Optional desktop add-on: XFCE in a GPU-accelerated Rust Wayland compositor (Turnip + Zink on Adreno, downloaded from the
+  `gpu-mesa-26.2.8` release), with sound, shared folders, link hand-off and Firefox.
+- Doctor checks, backups, safe mode and a bug report that redacts secrets.
+- Update check and install from GitHub releases (Settings > Updates), verified by checksum and the app's own signing key.
+- Known limits: desktop touch gestures and the soft keyboard are still being worked on; the clipboard is not shared with the
+  default desktop mode; the inner window manager is experimental (`files/androkern-wm`).

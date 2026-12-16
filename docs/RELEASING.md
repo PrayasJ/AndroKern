@@ -1,7 +1,8 @@
 # Releasing AndroKern
 
-Status: prepared, not executed. The signing key, the final package id and the public repository do not exist yet; the project
-owner decides them. Nothing in this repository contains a key, and `.github/workflows/release.yml` only runs when a version tag is
+Status: first release v0.1.0 published from CI. Release signing certificate SHA-256 (public):
+`6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`. The applicationId
+`dev.androkern` is now permanent. Nothing in this repository contains a key, and `.github/workflows/release.yml` only runs when a version tag is
 pushed (or started by hand).
 
 ## Placeholders the owner must settle before the first public release
