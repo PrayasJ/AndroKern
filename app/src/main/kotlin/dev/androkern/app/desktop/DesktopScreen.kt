@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -173,6 +174,14 @@ private fun Context.activity(): Activity? = when (this) { is Activity -> this; i
 fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
     val state by Desktop.state.collectAsState()
     val stats by Desktop.stats.collectAsState()
+    // Stopped is also the state for a moment before the service reports Starting, so "starting up" is right only until the
+    // desktop has been seen active; Stopped after that means it was stopped (menu, notification): go back to Home instead of
+    // sitting on the loader forever.
+    var seenActive by remember { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state is DesktopState.Starting || state is DesktopState.Running) seenActive = true
+        else if (state is DesktopState.Stopped && seenActive) onBack()
+    }
     val c = Ak.colors
     val view = LocalView.current
     val context = LocalContext.current
