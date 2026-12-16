@@ -46,7 +46,7 @@ do_app() {
   m=$(find app/build/intermediates -path '*fdroidDebug*' -name AndroidManifest.xml | head -1)
   [ -n "$m" ] || { echo "merged fdroid manifest not found" >&2; exit 1; }
   if grep -q 'REQUEST_INSTALL_PACKAGES\|UpdateStatusReceiver' "$m"; then echo "fdroid flavor contains updater parts: $m" >&2; exit 1; fi
-  find app/build/intermediates -path '*githubDebug*' -name AndroidManifest.xml | xargs grep -l 'REQUEST_INSTALL_PACKAGES' >/dev/null || { echo "github flavor lost its install permission" >&2; exit 1; }
+  find app/build/intermediates -path '*githubDebug*' -name AndroidManifest.xml -print0 | xargs -0 grep -l 'REQUEST_INSTALL_PACKAGES' >/dev/null || { echo "github flavor lost its install permission" >&2; exit 1; }
 }
 do_lint() {
   step "android lint"
