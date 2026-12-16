@@ -15,10 +15,26 @@ object GuestScripts {
      * installation that an earlier kill cut off: without it apt refuses ("dpkg was interrupted") and a resumed install or
      * repair can never succeed.
      */
-    fun aptInstall(packages: List<String>): String {
+    fun aptInstall(packages: List<String>, preseed: List<String> = emptyList()): String {
         require(packages.all { Regex("^[a-z0-9][a-z0-9+.-]*$").matches(it) }) { "bad package name" }
-        return "set -eu\nexport DEBIAN_FRONTEND=noninteractive\ndpkg --configure -a || true\napt-get update\n" +
-            "apt-get install -y --no-install-recommends ${packages.joinToString(" ")}\napt-get clean\n"
+        require(preseed.all { Regex("^[a-z0-9][a-z0-9+.-]* [a-z0-9][a-z0-9/+._-]* (boolean|string|select) [A-Za-z0-9/+._-]+$").matches(it) }) { "bad debconf line" }
+        // debconf answers go in first: a vendor package asks its questions while it is configured, and nobody can answer then.
+        val seeds = preseed.joinToString("") { "echo '$it' | debconf-set-selections\n" }
+        return "set -eu\nexport DEBIAN_FRONTEND=noninteractive\ndpkg --configure -a || true\n$seeds" +
+            "apt-get update\napt-get install -y --no-install-recommends ${packages.joinToString(" ")}\napt-get clean\n"
+    }
+
+    /**
+     * Hands [packages] back to apt's automatic set (except those that were manually installed before the add-on, listed in
+     * [snapshot]) and removes whatever nothing depends on any more. Nothing is purged by name. Refuses when there is no snapshot.
+     */
+    fun releasePackages(packages: List<String>, snapshot: String): String {
+        require(packages.all { Regex("^[a-z0-9][a-z0-9+.-]*$").matches(it) }) { "bad package name" }
+        require(Regex("^[A-Za-z0-9/._-]+$").matches(snapshot)) { "bad snapshot path" }
+        return "set -eu\nexport DEBIAN_FRONTEND=noninteractive\n" +
+            "[ -f $snapshot ] || { echo 'no pre-install snapshot; refusing to guess what to remove' >&2; exit 1; }\n" +
+            "for p in ${packages.joinToString(" ")}; do grep -qx \"\$p\" $snapshot || apt-mark auto \"\$p\" >/dev/null || true; done\n" +
+            "apt-get autoremove --purge -y\napt-get clean\n"
     }
 
     /** Creates the account. Reads the password from stdin (first line). Home is a bind mount from outside the rootfs, so no -m. */

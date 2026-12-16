@@ -1,0 +1,95 @@
+# shellcheck shell=sh
+# AndroKern: wires up the optional desktop apps that are installed (Google Chrome, Visual Studio Code, Cursor, Zed). SOURCE this
+# file (". androkern-apps-env") after androkern-firefox-env; it runs under the session's `set -eu`, so nothing here may fail.
+# Which apps exist is decided by what is installed: with none of them it does nothing but remove stale links.
+#
+# Every session, cheap and idempotent:
+# * PATH links ~/.local/share/androkern/bin/{google-chrome-stable,google-chrome,code,cursor,zed} -> androkern-app (flags for
+#   proot and Wayland); links of apps that were removed are deleted again.
+# * Menu entries in ~/.local/share/applications that start the app through androkern-app. They are copies of the vendor's
+#   entries with the Exec line changed, marked "# androkern-managed"; an entry without that mark is the user's and is never
+#   touched. Entries of removed apps are deleted.
+# * Default browser: when Firefox is not installed and Chrome is, Chrome becomes the default (once, marker
+#   ~/.config/androkern/chrome-defaults-v1), and a default that points to a browser that is gone is replaced. With both
+#   installed nothing is changed: Firefox keeps the role it was given, and the user can switch in XFCE's settings.
+
+# ANDROKERN_ROOT prefixes the guest paths this script looks at; it is empty in the guest and only set by the host test (AppsEnvScriptTest).
+_root="${ANDROKERN_ROOT:-}"
+_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+_app="$_root/opt/androkern/bin/androkern-app"
+_bin="$_data/androkern/bin"
+_apps="$_data/applications"
+_zed="$_root/opt/androkern-apps/zed/zed.app"
+
+_ak_have_chrome=0; [ -x "$_root/usr/bin/google-chrome-stable" ] && _ak_have_chrome=1
+_ak_have_firefox=0; [ -x "$_root/usr/bin/firefox-esr" ] && _ak_have_firefox=1
+
+# --- PATH links --------------------------------------------------------------------------------------------------------
+mkdir -p "$_bin" "$_apps" 2>/dev/null || true
+for _pair in google-chrome-stable:"$_root/usr/bin/google-chrome-stable" google-chrome:"$_root/usr/bin/google-chrome-stable" \
+             code:"$_root/usr/bin/code" cursor:"$_root/usr/bin/cursor" zed:"$_zed/bin/zed"; do
+    _n="${_pair%%:*}"; _r="${_pair#*:}"
+    if [ -x "$_r" ] && [ -x "$_app" ]; then
+        ln -sfn "$_app" "$_bin/$_n" 2>/dev/null || true
+    elif [ -L "$_bin/$_n" ]; then
+        rm -f "$_bin/$_n" 2>/dev/null || true
+    fi
+done
+case ":$PATH:" in
+    *":$_bin:"*) ;;
+    *) PATH="$_bin:$PATH"; export PATH ;;
+esac
+
+# --- menu entries -------------------------------------------------------------------------------------------------------
+# _ak_entry <id> <desktop file name> <source file> <exec prefix to replace> [icon]
+_ak_entry() {
+    _dst="$_apps/$2"
+    # A file the user made (no mark) is theirs.
+    if [ -e "$_dst" ] && ! grep -q '^# androkern-managed' "$_dst" 2>/dev/null; then return 0; fi
+    if [ -r "$3" ] && [ -x "$_app" ]; then
+        _tmp="$_dst.tmp"
+        _ico="${5:-}"
+        if [ -n "$_ico" ]; then _isc="s|^Icon=.*|Icon=$_ico|"; else _isc='s/^$//'; fi
+        if sed -e "s|^Exec=$4|Exec=$_app $1|" -e '/^TryExec=/d' -e "$_isc" -e '1a # androkern-managed' "$3" > "$_tmp" 2>/dev/null; then
+            if cmp -s "$_tmp" "$_dst" 2>/dev/null; then rm -f "$_tmp"; else mv -f "$_tmp" "$_dst" 2>/dev/null || rm -f "$_tmp"; fi
+        else
+            rm -f "$_tmp" 2>/dev/null || true
+        fi
+    elif [ -e "$_dst" ]; then
+        rm -f "$_dst" 2>/dev/null || true
+    fi
+    return 0
+}
+
+_ak_entry chrome google-chrome.desktop "$_root/usr/share/applications/google-chrome.desktop" /usr/bin/google-chrome-stable
+_ak_entry vscode code.desktop "$_root/usr/share/applications/code.desktop" /usr/share/code/code
+_ak_entry vscode code-url-handler.desktop "$_root/usr/share/applications/code-url-handler.desktop" /usr/share/code/code
+_ak_entry cursor cursor.desktop "$_root/usr/share/applications/cursor.desktop" /usr/share/cursor/cursor
+_ak_entry cursor cursor-url-handler.desktop "$_root/usr/share/applications/cursor-url-handler.desktop" /usr/share/cursor/cursor
+# Zed's entry lives inside its tarball, runs `zed` from PATH and names the icon by theme name; make both absolute.
+_ak_entry zed dev.zed.Zed.desktop "$_zed/share/applications/dev.zed.Zed.desktop" zed "$_zed/share/icons/hicolor/512x512/apps/zed.png"
+
+# --- default browser ----------------------------------------------------------------------------------------------------
+if [ "$_ak_have_firefox" = 0 ] && [ "$_ak_have_chrome" = 1 ]; then
+    export BROWSER=google-chrome-stable
+    mkdir -p "$_cfg/androkern" "$_cfg/xfce4" 2>/dev/null || true
+    _cur="$(xdg-mime query default x-scheme-handler/https 2>/dev/null || true)"
+    _gone=0
+    if [ -n "$_cur" ] && [ ! -e "$_root/usr/share/applications/$_cur" ] && [ ! -e "$_apps/$_cur" ]; then _gone=1; fi
+    if [ "$_gone" = 1 ] || { [ ! -e "$_cfg/androkern/chrome-defaults-v1" ] && [ -z "$_cur" ]; }; then
+        xdg-settings set default-web-browser google-chrome.desktop >/dev/null 2>&1 || true
+        for _t in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do
+            xdg-mime default google-chrome.desktop "$_t" >/dev/null 2>&1 || true
+        done
+    fi
+    # XFCE's "Web Browser" helper: replace only the value the Firefox setup wrote, never a choice of the user.
+    if [ ! -e "$_cfg/xfce4/helpers.rc" ]; then
+        printf 'WebBrowser=google-chrome\n' > "$_cfg/xfce4/helpers.rc" 2>/dev/null || true
+    elif grep -qx 'WebBrowser=firefox' "$_cfg/xfce4/helpers.rc" 2>/dev/null; then
+        sed -i 's/^WebBrowser=firefox$/WebBrowser=google-chrome/' "$_cfg/xfce4/helpers.rc" 2>/dev/null || true
+    fi
+    : > "$_cfg/androkern/chrome-defaults-v1" 2>/dev/null || true
+fi
+unset _root _cfg _data _app _bin _apps _zed _ak_have_chrome _ak_have_firefox _pair _n _r _dst _tmp _ico _isc _cur _gone _t
+unset -f _ak_entry

@@ -29,7 +29,7 @@ class AddonRunnerTest {
         val events = mutableListOf<String>()
         fun addon(keep: Set<String> = emptySet(), cat: Catalog = catalog) = AddonRunner(
             layout, store, Journal(File(layout.state, "journal.log")), cat.guiXfce, keep, File("/lib"), runner,
-            object : AddonEvents { override fun stageStarted(stage: AddonStage) { events += stage.name } }, freeBytes = { free })
+            object : AddonEvents { override fun stageStarted(stage: AddonStage) { events += stage.name } }, freeBytes = { free }, apps = cat.apps)
     }
 
     @Test fun installRunsOneAptTransactionWithTheAddonPackagesAndRecordsState() {

@@ -42,9 +42,14 @@ log "GPU mode: $ANDROKERN_GPU"
 # shellcheck source=/dev/null
 [ -r "$BIN_DIR/androkern-firefox-env" ] && . "$BIN_DIR/androkern-firefox-env"
 
-# ANDROKERN_WM (from the app): "nested" (default) runs labwc inside our compositor; "inner" lets our compositor manage the
-# windows itself and starts the XFCE panel and desktop directly as layer-shell clients, without labwc.
-WM_MODE="${ANDROKERN_WM:-nested}"
+# Optional apps (Chrome, VS Code, Zed, Cursor): PATH links and menu entries that start them with the proot/Wayland flags, default
+# browser when Firefox is not installed. Does nothing for apps that are not installed. Optional: absent in older installs.
+# shellcheck source=/dev/null
+[ -r "$BIN_DIR/androkern-apps-env" ] && . "$BIN_DIR/androkern-apps-env"
+
+# ANDROKERN_WM (from the app): "inner" (default) lets our compositor manage the
+# windows itself and starts the XFCE panel and desktop directly as layer-shell clients, without labwc; "nested" runs labwc inside our compositor.
+WM_MODE="${ANDROKERN_WM:-inner}"
 case "$WM_MODE" in inner|nested) ;; *) log "unknown ANDROKERN_WM '$WM_MODE', using nested"; WM_MODE=nested ;; esac
 log "window manager: $WM_MODE"
 

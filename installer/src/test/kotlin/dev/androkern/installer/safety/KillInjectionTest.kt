@@ -208,7 +208,7 @@ class KillInjectionTest {
 
     private fun addonRunner(l: Layout, guest: CommandRunner, chaos: Chaos? = null) = AddonRunner(
         l, StateStore.forApp(l), Journal(l.journalFile), Fixtures.catalog.guiXfce, setOf("bash"), File("/lib"), guest,
-        object : AddonEvents { override fun stageStarted(stage: AddonStage) { chaos?.point("stage ${stage.name}") } }, freeBytes = { 10L shl 30 })
+        object : AddonEvents { override fun stageStarted(stage: AddonStage) { chaos?.point("stage ${stage.name}") } }, freeBytes = { 10L shl 30 }, apps = Fixtures.catalog.apps)
 
     @Test fun addonInstallKilledAtEveryPointResumes() {
         val baseline = fresh(Fixtures.baseInstalled()).also { addonRunner(it, AddonGuest(it, null)).install() }
@@ -234,6 +234,24 @@ class KillInjectionTest {
             addonRunner(snap, AddonGuest(snap, null)).repair()
             assertEquals(Fixtures.stableState(baseline), Fixtures.stableState(snap), "killed at '$why'")
             assertFalse(addonRunner(snap, AddonGuest(snap, null)).needsRepair(), "killed at '$why'")
+        }
+    }
+
+    @Test fun changingTheAppsKilledAtEveryPointResumes() {
+        // v13 install that still means Firefox; the user swaps it for Chrome (remove + add in one operation).
+        fun start() = fresh(Fixtures.addonAt(13, true))
+        val baseline = start().also { addonRunner(it, AddonGuest(it, null)).setApps(setOf("chrome")) }
+        val live = start(); val chaos = Chaos(live)
+        addonRunner(live, AddonGuest(live, chaos), chaos).setApps(setOf("chrome"))
+        assertTrue(chaos.snaps.size >= 4)
+        for ((why, snap) in chaos.snaps) {
+            val homeBefore = Fixtures.homeHash(snap)
+            addonRunner(snap, AddonGuest(snap, null)).setApps(setOf("chrome"))
+            assertEquals(Fixtures.stableState(baseline), Fixtures.stableState(snap), "killed at '$why'")
+            assertEquals(setOf("chrome"), addonRunner(snap, AddonGuest(snap, null)).selectedApps(), "killed at '$why'")
+            assertFalse(addonRunner(snap, AddonGuest(snap, null)).needsRepair(), "killed at '$why'")
+            assertTrue(File(snap.rootfs, "etc/apt/sources.list.d/androkern-google-chrome.sources").isFile, "killed at '$why'")
+            assertEquals(homeBefore, Fixtures.homeHash(snap), "killed at '$why': the app change touched home")
         }
     }
 

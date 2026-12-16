@@ -34,17 +34,25 @@ object Fixtures {
             "libzstd1", "mesa-utils-bin", "pipewire", "pipewire-pulse", "vulkan-tools", "wireplumber", "xfce4", "xfce4-terminal", "xwayland")) put(p, 1)
         for (p in listOf("labwc", "libgtk-layer-shell0", "xkb-data")) put(p, 2)
         for (p in listOf("librsvg2-common", "tango-icon-theme", "wlr-randr")) put(p, 5)
-        put("firefox-esr", 6); put("socat", 8)
+        put("socat", 8)
     }
 
-    /** Shipped file destinations by add-on version (v1 shipped no scripts; v12 is the current set). */
-    fun filesAt(version: Int, all: List<String>): List<String> = when {
-        version < 2 -> emptyList()
-        version < 6 -> all.filter { it.endsWith("androkern-session") || it.endsWith("androkern-gpu-env") }
-        version < 8 -> all.filter { it.endsWith("androkern-session") || it.endsWith("androkern-gpu-env") || it.endsWith("androkern-firefox-env") }
-        version < 9 -> all.filter { !it.endsWith("androkern-audio") && !it.endsWith("androkern-sink.conf") && !it.endsWith("androkern-wp-access.conf") }
-        version < 10 -> all.filter { !it.endsWith("androkern-wp-access.conf") }
-        else -> all
+    /** Firefox was part of the add-on's package list from v6 to v12; since v13 it is the app "firefox" (catalog/apps), which an install without an app choice still stands for. */
+    const val LEGACY_FIREFOX_SINCE = 6
+    const val LEGACY_FIREFOX_UNTIL = 12
+
+    /** Shipped file destinations by add-on version (v1 shipped no scripts; v13 is the current set, with the app launcher and env). */
+    fun filesAt(version: Int, all: List<String>): List<String> {
+        val upTo12 = all.filter { !it.endsWith("/androkern-app") && !it.endsWith("/androkern-apps-env") }
+        return when {
+            version < 2 -> emptyList()
+            version < 6 -> upTo12.filter { it.endsWith("androkern-session") || it.endsWith("androkern-gpu-env") }
+            version < 8 -> upTo12.filter { it.endsWith("androkern-session") || it.endsWith("androkern-gpu-env") || it.endsWith("androkern-firefox-env") }
+            version < 9 -> upTo12.filter { !it.endsWith("androkern-audio") && !it.endsWith("androkern-sink.conf") && !it.endsWith("androkern-wp-access.conf") }
+            version < 10 -> upTo12.filter { !it.endsWith("androkern-wp-access.conf") }
+            version < 13 -> upTo12
+            else -> all
+        }
     }
 
     class Fixture(val name: String, val schema: Int, val populate: (Layout) -> Unit) { override fun toString() = name }
@@ -126,7 +134,9 @@ object Fixtures {
         val dests = filesAt(version, addon.files.map { it.dest })
         for (d in dests) File(l.rootfs, d.removePrefix("/")).also { it.parentFile.mkdirs() }.writeText("# fixture of add-on v$version\n$d\n")
         File(l.rootfs, "var/lib/androkern").mkdirs(); File(l.rootfs, "var/lib/androkern/${addon.id}.manual-before").writeText("bash\ncoreutils\n")
-        val pkgs = addon.packages.distinct().filter { (packageSince[it] ?: 1) <= version }.sorted()
+        // Builds before v13 had Firefox in the add-on's own list (v6 to v12); the record they wrote names it.
+        val legacyFirefox = if (version in LEGACY_FIREFOX_SINCE..LEGACY_FIREFOX_UNTIL) listOf("firefox-esr") else emptyList()
+        val pkgs = (addon.packages.distinct().filter { (packageSince[it] ?: 1) <= version } + legacyFirefox).sorted()
         StateStore(l).update { s ->
             var n = s.with("addon.${addon.id}", "done").with("component.${addon.id}", version.toString())
             if (recordsPackages) n = n.with("component.${addon.id}.packages", pkgs.joinToString(","))
@@ -142,12 +152,19 @@ object Fixtures {
         StateStore(l).update { it.with("component.${gpu.id}", gpu.version) }
     }
 
+    /** Add-on v13 with the app choice made: Chrome and VS Code, no Firefox (what "Settings > Desktop > Apps" leaves behind). */
+    val appsChosen = Fixture("addon-v13+apps-chrome-vscode", 1) { l ->
+        addonAt(13, true).populate(l)
+        val core = catalog.guiXfce.packages.distinct()
+        StateStore(l).update { it.with("addon.gui-xfce.apps", "chrome,vscode").with("component.gui-xfce.packages", (core + "google-chrome-stable" + "code").sorted().joinToString(",")) }
+    }
+
     /** All eras the matrix runs. */
     fun all(): List<Fixture> = buildList {
         add(phase1); add(phase1CrashedOnce); add(schema0WithKeys); add(baseInstalled("zsh")); add(baseInstalled("bash")); add(installInterrupted)
-        for (v in 1..12) add(addonAt(v, recordsPackages = false))
-        for (v in 6..12) add(addonAt(v, recordsPackages = true))
-        add(gpuInstalled)
+        for (v in 1..13) add(addonAt(v, recordsPackages = false))
+        for (v in 6..13) add(addonAt(v, recordsPackages = true))
+        add(gpuInstalled); add(appsChosen)
     }
 
     // --- measuring ---------------------------------------------------------------------------------------------------

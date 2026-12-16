@@ -30,7 +30,8 @@ if [ ! -e "$_cfg/androkern/firefox-sandbox" ]; then
 fi
 # Small shared-memory areas and no GPU process under proot are the usual crash causes; keep Firefox simple.
 export MOZ_DISABLE_RDD_SANDBOX="${MOZ_DISABLE_RDD_SANDBOX:-1}"
-export BROWSER=firefox-esr
+# Firefox is an optional app (catalog/apps/firefox.conf): only claim BROWSER when it is installed (androkern-apps-env handles Chrome).
+if command -v firefox-esr >/dev/null 2>&1; then export BROWSER=firefox-esr; fi
 
 # --- once: default browser and profile -----------------------------------------------------------------------------------
 _marker="$_cfg/androkern/firefox-defaults-v1"
@@ -66,16 +67,27 @@ USERJS
     : > "$_marker"
 fi
 
-# The zoom block follows the desktop scale, but only where Firefox does not get the scale from the compositor (X11 backend).
-# A user.js without the markers is left alone.
+# The managed block (rewritten every session; a user.js without the markers is left alone):
+# * layout.css.devPixelsPerPx follows the desktop scale, but only where Firefox does not get the scale from the compositor
+#   (X11 backend).
+# * Touch panning on the Wayland backend: the compositor sends a finger-source pan in logical pixels. GTK3 divides the
+#   value by 10 and Firefox's pan-gesture path multiplies by apz.gtk.pangesture.pixel_delta_mode_multiplier (default 40,
+#   tuned for libinput touchpads) times the output scale, so the page moved 4x the finger. A multiplier of 10 makes it 1:1.
+#   Float prefs are strings in user.js.
 _uj="$HOME/.mozilla/firefox/androkern.default/user.js"
 if [ -w "$_uj" ] && grep -q '^// androkern-begin' "$_uj" 2>/dev/null; then
     _px=-1.0
-    [ "$ANDROKERN_FIREFOX_BACKEND" = x11 ] && _px="${ANDROKERN_SCALE:-1}"
+    _pan=""
+    if [ "$ANDROKERN_FIREFOX_BACKEND" = x11 ]; then
+        _px="${ANDROKERN_SCALE:-1}"
+    else
+        _pan='user_pref("apz.gtk.pangesture.pixel_delta_mode_multiplier", "10.0");'
+    fi
     _tmp="$_uj.tmp"
     sed -e '/^\/\/ androkern-begin/,/^\/\/ androkern-end/c\
 // androkern-begin\
 user_pref("layout.css.devPixelsPerPx", "'"$_px"'");\
+'"$_pan"'\
 // androkern-end' "$_uj" > "$_tmp" && mv "$_tmp" "$_uj"
 fi
-unset _cfg _marker _ff _uj _px _tmp _t
+unset _cfg _marker _ff _uj _px _pan _tmp _t

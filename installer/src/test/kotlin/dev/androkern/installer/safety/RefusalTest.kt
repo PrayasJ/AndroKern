@@ -67,10 +67,10 @@ class RefusalTest {
         val l = fresh(newer); val before = Fixtures.treeHash(l.root); val run = Recorder()
         val c = Fixtures.catalog
         assertFailsWith<DowngradeRefusedException> { StateStore.forApp(l).update { it.with("x", "1") } }
-        assertFailsWith<DowngradeRefusedException> { AddonRunner(l, StateStore(l), Journal(l.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 10L shl 30 }).install() }
+        assertFailsWith<DowngradeRefusedException> { AddonRunner(l, StateStore(l), Journal(l.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 10L shl 30 }, apps = c.apps).install() }
         val withAddon = fresh(newer).also { StateStore(it).update { s -> s.with("addon.gui-xfce", "done") } }
-        assertFailsWith<DowngradeRefusedException> { AddonRunner(withAddon, StateStore(withAddon), Journal(withAddon.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 10L shl 30 }).repair() }
-        assertFailsWith<DowngradeRefusedException> { AddonRunner(withAddon, StateStore(withAddon), Journal(withAddon.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 10L shl 30 }).remove() }
+        assertFailsWith<DowngradeRefusedException> { AddonRunner(withAddon, StateStore(withAddon), Journal(withAddon.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 10L shl 30 }, apps = c.apps).repair() }
+        assertFailsWith<DowngradeRefusedException> { AddonRunner(withAddon, StateStore(withAddon), Journal(withAddon.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 10L shl 30 }, apps = c.apps).remove() }
         assertFailsWith<DowngradeRefusedException> {
             InstallRunner(l, StateStore(l), Journal(l.journalFile), InstallPlan(c.debian, c.zsh, c.bash, c.fonts), File("/lib"), run, Downloader())
                 .run(InstallRequest(USER, "pw pw pw".toCharArray(), LoginShell.BASH))
@@ -127,10 +127,10 @@ class RefusalTest {
     @Test fun addonInstallAndRepairRefuseBeforeTouchingAnything() {
         val c = Fixtures.catalog
         val l = fresh(Fixtures.baseInstalled()); val run = Recorder()
-        val ex = assertFailsWith<InsufficientSpaceException> { AddonRunner(l, StateStore.forApp(l), Journal(l.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 150L shl 20 }).install() }
+        val ex = assertFailsWith<InsufficientSpaceException> { AddonRunner(l, StateStore.forApp(l), Journal(l.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 150L shl 20 }, apps = c.apps).install() }
         assertTrue("Not enough free space" in ex.message!!)
         val r = fresh(Fixtures.addonAt(5, true)); val before = Fixtures.treeHash(r.root, skip = { it.startsWith("state/") })
-        val ex2 = assertFailsWith<InsufficientSpaceException> { AddonRunner(r, StateStore.forApp(r), Journal(r.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 300L shl 20 }).repair() }
+        val ex2 = assertFailsWith<InsufficientSpaceException> { AddonRunner(r, StateStore.forApp(r), Journal(r.journalFile), c.guiXfce, emptySet(), File("/lib"), run, freeBytes = { 300L shl 20 }, apps = c.apps).repair() }
         assertTrue(ex2.neededMb > 300, "repair that adds Firefox needs room for it: ${ex2.neededMb}")
         assertTrue(run.scripts.isEmpty())
         assertEquals(before, Fixtures.treeHash(r.root, skip = { it.startsWith("state/") }), "rootfs and home untouched")

@@ -40,9 +40,9 @@ class UpgradeMatrixTest {
 
     @Test fun fixtureSetCoversEveryEraAndAddonVersion() {
         val names = Fixtures.all().map { it.name }
-        for (v in 1..12) assertTrue("addon-v$v" in names, "add-on version $v missing")
+        for (v in 1..13) assertTrue("addon-v$v" in names, "add-on version $v missing")
         assertEquals(names.size, names.toSet().size)
-        assertEquals(12, Fixtures.catalog.guiXfce.version, "a new add-on version needs a new fixture row (update Fixtures.filesAt / packageSince)")
+        assertEquals(13, Fixtures.catalog.guiXfce.version, "a new add-on version needs a new fixture row (update Fixtures.filesAt / packageSince)")
     }
 
     @Test fun everyFixtureStartsUpToTheCurrentSchemaWithNothingLost() {
@@ -87,7 +87,7 @@ class UpgradeMatrixTest {
         assertTrue(before.contains("ui.theme=dark"))
     }
 
-    // --- add-on versions 1..12: scripts refreshed, missing packages repaired, nothing else touched -----------------------
+    // --- add-on versions 1..13: scripts refreshed, missing packages repaired, nothing else touched -----------------------
 
     @Test fun everyAddonVersionUpgradesToCurrentThroughSyncAndRepair() {
         val cat = Fixtures.catalog
@@ -96,15 +96,19 @@ class UpgradeMatrixTest {
             core(l).run()
             val homeBefore = Fixtures.homeHash(l)
             val apt = Apt()
-            fun addon() = AddonRunner(l, StateStore.forApp(l), Journal(l.journalFile), cat.guiXfce, emptySet(), File("/lib"), apt, freeBytes = { 10L shl 30 })
+            fun addon() = AddonRunner(l, StateStore.forApp(l), Journal(l.journalFile), cat.guiXfce, emptySet(), File("/lib"), apt, freeBytes = { 10L shl 30 }, apps = cat.apps)
 
             assertTrue(addon().isInstalled, fx.name)
             addon().repair()          // what the app does when the catalog asks for more than the recorded install has
 
             val s = StateStore(l).load()
             assertEquals("done", s.get("addon.gui-xfce"), fx.name)
-            assertEquals("12", s.get("component.gui-xfce"), fx.name)
-            assertEquals(cat.guiXfce.packages.distinct().sorted().joinToString(","), s.get("component.gui-xfce.packages"), "${fx.name}: package record not refreshed")
+            assertEquals("13", s.get("component.gui-xfce"), fx.name)
+            assertEquals(addon().effectivePackages().sorted().joinToString(","), s.get("component.gui-xfce.packages"), "${fx.name}: package record not refreshed")
+            // an install that never chose still means Firefox; one that chose keeps exactly its choice
+            val expectedApps = if (fx.name.contains("apps-chrome-vscode")) setOf("chrome", "vscode") else setOf("firefox")
+            assertEquals(expectedApps, addon().selectedApps(), fx.name)
+            for (other in cat.apps.filter { it.id !in expectedApps }) for (p in other.packages) assertFalse(p in addon().effectivePackages(), "${fx.name}: unselected ${other.id} must not be part of the add-on ($p)")
             for (f in cat.guiXfce.files) assertEquals(f.content, File(l.rootfs, f.dest.removePrefix("/")).readText(), "${fx.name}: ${f.dest} not refreshed")
             assertEquals(homeBefore, Fixtures.homeHash(l), "${fx.name}: home changed by the add-on refresh")
             assertTrue(File(l.rootfs, "var/lib/androkern/gui-xfce.manual-before").isFile, "${fx.name}: removal snapshot must survive")
@@ -123,7 +127,7 @@ class UpgradeMatrixTest {
         val cat = Fixtures.catalog
         val l = fresh(Fixtures.addonAt(5, recordsPackages = true)); core(l).run()
         val apt = Apt()
-        AddonRunner(l, StateStore.forApp(l), Journal(l.journalFile), cat.guiXfce, emptySet(), File("/lib"), apt, freeBytes = { 10L shl 30 }).repair()
+        AddonRunner(l, StateStore.forApp(l), Journal(l.journalFile), cat.guiXfce, emptySet(), File("/lib"), apt, freeBytes = { 10L shl 30 }, apps = cat.apps).repair()
         val script = apt.scripts.single()
         val install = script.lines().first { it.startsWith("apt-get install") }
         for (p in listOf("firefox-esr", "socat")) assertTrue(" $p" in install, "$p must be installed")

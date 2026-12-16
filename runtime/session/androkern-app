@@ -1,0 +1,85 @@
+#!/bin/bash
+# AndroKern: launcher for the optional desktop apps (Google Chrome, Visual Studio Code, Cursor, Zed). It starts the real program
+# with the flags proot and our compositor need; every flag is documented in docs/PHASE9-APPS.md and none has been run on a
+# device yet (see "To verify on device" there).
+#
+# Use:   androkern-app <chrome|vscode|cursor|zed> [arguments...]
+# or through a symlink named like the program (google-chrome-stable, google-chrome, code, cursor, zed): androkern-apps-env puts
+# such links in ~/.local/share/androkern/bin (ahead of /usr/bin in PATH) for the apps that are installed, so `code .` in a
+# terminal and the menu entries it writes both come through here.
+#
+# User controls, all under ~/.config/androkern/ (empty files unless noted):
+#   <id>-x11      run on X11 (Xwayland) instead of Wayland
+#   apps-gpu      let Chromium-based apps and Zed use the GPU stack (default: software rendering, like Firefox)
+#   <id>-sandbox  do not pass --no-sandbox (it will not start under proot; for experiments)
+#   <id>-flags    extra arguments, one per line (lines starting with # are ignored), added before yours
+set -u
+
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}/androkern"
+# ANDROKERN_ROOT prefixes the guest paths of the programs; empty in the guest, set only by the host test (AppsEnvScriptTest).
+ROOT="${ANDROKERN_ROOT:-}"
+
+id=""
+case "$(basename "$0")" in
+    google-chrome|google-chrome-stable) id=chrome ;;
+    code) id=vscode ;;
+    cursor) id=cursor ;;
+    zed) id=zed ;;
+    *) id="${1:-}"; [ "$#" -gt 0 ] && shift ;;
+esac
+
+case "$id" in
+    chrome) real="$ROOT/usr/bin/google-chrome-stable"; kind=chromium ;;
+    vscode) real="$ROOT/usr/bin/code"; kind=chromium ;;
+    cursor) real="$ROOT/usr/bin/cursor"; kind=chromium ;;
+    zed) real="$ROOT/opt/androkern-apps/zed/zed.app/bin/zed"; kind=zed ;;
+    *) echo "androkern-app: unknown app '$id' (chrome, vscode, cursor or zed)" >&2; exit 2 ;;
+esac
+[ -x "$real" ] || { echo "androkern-app: $id is not installed (Settings > Desktop > Apps)" >&2; exit 127; }
+
+# Wayland unless the user asked for X11 or there is no Wayland socket to talk to.
+backend=wayland
+if [ -e "$CFG/$id-x11" ] || [ -z "${WAYLAND_DISPLAY:-}" ]; then backend=x11; fi
+# GPU: androkern-gpu-env (sourced by the desktop session) exports ANDROKERN_GPU=turnip-zink only when the private Mesa works and
+# the user did not opt out with gpu-off. Everything else, including "not in a desktop session", is software rendering.
+gpu=software
+if [ "${ANDROKERN_GPU:-}" = turnip-zink ] && [ -e "$CFG/apps-gpu" ]; then gpu=turnip; fi
+
+args=()
+if [ "$kind" = chromium ]; then
+    # --no-sandbox: Chromium's sandbox needs user namespaces or a setuid helper, neither of which exists under proot (the app
+    #   aborts at start otherwise). The guest is the isolation boundary, as for Firefox (docs/PHASE6-FIREFOX.md).
+    # --disable-dev-shm-usage: keep shared memory in /tmp; /dev/shm under proot can be small or missing.
+    # --password-store=basic: there is no keyring daemon; without this Chromium-based apps wait for one.
+    [ -e "$CFG/$id-sandbox" ] || args+=(--no-sandbox)
+    args+=(--disable-dev-shm-usage --password-store=basic)
+    features=()
+    if [ "$backend" = wayland ]; then
+        args+=(--ozone-platform=wayland --enable-wayland-ime)
+        features+=(UseOzonePlatform)
+    else
+        args+=(--ozone-platform=x11)
+    fi
+    if [ "$gpu" = turnip ]; then
+        # Vulkan through the Turnip ICD that androkern-gpu-env points the loader at (VK_DRIVER_FILES); ANGLE turns GL into Vulkan.
+        args+=(--use-gl=angle --use-angle=vulkan --ignore-gpu-blocklist)
+        features+=(Vulkan)
+    else
+        args+=(--disable-gpu)
+    fi
+    # Only the last --enable-features counts, so all of them go in one.
+    if [ "${#features[@]}" -gt 0 ]; then args+=("--enable-features=$(IFS=,; echo "${features[*]}")"); fi
+    [ "$id" = chrome ] && args+=(--no-first-run --no-default-browser-check)
+else
+    # Zed (GPUI) renders with Vulkan. Without a real GPU device it refuses to start unless emulated GPUs (lavapipe) are allowed.
+    if [ "$gpu" != turnip ]; then export ZED_ALLOW_EMULATED_GPU=1; fi
+    if [ "$backend" = x11 ]; then unset WAYLAND_DISPLAY; fi
+fi
+
+if [ -r "$CFG/$id-flags" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in ''|'#'*) ;; *) args+=("$line") ;; esac
+    done < "$CFG/$id-flags"
+fi
+
+exec "$real" "${args[@]}" "$@"

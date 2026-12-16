@@ -28,3 +28,11 @@ path = ["runtime/proot/**", "runtime/mesa/Dockerfile", "runtime/mesa/build.sh"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The AndroKern authors; Daryan Kamaran Karim (Tessera) where the file header says so"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Vendors' public signing keys (catalog/apps/keys): third-party public data used only to verify their apt repositories.
+# Not covered by our licence; each key's fingerprint is pinned in the matching catalog/apps/*.conf.
+[[annotations]]
+path = ["catalog/apps/keys/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Google LLC; Microsoft Corporation; Anysphere Inc. (public signing keys)"
+SPDX-License-Identifier = "LicenseRef-Vendor-Public-Key"
