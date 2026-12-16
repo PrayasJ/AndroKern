@@ -21,12 +21,14 @@ Every license below was checked for compatibility with GPL-3.0-or-later (Apache-
 |---|---|---|---|---|---|
 | Termux terminal-emulator and terminal-view | v0.118.3 | Apache-2.0 | Termux developers; originally Jack Palevich (Android Terminal Emulator) | https://github.com/termux/termux-app | Vendored in third_party/termux with one small marked change. |
 
-## Bundled data (fonts)
+## Bundled data (fonts, themes)
 
 | Component | Version | License | Copyright holders | Source | Notes |
 |---|---|---|---|---|---|
 | Inter | variable | OFL-1.1 | The Inter Project Authors | https://github.com/rsms/inter | UI font, unmodified. |
 | JetBrains Mono | variable | OFL-1.1 | The JetBrains Mono Project Authors | https://github.com/JetBrains/JetBrainsMono | UI and terminal chrome font, unmodified. |
+| Adwaita theme sources (GTK 3.24.49) | 3.24.49 | LGPL-2.1-or-later | The GTK Team | https://gitlab.gnome.org/GNOME/gtk/-/tree/3.24.49/gtk/theme/Adwaita | Look Studio: catalog/looks/data/adwaita.scss is these sources in one file with colour placeholders; the app and the guest compile a recolored GTK 3 theme from it with sassc, on the device. The file is the source form; edit it and the theme follows. |
+| Colour palettes (Nord, Catppuccin, Dracula, Gruvbox, Solarized) | colour lists | MIT | The Nord, Catppuccin, Dracula, Gruvbox and Solarized authors | https://github.com/catppuccin/catppuccin | Look Studio: only the published colour values are used, in our own generated themes and terminal schemes; no upstream theme code is included. |
 
 ## Built by our scripts, downloaded on request
 
@@ -59,6 +61,9 @@ offer of it:
   (SHA-256 pinned in `runtime/proot/build.sh`); the build script and the two small files `runtime/proot/talloc-config.h` and
   `talloc-compat.c` are in this repository. Because talloc is linked statically, you may relink PRoot against a modified
   talloc by running `runtime/proot/build.sh` with the modified source in place of the pinned tarball.
+- **Adwaita theme sources** (LGPL-2.1-or-later), bundled as data in `catalog/looks/data/adwaita.scss` (GTK 3.24.49, `gtk/theme/Adwaita`, with colour
+  placeholders added by `tools/looks/bundle_adwaita_scss.py`): the file in this repository is the source form, and the recolored theme is
+  compiled from it on the device. You may replace it with a modified version and rebuild the app.
 - **Mesa** (MIT) and the Debian packages in the guest (mixed licenses, many GPL): Mesa's build script and patches are in
   `runtime/mesa`; Debian's source packages are available from https://deb.debian.org/debian (`deb-src`) and
   https://snapshot.debian.org, and each package's license text is in `/usr/share/doc/<package>/copyright` inside the guest.

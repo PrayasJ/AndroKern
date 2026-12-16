@@ -1,6 +1,6 @@
 # Look Studio: option research (popular, maintained, Debian 13 arm64 + XFCE 4.20)
 
-Status: **research only, DRAFT 1 (areas 1-4 complete; areas 5-10, clashes, presets and disk plan follow in later drafts of this same file).** No code, catalog or installer was touched. Written 2026-12-16 for the engine agent that ingests it.
+Status: **research only, COMPLETE DRAFT 2 (areas 1-10 plus section 11 clash rules, 12 preset bundles, 13 disk plan, 14 engine ingest table, 15 summary).** No code, catalog or installer was touched. Written 2026-12-16 for the engine agent that ingests it.
 
 Related: `docs/XFCE-THEMES.md` (the ten looks, the `chrome.v1` format in 4.3), `docs/PHASE9-CHROME.md` (what the compositor implements today), `docs/LOOK-STUDIO-SPEC.md`.
 
@@ -47,6 +47,7 @@ What the toolkit does with a theme (from `docs/XFCE-THEMES.md` sections 5 and 7)
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `adwaita` | Adwaita (GNOME default) | built into `libgtk-3-common` 3.24.49-3 and `libadwaita-1-0` 1.7.6-1~deb13u1 `[V-apt]` | 3.24.49 / 1.7.6 | 0 / 0 (pre-installed) | LGPL-2.1-or-later | yes / libadwaita is the theme | light + dark via colour scheme; stock accent via `ADW_DEBUG_ACCENT_COLOR` | yes (GNOME core) | defaults are finger-sized for libadwaita; GTK 3 buttons ~34 px min, fine with our 56 px panel | GNOME default for every GTK app; popcon: libgtk-3-0t64 121,141 installs, libadwaita-1-0 96,679 `[V-pop]` | `base` | **P 1** |
 | `adwaita-recolour` | Adwaita recoloured (AndroKern Dark / Light, plus the palette overlays below) | generated `~/.local/share/themes/AndroKern-<look>/gtk-3.0/gtk.css` (compiled from GTK 3.24 Adwaita SCSS with the look's `_colors.scss`, ~171 kB CSS, ~21 kB gz) + `~/.config/gtk-4.0/gtk.css` block | 3.24.49-based | 0.02 / 0.2 per palette, shipped in assets | LGPL-2.1-or-later (derived from Adwaita SCSS); our palette data GPL-3.0-or-later | yes / via named colours | one theme dir per scheme | ours | same as Adwaita; + L/M/S touch CSS | not a package; it is the mechanism behind AndroKern Dark/Light, Nord, Dracula, Catppuccin, Gruvbox rows below | `overlay` | **P 2** |
+| `high-contrast` | High contrast (overlay palette) | overlay with the palette `#000000` (base) `#FFFFFF` (text) accent `#FFD600`, border 3 px (see `docs/XFCE-THEMES.md` 6.6); libadwaita via `ADW_DEBUG_HIGH_CONTRAST=1` + block | n/a | 0 / 0.2 | GPL-3.0-or-later | yes / via block | dark (a light variant is not designed) | ours | large targets (panel 64) | accessibility, not popularity | `overlay` | **P 13** |
 | `orchis` | Orchis (Material-like, rounded) | Debian `orchis-gtk-theme` `[V-apt]` | 2024-11-03+ds-1 (upstream tag 2026-07-07 exists, 6.6 MB tarball `[V-sha]`) | 0.2 / 12.9 (deb apparent 9.8 MB: **each variant about 1.55 MB apparent, ~2.1 MB on disk**; Orchis, -Light, -Dark each also `-Compact`, plus hdpi/xhdpi xfwm4 dirs) `[V-deb]` | GPL-3.0-or-later; CC-BY-SA-4.0 (images); LGPL-2.1 `[V-lic]` | yes / yes (`gtk-4.0` present) | Orchis (auto-dark), -Light, -Dark | yes, upstream 4,196 stars, pushed 2026-09-14 `[V-gh]` | normal (non-Compact) paddings OK; **avoid `-Compact`**; no panel-specific rules (UNVERIFIED how the panel looks) | 4,196 stars; popcon 385 | `deb` | **P 3** |
 | `arc` | Arc (flat, Windows-adjacent) | Debian `arc-theme` `[V-apt]` | 20221218-1 | 0.4 / 8.4 (variants: Arc 2.2, Arc-Dark 1.8, Arc-Darker 1.7, Arc-Lighter 1.7 MB apparent) `[V-deb]` | GPL-3.0-or-later (also GPL-2+) | yes / yes | Arc (light-ish), Arc-Lighter, Arc-Dark, Arc-Darker | **frozen at 2022-12-18**: original `horst3180/arc-theme` (8,227 stars) last push 2021-02-22; maintained fork `jnsh/arc-theme` 971 stars, pushed 2025-10-18, release 20221218 (`arc-theme-20221218.tar.xz` 349,456 B, sha256 `264570cc90a13b88d181334fb325f99a6ddc2a45392aa9ed7dba312aea042bb0` `[V-sha]`) | small paddings: needs our touch CSS | 8,227 stars (original) + 971 (fork); popcon 1,741 | `deb` | **P 4** |
 | `greybird` | Greybird (the Xfce reference theme) | Debian `greybird-gtk-theme` `[V-apt]` | 3.23.3-1 | 0.6 / 5.4 (Greybird 1.6, -dark 1.0, accessibility variants 0.1, **bundles a 2 MB wallpaper svg**) `[V-deb]` | GPL-2.0-or-later or CC-BY-SA-3.0-or-later `[V-lic]` | yes / **light `Greybird` only** (no gtk-4.0 in -dark) | Greybird, -dark, -bright, -accessibility, -compact | upstream `shimmerproject/Greybird` 441 stars, pushed 2024-12-17 (licence NOASSERTION in API, GPL-2+/CC-BY-SA in Debian) | has `.xfce4-panel` rules (verified in `_xfce.scss`); small paddings, needs touch CSS | 441 stars; popcon 2,458 (but it is the XFCE default look, so most of that is hidden in `xfce4`'s depends: UNVERIFIED) | `deb` | **P 9** |
@@ -230,9 +231,9 @@ Also present in Debian but not recommended as a UI default: `fonts-liberation` (
 
 | id | title | package / URL | version | size MB (dl / disk) | licence (SPDX) | notes | maintained? | popularity | class | tier / rank |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `noto-color-emoji` | Noto Color Emoji | `fonts-noto-color-emoji` `[V-apt]` | 2.051-0+deb13u1 | 10.1 / 11.0 (single `NotoColorEmoji.ttf`, 11.3 MB, CBDT bitmap) `[V-deb]` | OFL-1.1 (+Apache-2.0 for tools) | the only emoji font in Debian 13 (`[V-apt]` no twemoji/openmoji/blobmoji package); recommended for Firefox | yes (googlefonts/noto-emoji 5,204 stars, pushed 2026-12-14) | popcon 110,733 | `deb` | **P 1** (the only verified option) |
-| `twemoji` | Twemoji (COLRv0 font) | **not in Debian**; fonts built from `jdecked/twemoji` (MIT code, **CC-BY-4.0 graphics**; 1,961 stars, pushed 2026-06-01; `twitter/twemoji` 17,846 stars, pushed 2026-07-07) `[V-gh]`; no pinned ready-made `.ttf` was verified | n/a | UNVERIFIED (~1.5-2 MB COLR) | CC-BY-4.0 graphics, MIT code | needs attribution | forked | `gh-prebuilt` | X (**unverified artefact**; do not offer until a pinned font file is chosen) |
-| `openmoji` | OpenMoji | **not in Debian**; `hfg-gmuend/openmoji` 4,603 stars, pushed 2026-12-14, **CC-BY-SA-4.0** `[V-gh]`; release font assets not measured | n/a | UNVERIFIED | CC-BY-SA-4.0 | share-alike; open design | yes | `gh-prebuilt` | X (unverified) |
+| `noto-color-emoji` | Noto Color Emoji | `fonts-noto-color-emoji` `[V-apt]` | 2.051-0+deb13u1 | 10.1 / 11.0 (single `NotoColorEmoji.ttf`, 11.3 MB; bitmap (CBDT) flavour UNVERIFIED) `[V-deb]` | OFL-1.1 (+Apache-2.0 for tools) | the only emoji font in Debian 13 (`[V-apt]` no twemoji/openmoji/blobmoji package); recommended for Firefox | yes (googlefonts/noto-emoji 5,204 stars, pushed 2026-12-14) | popcon 110,733 | `deb` | **P 1** (the only verified option) |
+| `twemoji` | Twemoji (COLRv0 font) | **not in Debian**; fonts built from `jdecked/twemoji` (MIT code, **CC-BY-4.0 graphics**; 1,961 stars, pushed 2026-06-01; `twitter/twemoji` 17,846 stars, pushed 2026-07-07) `[V-gh]`; no pinned ready-made `.ttf` was verified | n/a | UNVERIFIED (~1.5-2 MB COLR) | CC-BY-4.0 graphics, MIT code | needs attribution | forked (Twitter archive lineage) | 17,846 stars (twitter/twemoji) | `gh-prebuilt` | X (**unverified artefact**; do not offer until a pinned font file is chosen) |
+| `openmoji` | OpenMoji | **not in Debian**; `hfg-gmuend/openmoji` 4,603 stars, pushed 2026-12-14, **CC-BY-SA-4.0** `[V-gh]`; release font assets not measured | n/a | UNVERIFIED | CC-BY-SA-4.0 | share-alike; open design | yes | 4,603 stars | `gh-prebuilt` | X (unverified) |
 
 ### 4.4 Recommended popular set for fonts
 
@@ -242,4 +243,398 @@ Also present in Debian but not recommended as a UI default: `fonts-liberation` (
 
 ---
 
-## DRAFT 1 ENDS HERE. Areas 5-10, clash rules, preset bundles and the disk plan are added in the next draft of this file.
+---
+
+## 5. Panel layouts (xfce4-panel plugin arrangements)
+
+Ids in the first column that already exist in `docs/LOOK-STUDIO-SPEC.md` section 1 (`bottom-bar`, `top-bar-dock`, `taskbar-centered`, `classic-top`) are kept; new ids are added after them. Property names are the verified xfce4-panel 4.20.4 names (`size`, `icon-size`, `length`, `nrows`, `mode`, `position`, `autohide-behavior`, `enter-opacity`, `leave-opacity`, `background-style`, `dark-mode`, `position-locked`; plugin properties seen in Debian's own `migrate/default.xml`: `tasklist grouping`, `separator expand` and `style`, `systray square-icons`, `launcher items`). **Position strings:** only two are verified, `p=6;x=0;y=0` = top full-width bar and `p=10;x=0;y=0` = bottom bar (both from Debian's `xfce4-panel` 4.20.4-1 `migrate/default.xml` `[V]`); our own Xvfb renders showed `p=8` also as bottom (`docs/XFCE-THEMES.md` 13.4). **Left/right vertical positions were not verified** (`panel-window.c` writes `p=%d;x=%d;y=%d` from the internal snap position; the enum header could not be fetched): a 5-minute spike with `xfce4-panel` under Xvfb must read the string back after dragging a panel to the left edge before `left-dock` ships.
+
+### 5.1 Plugin inventory (what exists in trixie)
+
+| plugin | where it lives | version | size MB (dl / disk) | licence | works on Wayland / under our compositor | notes |
+|---|---|---|---|---|---|---|
+| `applicationsmenu`, `launcher`, `separator`, `clock`, `systray`, `pager`, `tasklist`, `showdesktop`, `windowmenu`, `directorymenu`, `actions` | **core `xfce4-panel`** (the deb contains exactly `libactions libapplicationsmenu libclock libdirectorymenu liblauncher libpager libseparator libshowdesktop libsystray libtasklist libwindowmenu`) `[V-deb]` | 4.20.4-1 | 0.8 / 8.2 (pre-installed via `xfce4`) | GPL-2+ / LGPL-2.1+ `[V-lic]` | yes, `xfce4-panel` Depends `libgtk-layer-shell0`, `libxfce4windowing-0-0` 4.20.x `[V-apt]`; **`tasklist`, `pager`, `windowmenu`, `showdesktop` need the compositor to export toplevels: not served today** (`docs/PHASE5-PROGRESS.md`, `docs/PHASE9-LXQT.md` section 3: `zwlr_foreign_toplevel_manager_v1` missing, 4-6 engineer-days) | `launcher`, `separator`, `clock`, `systray`, `applicationsmenu`, `actions` work without toplevels |
+| `statusnotifier` / tray icons | **not a separate package**: no `xfce4-statusnotifier-plugin` or `xfce4-sntray-plugin` in trixie `[V-apt]`; `xfce4-panel` Depends `libdbusmenu-gtk3-4`, i.e. the core `systray` hosts StatusNotifier items | 4.20.4-1 | 0 | | SNI over D-Bus is expected to work; **UNVERIFIED on our bus** (needs an SNI client such as a Firefox/VS Code tray) | XEmbed tray icons are X11 only |
+| `whiskermenu` | `xfce4-whiskermenu-plugin` `[V-apt]` | 2.9.2-1 | 0.2 / 1.1 | GPL-2+ | yes (Depends `libgtk-layer-shell0`) | **not in `xfce4`** (only via `xfce4-goodies`); planned as add-on v14 core (spec section 9); popcon 31,013 |
+| `docklike` | `xfce4-docklike-plugin` `[V-apt]` | 0.4.3-1 | 0.1 / 0.5 | GPL-3 (+ LGPL-2.1+, FSFULLR) | Depends `libxfce4windowing-0-0 (>= 4.19.4)` and `libx11-6` (**not libwnck**: a correction of the earlier doc), so it is built for the windowing abstraction; **works only when the compositor exports toplevels**; UNVERIFIED which protocol it uses on Wayland | popcon 425; the only dock-like (grouped pinned+running) plugin |
+| `pulseaudio` | `xfce4-pulseaudio-plugin` (**Depends of `xfce4`**) | 0.4.9-1 | 0.1 / 0.6 | GPL-2.0+ | yes (talks to PipeWire-Pulse: the add-on installs `pipewire-pulse`) | popcon 33,625 |
+| `power-manager-plugin` | `xfce4-power-manager-plugins` + `xfce4-power-manager` (+ `-data`) | 4.20.0-1 | 0.05 + 0.1 / 0.2 + 0.7 (+3.3 data) | GPL-2+ | needs UPower/logind: **UNVERIFIED under proot** (no systemd); battery state of the phone is not visible to the guest anyway | popcon 31,692; likely useless: omit by default |
+| `indicator` | `xfce4-indicator-plugin` `[V-apt]` | 2.4.2-1+b2 | 0.07 / 0.5 | GPL-2+ | ayatana appindicators over D-Bus | popcon 777; not needed if `systray` shows SNI |
+| `places`, `clipman`, `battery`, `genmon`, `weather`, `datetime` | `xfce4-*-plugin` (all in `xfce4-goodies`) | 1.8.3 / 1.6.6 / 1.1.5 / 4.1.1 / 0.11.3 / 0.8.3 | each 0.03-2.4 / 0.2-5.0 | GPL-2+ | yes (GTK only) | optional extras |
+| `windowck`, `xkb`, `appmenu` | `xfce4-windowck-plugin`, `xfce4-xkb-plugin`, `xfce4-appmenu-plugin` | 0.5.1 / 0.8.5 / 25.04 | 0.07-0.5 | | **Depend on `libwnck-3-0` (X11 only)** `[V-apt]` | **do not use** |
+| `plank`, `tint2`, `polybar`, `wf-shell`, `lxqt-panel` | Debian | 0.11.89 / 17.0.1 / 3.7.2 / 0.9.0 / 2.1.4 | | | plank/tint2/polybar are X11-first; `wf-shell` is the Wayfire shell; `lxqt-panel` is a separate desktop (`docs/PHASE9-LXQT.md`) | out of scope for XFCE layouts |
+| `xfce4-panel-profiles` | `xfce4-panel-profiles` `[V-apt]` | 1.0.15-1 | 0.09 / 0.5 (python3 + gir) | GPL-3+ | imports/exports `.tar.bz2` panel configs | not needed when we ship panel XML/properties |
+
+No package for **any** plugin is a licence problem for a GPL-3.0-or-later project (all are run as separate programs).
+
+### 5.2 Layout table (10 layouts)
+
+Notation: `[menu]` = `whiskermenu` (or core `applicationsmenu` when whisker is not installed), `[L:x]` = a `launcher` plugin with the item, `[sep~]` = `separator` with `expand=true`, `[sep]` = thin separator, `[tray]` = `systray`, `[vol]` = `pulseaudio`, `[clock]` = `clock`, `[tasks]` = `tasklist`, `[pager]` = `pager`, `[desk]` = `showdesktop`. Size = the `size` property in px (physical panel thickness), icon = `icon-size`. `needs-toplevel` = the layout is a plain launcher bar until the compositor exports toplevels (then it also shows running apps).
+
+| id | title | panels (position, size px, icon px, length %, opacity %) | plugin order (left to right / top to bottom) | extra packages (dl / disk MB) | needs-toplevel | touch notes | reference looks | popularity evidence | tier / rank |
+|---|---|---|---|---|---|---|---|---|---|
+| `bottom-bar` | AndroKern bar (default) | 1 bottom, 56 (S 48 / L 64), 40, 100, 100 | `[menu] [L:terminal] [L:files] [L:browser] [sep~] [tray] [vol] [clock: time+date]` | whiskermenu (0.2 / 1.1) | no | 56 px bar, 40 px icons: finger-sized | AndroKern Dark/Light, Nord, Mocha (pill variant `pill` = same plugins, 70 % length, centred), Material | our default | **P 1** |
+| `taskbar-centered` | Windows 11-like centred taskbar | 1 bottom, 48 (M 56), 32 (40), 100, 100 | `[sep~] [menu: icon only] [L x4] [sep~] [tray] [vol] [clock: 2 lines]` (add `[tasks]` after the launchers when toplevels exist) | whiskermenu | **yes** for running apps | 48 px is below our M size: use 56 | Taskbar | Windows is the most common desktop; layout idea only | **P 2** |
+| `taskbar-left` | Windows 10-like left taskbar | 1 bottom, 48 (M 56), 32, 100, 100 | `[menu] [L x3] [tasks (expand, grouping=1)] [pager?] [tray] [vol] [clock]` | whiskermenu | **yes** | `tasklist` buttons need min width ~120 px; at S/M on a phone only ~3 fit | (new) | idem | X |
+| `top-bar-dock` | macOS-like top bar + bottom dock | panel-1 top, 32 (M 40), 20, 100, 92; panel-2 bottom, 64, 48, 58 centred, 92 | top: `[menu: label only] [sep~] [clock: centred, date+time] [sep~] [tray] [vol]`; dock: `[L x5] [sep] [desk]` (or `docklike` instead of the launchers) | whiskermenu; docklike (0.1 / 0.5, optional) | docklike: yes | dock buttons 64 px; **top bar 32 px is below the 48 dp touch minimum: force `size >= 40` on touch devices** | Dock | macOS look is the most requested alternative (UNVERIFIED count); WhiteSur 9,500 stars | **P 3** |
+| `gnome-top` | GNOME-like top bar | 1 top, 40 (M 48), 24, 100, 100 | `[menu: label "Activities"] [sep~] [clock: centred, date+time] [sep~] [tray] [vol] [actions: user menu]` | whiskermenu | no | no overview/dash: the menu opens the whisker popup instead | (new) | GNOME is the most used Wayland desktop | **P 4** |
+| `chromeos-shelf` | Chrome OS-like shelf | 1 bottom, 56, 40, 100, 100 | `[menu: icon only (launcher)] [sep~] [L x6 pinned (centred)] [sep~] [tray] [vol] [clock: time]` (running apps via `[tasks]` between the pinned launchers when toplevels exist) | whiskermenu | yes for running apps | 56 px; pinned icons 40 px | (new) | | X |
+| `classic-top` | Classic two-panel (GNOME 2 / Debian XFCE default) | panel-1 top, 40 (Debian: 26) / 24, 100, 100; panel-2 bottom, 48 (Debian default autohides), 100 or centred | **verified Debian default** (`migrate/default.xml`): top `applicationsmenu`, `tasklist (grouping=1)`, `separator (expand)`, `pager`, `separator`, `systray (square-icons)`, `separator`, `clock`, `separator`, `actions`; bottom: `showdesktop`, `separator`, 4 launchers (terminal, file manager, web browser, appfinder), `separator`, `directorymenu` | none (core plugins only: 0) | tasklist/pager/showdesktop: yes | 26 px top bar is **too small for touch**: our `classic` look uses 40 | Classic Xfce | the layout Debian ships | **P 5** |
+| `minimal-bar` | Minimal single bar | 1 top or bottom, 40 (M 48), 24, 100, 100 | `[menu: icon only] [sep~] [tray] [clock: time]` | whiskermenu | no | fewest targets; ok | (new) | | **P 6** |
+| `tablet-xl` | Tablet bottom bar, large targets | 1 bottom, 64 (L), 48, 100, 100 | `[menu: icon] [L x5] [sep~] [tray] [vol] [clock]`, spacing: `separator` plugins of style `transparent` between groups | whiskermenu | no | 64 px bar, 48 px icons, finger spacing; tray icons 32 px | Tablet XL, High contrast | | **P 7** |
+| `left-dock` | Left vertical dock | panel-1 top slim, 32 (40) as `minimal-bar`; panel-2 left, `mode=1` (vertical), 64, 48, 70 centred, 100 | dock: `[menu] [L x6] [sep] [desk]` top to bottom | whiskermenu | no | vertical docks cost 64 px of width: bad on a portrait phone, fine on a tablet in landscape | (new) | Ubuntu/GNOME-style dock | X (**position string unverified**, see above) |
+
+Panel behaviour options (values, not layouts): `autohide-behavior` 0/1/2 (never / intelligently / always; Debian's dock uses 1, our session script forces 0), `dark-mode` (follows the look scheme), `enter-opacity` / `leave-opacity` (keep >= 90, no blur exists: `docs/XFCE-THEMES.md` 11), `nrows`, `length-adjust`, `background-style` 0 (theme) / 1 (solid colour) / 2 (image), `position-locked`.
+
+**Touch size modifier** (`S/M/L`): panel `size` 48 / 56 / 64 px and `icon-size` 32 / 40 / 48, desktop icon size 48 / 64 / 80 (`look.touch`, spec section 1). Layouts above show M.
+
+### 5.3 Recommended popular set for panels (7)
+
+1 `bottom-bar`, 2 `taskbar-centered`, 3 `top-bar-dock`, 4 `gnome-top`, 5 `classic-top`, 6 `minimal-bar`, 7 `tablet-xl`. Extras: `taskbar-left`, `chromeos-shelf`, `left-dock`. All need only `xfce4-panel` + `xfce4-whiskermenu-plugin` (1.1 MB); `docklike` is an optional extra of `top-bar-dock`. **Disk cost of all panel layouts: 1.1 MB** (+0.5 MB docklike).
+
+---
+
+## 6. Window chrome styles (compositor-drawn title bars, `chrome.v1`)
+
+The compositor already implements the format (`docs/PHASE9-CHROME.md`, `compositor/src/chrome_theme.rs`); the key table below is **taken from it, not from the proposal** in `docs/XFCE-THEMES.md` 4.3. Limits that decide what is worth offering (all from `docs/PHASE9-CHROME.md`): there is **no title text** yet (title bars show the app-colour stripe plus a placeholder in previews), `radius` rounds **only the bar's top corners** (stepped strips), shadows are **stepped translucent rectangles** (no blur), circles are 12-band discs without antialiasing, the snap overlay is a colour only, and `csd.*` keys are ignored. Ranges: `title.height.touch` 32-96, `.pointer` 20-64, `button.size.touch` 32-72, `.pointer` 16-48, `grab.touch` 24-48, `grab.pointer` 3-16, `radius` 0-24, `shadow` 0-48, `border.width` 0-8, `focus.ring.width` 1-6. Colours are **not** part of a chrome style: they come from the selected look's palette (spec section 7), so a style is geometry + button behaviour and works on every palette.
+
+### 6.1 Style presets (9) with exact `chrome.v1` keys
+
+Keys not listed keep the compositor defaults (`button.order=close,maximize,minimize,snap`, `button.side=right`, `button.style=square`, `radius=0`, `shadow=0`, `border.width=1`, `stripe=app`, heights 52/30, buttons 44/28, grab 24/6).
+
+| id | title | `chrome.v1` keys | matches | impl. fidelity today | tier / rank |
+|---|---|---|---|---|---|
+| `androkern` | AndroKern (square, right) | *(defaults)* `stripe=app` | AndroKern Dark/Light, Nord, Mocha, Tablet XL | exact | **P 1** |
+| `windows` | Windows 11 (right, flat, rounded 8) | `button.side=right` `button.order=close,maximize,minimize` `button.style=flat` `radius=8` `shadow=16` `border.width=1` `stripe=none` `title.height.pointer=32` `title.height.touch=52` `button.size.pointer=32` `title.text.align=left` | Taskbar | buttons and hover-red close exact; rounded top corners stepped; no real title text | **P 2** |
+| `mac` | macOS traffic lights (left) | `button.side=left` `button.order=close,minimize,maximize` `button.style=circle` `radius=10` `shadow=24` `border.width=1` `stripe=none` `title.height.pointer=28` `title.height.touch=52` `button.size.pointer=16` `button.size.touch=36` `title.text.align=center` `button.circle.close=#FF5F57` `button.circle.min=#FEBC2E` `button.circle.max=#28C840` | Dock | discs are the compositor's 12-band circles (no antialiasing; glyph only under the pointer); title centred only when text exists | **P 3** |
+| `gnome` | GNOME minimal (right, round) | `button.side=right` `button.order=close,maximize,minimize` `button.style=circle` `radius=12` `shadow=24` `border.width=0` `stripe=none` `title.height.pointer=36` `title.height.touch=52` `button.circle.close=#5E5C64` `button.circle.min=#5E5C64` `button.circle.max=#5E5C64` `title.text.align=center` | GNOME-top | **approximate**: GNOME draws neutral discs with the glyph always visible; here the glyph shows on hover only | **P 4** |
+| `material` | Material (flat, small radius) | `button.side=right` `button.order=close,maximize,minimize` `button.style=flat` `radius=4` `shadow=8` `border.width=0` `stripe=none` `title.height.pointer=34` `title.height.touch=56` | Material | exact except no text | **P 5** |
+| `flat-thin` | Flat thin (space saver) | `button.style=flat` `title.height.pointer=24` `title.height.touch=40` `button.size.pointer=20` `button.size.touch=32` `border.width=1` `radius=0` `shadow=0` `stripe=none` | small phones, tiling | exact | **P 6** |
+| `classic` | Classic bevel | `button.style=outline` `button.order=close,maximize,minimize` `border.width=2` `radius=0` `shadow=0` `stripe=none` `title.height.pointer=28` | Classic Xfce | `outline` is square plus a thin outline on every button, not a real bevel | **P 7** |
+| `tablet-xl` | Tablet XL (big targets) | `title.height.touch=64` `button.size.touch=56` `grab.touch=32` `button.style=square` `stripe=app` | Tablet XL | exact | **P 8** |
+| `high-contrast` | High contrast | `button.style=outline` `border.width=3` `radius=0` `shadow=0` `stripe=none` `focus.ring.width=3` `title.height.touch=64` `button.size.touch=56` `grab.touch=32` + colours: `title.active=#000000` `title.inactive=#1A1A1A` `title.border=#FFFFFF` `button.glyph=#FFFFFF` `button.close.bg=#FF5252` `focus.ring=#FFD600` | High contrast | exact | **P 9** |
+
+### 6.2 Independent knobs (what "corner radius / shadow presets" map to)
+
+| knob | values offered | key | note |
+|---|---|---|---|
+| corner radius | none 0 / small 4 / medium 8 / large 12 / pill 16 / max 24 | `radius` | top corners only; keep 0 on low-end GPUs and in High contrast |
+| shadow | none 0 / soft 12 / medium 24 / strong 40 (max 48) | `shadow` (+ `shadow.color` default `#00000066`) | stepped rectangles; **enlarges the damage area, cost shows while dragging** (`docs/PHASE9-CHROME.md` cost notes) |
+| button side | left / right | `button.side` (+ `gtk-decoration-layout` `close,minimize,maximize:` or `:minimize,maximize,close` so CSD GTK headers agree) | |
+| button set | all / without snap / close only+ | `button.order` (`close` is always kept; maximized layouts show only close+minimize) | |
+| button style | square, flat, outline, circle | `button.style` | |
+| title bar height | compact 40 / regular 52 / large 64 (touch); 24 / 30 / 36 (pointer) | `title.height.touch` / `.pointer` | touch never below 32 |
+| border | 0 / 1 / 2 / 3 | `border.width` | |
+| app stripe | per-app colour / accent / none | `stripe` | |
+| focus ring | off / accent / high-visibility | `focus.ring`, `focus.ring.width` | |
+
+**Palette derivation** (from the look; spec section 7): `title.active` = header colour, `title.inactive` = window colour, `title.border` = border colour, `button.glyph` and `title.text` = text colour, `button.close.bg` = the look's error colour, `stripe.accent`, `focus.ring`, `snap.preview` (20 %) = accent. Worked example, AndroKern Dark + `mac` style: `title.active=#1C232C` `title.inactive=#151A21` `title.border=#2A3340` `button.glyph=#E6EDF3` `button.close.bg=#FF8A80` `stripe.accent=#3DDC97` `focus.ring=#3DDC97` `snap.preview=#3DDC9733`.
+
+### 6.3 Recommended popular set for chrome (9)
+
+1 AndroKern, 2 Windows 11, 3 macOS lights, 4 GNOME, 5 Material, 6 Flat thin, 7 Classic, 8 Tablet XL, 9 High contrast. All are data (0 MB). **Preview limit to word in the UI:** "Title text is not shown yet; shapes, sides, colours, corners and shadows are live."
+
+---
+
+## 7. Wallpapers (free licences only)
+
+Policy: **default to generated SVG** (spec recipe kinds `gradient | solid | pattern(dots|waves|grid)`, `r.c1 r.c2 r.c3 r.angle`): 1-3 kB each (estimated: not rendered here, `rsvg-convert` was not available on the research host), zero download, no licence issue (our generator output is **CC0-1.0**). `xfdesktop` renders SVG through GdkPixbuf + `librsvg2-common` 2.60.0 (**pre-installed**, `catalog/addons/gui-xfce.conf`). Debian artwork packs are offered as **optional downloads with their size**.
+
+### 7.1 Generated set (16; colours chosen to match the palettes; luminance of `c1`/`c2` decides if desktop icon labels need a shadow)
+
+| id | title | kind | `c1` `c2` `c3` | angle | pairs with | size | licence | tier / rank |
+|---|---|---|---|---|---|---|---|---|
+| `androkern` | AndroKern hex (dark) | pattern `hex` (decorative hexagon grid, see XFCE-THEMES 6.1) | `#0E1116` `#13241F` | 160 | AndroKern Dark | <3 kB | CC0-1.0 (generated) | **P 1** |
+| `androkern-light` | AndroKern hex (light) | pattern `hex` | `#F4F6F8` `#E3F4EC` | 160 | AndroKern Light | <3 kB | CC0-1.0 | **P 2** |
+| `aurora` | Aurora | gradient | `#0B1020` `#1B3A57` `#2BB39A` | 135 | dark looks | ~1 kB | CC0-1.0 | **P 3** |
+| `dusk` | Dusk | gradient | `#1B1B2F` `#4A2C5A` `#E86A5C` | 160 | Mocha, Dracula | ~1 kB | CC0-1.0 | **P 4** |
+| `ocean` | Ocean | gradient | `#041B2D` `#0A5C7A` `#27C5C0` | 150 | Nord, Breeze | ~1 kB | CC0-1.0 | **P 5** |
+| `forest` | Forest | gradient | `#0D1F17` `#1F5C3D` `#8BC48A` | 150 | Gruvbox, green accent | ~1 kB | CC0-1.0 | **P 6** |
+| `sunrise` | Sunrise (light) | gradient | `#FFE9D6` `#FFC8A2` `#F7A1A1` | 160 | light looks | ~1 kB | CC0-1.0 | **P 7** |
+| `slate` | Slate | gradient | `#1E2530` `#3B4658` | 180 | Tablet XL, Classic dark | ~1 kB | CC0-1.0 | **P 8** |
+| `nord` | Nord | gradient | `#2E3440` `#434C5E` `#5E81AC` | 150 | Nord | ~1 kB | CC0-1.0 | **P 9** |
+| `mocha` | Mocha | gradient | `#1E1E2E` `#313244` `#CBA6F7` | 150 | Catppuccin Mocha | ~1 kB | CC0-1.0 | X |
+| `latte` | Latte | gradient | `#EFF1F5` `#E6E9EF` `#DCE0E8` | 180 | Catppuccin Latte | ~1 kB | CC0-1.0 | X |
+| `material-wave` | Material wave | pattern `waves` | `#E8F0FE` `#D2E3FC` | 0 | Material | <3 kB | CC0-1.0 | X |
+| `dots-dark` | Dots (dark) | pattern `dots` | `#0E1116` `#1C232C` | 0 | dark looks | <2 kB | CC0-1.0 | X |
+| `grid-dark` | Grid (dark) | pattern `grid` | `#0E1116` `#1C232C` | 0 | Classic, terminal-heavy use | <2 kB | CC0-1.0 | X |
+| `solid-dark` | Solid dark | solid | `#0E1116` | - | High contrast, battery saving | <1 kB | CC0-1.0 | X |
+| `solid-light` | Solid light | solid | `#F4F6F8` | - | | <1 kB | CC0-1.0 | X |
+
+The compositor's own clear colour is `#0E1016`/`chrome clear=`; use the same `c1` as the window background for seamless edges.
+
+### 7.2 Debian packs (downloaded on select; `[V-apt]` sizes, `[V-lic]` licences, contents read from the .deb file lists `[V-deb]`)
+
+| id | package | version | size MB (dl / disk) | licence | content and fit | tier |
+|---|---|---|---|---|---|---|
+| `debian-art` | `desktop-base` (**`Recommends` of `xfce4`**, so it may already be present) | 13.0.4 | 9.9 / 21.8 | GPL-2+ (some CC-BY-SA-3.0; spacefun GPL-2) | 10 themes with **SVG wallpapers** at several aspect ratios under `/usr/share/desktop-base/<theme>/wallpaper/contents/images/`: `ceratopsian` (6 files, 82 kB per 1920x1080 SVG), `emerald` (25 kB), `futureprototype` (11 kB), `homeworld` (40 kB), `joy` (10 kB), `joy-inksplat` (378 kB), `lines` (20 kB), `moonlight` (186 kB), `softwaves` (25 kB), `spacefun` (241 kB). Resolution independent; most of the 21.8 MB is GRUB/Plymouth/login art we do not use | X (offer as one pack) |
+| `gnome-backgrounds` | `gnome-backgrounds` | 48.2.1-1 | 37.0 / 36.9 | CC-BY-SA-3.0/2.0, CC-BY-2.0 per image (Debian copyright is prose, not machine readable: attribution list in the package) | **40 files, but most are `.jxl` (JPEG XL), which GdkPixbuf cannot decode without `libjxl-gdk-pixbuf`**: only the SVGs (`blobs`, `drool`, `map`, `mollnar`, `morphogenesis`, dark/light pairs, 1-235 kB) and `adwaita-d/l.jpg` (11.5 and 12.0 MB each) and `symbolic-d/l.png` (0.6 / 2.6 MB) are safely usable. UNVERIFIED that xfdesktop shows `.jxl` | N (big, mostly undecodable) |
+| `budgie-backgrounds` | `budgie-backgrounds` | 3.0-1 | 12.2 / 12.2 | CC0-1.0 ; GPL-2+ | 18 photographs (JPEG, 1.0-1.4 MB each: tea gardens, Colosseum, ocean waves, abstract spiral...) | X (the best free photo pack in Debian, CC0 mostly) |
+| `phosh-wallpapers` | `phosh-wallpapers` | 0.42.0-1 | 1.9 / 1.9 | CC-BY-SA-4 ; CC0 ; GPL-3.0-or-later | `byzantium-abstract` in 3840x2160, 1920x1080 and **720x1440 portrait (0.14 MB)**, plus a logo SVG: designed for phones | X (phone-shaped, tiny) |
+| `sway-backgrounds` | `sway-backgrounds` | 1.10.1-2 | 4.8 / 4.9 | Expat ; LGPL-2.1+ ; MIT-like | `Sway_Wallpaper_Blue` PNGs from 768x1024 portrait to 2048x1536 | X |
+| `mate-backgrounds` | `mate-backgrounds` | 1.26.0-1 | 46.6 / 46.0 | CC-BY-SA-4.0 ; GPL-2+ | 33 images incl. a 16 MB elephants JPEG | N (size) |
+| `breeze-wallpaper` | `breeze-wallpaper` (`Next`) | 6.3.5-1 | 43.2 / 42.2 | not machine-readable (KDE: CC-BY-SA-4.0 expected, UNVERIFIED) | PNGs up to 7680x2160 | N (size) |
+| `plasma-workspace-wallpapers` | `plasma-workspace-wallpapers` | 4:6.3.4-1 | 131.1 / 129.2 | | | N (size) |
+| `lomiri-wallpapers` | `lomiri-wallpapers` | 20.04.0-4 | 2.7 / 2.7 | CC-BY-4.0 ; CC-BY-SA-3.0/4.0 ; CC0 ; Expat | one PNG | N |
+| (not in Debian 13) | `xfce4-artwork` returns no package, `kde-wallpapers`, `ubuntu-wallpapers`: none `[V-apt]`; `greybird-gtk-theme` carries a 2.1 MB `greybird.svg` | | | | | N |
+
+### 7.3 Not recommended sources
+
+Unsplash, Pexels and Pixabay images use **their own licences** (no CC0/CC-BY): do not bundle or mirror them. Wikimedia Commons featured pictures and NASA media are usable per file (CC0/CC-BY/CC-BY-SA/public domain) but each needs an attribution record: **UNVERIFIED**, not recommended before a curated, checksummed list exists.
+
+### 7.4 Recommended popular set for wallpapers (9 generated + 3 packs)
+
+Generated: `androkern`, `androkern-light`, `aurora`, `dusk`, `ocean`, `forest`, `sunrise`, `slate`, `nord`. Packs (optional downloads): `debian-art` 9.9 MB, `budgie-backgrounds` 12.2 MB, `phosh-wallpapers` 1.9 MB. Custom wallpaper from the phone's gallery is a separate (non-catalog) option.
+
+---
+
+## 8. Terminal colour schemes (xfce4-terminal `ColorPalette`)
+
+Order of the 16 colours is the ANSI order `black red green yellow blue magenta cyan white` then the bright variants, as in xfce4-terminal's `ColorPalette=a;b;...;p` (the format of `~/.config/xfce4/terminal/terminalrc` and of the `.theme` files of `mbadolato/iTerm2-Color-Schemes`, which has 27,353 stars and 1,296 xfce4terminal files `[V-gh]`). **Contrast columns are computed here with the WCAG relative-luminance formula**: `fg:bg` is the contrast of the default text, "weakest ANSI" is the worst of colours 1-6 and 9-14 against the background (4.5 = AA for text, 3.0 = large text). Palettes marked *official* come from the project's own terminal mapping; the others from the aggregator `xfce4terminal/*.theme` files (MIT repo licence; the individual colour lists carry the licence of the scheme named in the column). Black/white of schemes whose background equals ANSI 0 (Gruvbox Light, AndroKern, Solarized) are listed as published.
+
+| id | title | scheme | background | foreground | cursor | fg:bg contrast | weakest ANSI 1-6 / 9-14 vs bg | 16 colours (black red green yellow blue magenta cyan white, then bright x8) | palette licence | source |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `androkern-dark` | AndroKern Dark | dark | `#151A21` | `#E6EDF3` | `#3DDC97` | 14.8 | 7.7 (colour 1 `#FF8A80`) | `#1C232C` `#FF8A80` `#3DDC97` `#FFB454` `#6CB6FF` `#D2A8FF` `#56D4DD` `#E6EDF3` `#2A3340` `#FFADA6` `#6FEBB4` `#FFCB85` `#9ECBFF` `#E2C5FF` `#8CE8EF` `#FFFFFF` | GPL-3.0-or-later (ours) | docs/XFCE-THEMES.md 6.1 |
+| `androkern-light` | AndroKern Light | light | `#FFFFFF` | `#14202B` | `#0B7A52` | 16.5 | 3.5 (colour 14 `#1696A2`) | `#14202B` `#B3261E` `#0B7A52` `#9A5B00` `#1D5FA8` `#7B3FA0` `#0E7C86` `#D5DDE5` `#52606F` `#D32F2F` `#128A5C` `#B87000` `#2F78C4` `#9254BA` `#1696A2` `#FFFFFF` | GPL-3.0-or-later (ours) | docs/XFCE-THEMES.md 6.2 |
+| `nord` | Nord | dark | `#2E3440` | `#D8DEE9` | `#D8DEE9` | 9.2 | 3.1 (colour 1 `#BF616A`) | `#3B4252` `#BF616A` `#A3BE8C` `#EBCB8B` `#81A1C1` `#B48EAD` `#88C0D0` `#E5E9F0` `#4C566A` `#BF616A` `#A3BE8C` `#EBCB8B` `#81A1C1` `#B48EAD` `#8FBCBB` `#ECEFF4` | MIT (nordtheme/nord) | official ANSI mapping, same as docs/XFCE-THEMES.md 6.8 |
+| `dracula` | Dracula | dark | `#282A36` | `#F8F8F2` | `#F8F8F2` | 13.4 | 4.5 (colour 1 `#FF5555`) | `#21222C` `#FF5555` `#50FA7B` `#F1FA8C` `#BD93F9` `#FF79C6` `#8BE9FD` `#F8F8F2` `#6272A4` `#FF6E6E` `#69FF94` `#FFFFA5` `#D6ACFF` `#FF92DF` `#A4FFFF` `#FFFFFF` | MIT (dracula/dracula-theme) | iTerm2-Color-Schemes xfce4terminal/Dracula.theme |
+| `catppuccin-mocha` | Catppuccin Mocha | dark | `#1E1E2E` | `#CDD6F4` | `#F5E0DC` | 11.3 | 7.1 (colour 1 `#F38BA8`) | `#45475A` `#F38BA8` `#A6E3A1` `#F9E2AF` `#89B4FA` `#F5C2E7` `#94E2D5` `#BAC2DE` `#585B70` `#F38BA8` `#A6E3A1` `#F9E2AF` `#89B4FA` `#F5C2E7` `#94E2D5` `#A6ADC8` | MIT (catppuccin/catppuccin) | official terminal mapping (as docs/XFCE-THEMES.md 6.9) |
+| `catppuccin-latte` | Catppuccin Latte | light | `#EFF1F5` | `#4C4F69` | `#DC8A78` | 7.1 | 2.3 (colour 3 `#DF8E1D`) | `#5C5F77` `#D20F39` `#40A02B` `#DF8E1D` `#1E66F5` `#EA76CB` `#179299` `#ACB0BE` `#6C6F85` `#D20F39` `#40A02B` `#DF8E1D` `#1E66F5` `#EA76CB` `#179299` `#BCC0CC` | MIT (catppuccin/catppuccin) | official terminal mapping (Latte: black=Subtext1 #5C5F77, white=Surface2 #ACB0BE; UNVERIFIED against the live repo, the iTerm2 aggregator lists a different order) |
+| `gruvbox-dark` | Gruvbox Dark | dark | `#282828` | `#EBDBB2` | `#EBDBB2` | 10.7 | 2.7 (colour 1 `#CC241D`) | `#282828` `#CC241D` `#98971A` `#D79921` `#458588` `#B16286` `#689D6A` `#A89984` `#928374` `#FB4934` `#B8BB26` `#FABD2F` `#83A598` `#D3869B` `#8EC07C` `#EBDBB2` | MIT/X11 per README (morhetz/gruvbox; GitHub API reports no licence file) | iTerm2-Color-Schemes xfce4terminal/Gruvbox Dark.theme |
+| `gruvbox-light` | Gruvbox Light | light | `#FBF1C7` | `#3C3836` | `#3C3836` | 10.2 | 2.2 (colour 3 `#D79921`) | `#FBF1C7` `#CC241D` `#98971A` `#D79921` `#458588` `#B16286` `#689D6A` `#7C6F64` `#928374` `#9D0006` `#79740E` `#B57614` `#076678` `#8F3F71` `#427B58` `#3C3836` | MIT/X11 per README | iTerm2-Color-Schemes xfce4terminal/Gruvbox Light.theme (index 0 is the background colour: poor choice for ANSI black, see notes) |
+| `solarized-dark` | Solarized Dark | dark | `#002B36` | `#839496` | `#93A1A1` | 4.7 | 2.8 (colour 10 `#586E75`) | `#073642` `#DC322F` `#859900` `#B58900` `#268BD2` `#D33682` `#2AA198` `#EEE8D5` `#002B36` `#CB4B16` `#586E75` `#657B83` `#839496` `#6C71C4` `#93A1A1` `#FDF6E3` | MIT (altercation/solarized) | official Solarized ANSI mapping |
+| `solarized-light` | Solarized Light | light | `#FDF6E3` | `#657B83` | `#586E75` | 4.1 | 2.5 (colour 14 `#93A1A1`) | `#073642` `#DC322F` `#859900` `#B58900` `#268BD2` `#D33682` `#2AA198` `#EEE8D5` `#002B36` `#CB4B16` `#586E75` `#657B83` `#839496` `#6C71C4` `#93A1A1` `#FDF6E3` | MIT (altercation/solarized) | official Solarized ANSI mapping |
+| `one-dark` | One Dark | dark | `#21252B` | `#ABB2BF` | `#528BFF` | 7.2 | 4.8 (colour 1 `#E06C75`) | `#21252B` `#E06C75` `#98C379` `#E5C07B` `#61AFEF` `#C678DD` `#56B6C2` `#ABB2BF` `#767676` `#E06C75` `#98C379` `#E5C07B` `#61AFEF` `#C678DD` `#56B6C2` `#ABB2BF` | MIT (joshdick/onedark.vim) | iTerm2-Color-Schemes xfce4terminal/Atom One Dark.theme (bright black lifted to #767676 there) |
+| `tokyo-night` | Tokyo Night | dark | `#1A1B26` | `#C0CAF5` | `#C0CAF5` | 10.6 | 6.5 (colour 1 `#F7768E`) | `#15161E` `#F7768E` `#9ECE6A` `#E0AF68` `#7AA2F7` `#BB9AF7` `#7DCFFF` `#A9B1D6` `#414868` `#FF899D` `#9FE044` `#FABA4A` `#8DB0FF` `#C7A9FF` `#A4DAFF` `#C0CAF5` | Apache-2.0 (folke/tokyonight.nvim) | iTerm2-Color-Schemes xfce4terminal/TokyoNight.theme |
+| `tango` | Tango (Dark) | dark | `#2E3436` | `#D3D7CF` | `#D3D7CF` | 8.7 | 1.9 (colour 5 `#75507B`) | `#2E3436` `#CC0000` `#4E9A06` `#C4A000` `#3465A4` `#75507B` `#06989A` `#D3D7CF` `#555753` `#EF2929` `#8AE234` `#FCE94F` `#729FCF` `#AD7FA8` `#34E2E2` `#EEEEEC` | public-domain palette (tango-icon-theme copyright: CC0-1.0 / LGPL-2.1) UNVERIFIED for the palette itself | GNOME Terminal Tango (remembered, matches the 16 colours of iTerm2 `Builtin Tango Dark` except black/background) |
+| `monokai` | Monokai | dark | `#272822` | `#FDFFF1` | `#C0C1B5` | 14.7 | 3.9 (colour 1 `#F92672`) | `#272822` `#F92672` `#A6E22E` `#E6DB74` `#FD971F` `#AE81FF` `#66D9EF` `#FDFFF1` `#6E7066` `#F92672` `#A6E22E` `#E6DB74` `#FD971F` `#AE81FF` `#66D9EF` `#FDFFF1` | colours only; no licence stated by the author UNVERIFIED (vim ports are MIT: ku1ik/vim-monokai) | iTerm2-Color-Schemes xfce4terminal/Monokai Classic.theme |
+| `github-dark` | GitHub Dark | dark | `#0D1117` | `#F0F6FC` | `#2F81F7` | 17.4 | 7.4 (colour 2 `#3FB950`) | `#2F3742` `#FF7B72` `#3FB950` `#D29922` `#58A6FF` `#BE8FFF` `#39C5CF` `#F0F6FC` `#656C76` `#FFA198` `#56D364` `#E3B341` `#79C0FF` `#D2A8FF` `#56D4DD` `#FFFFFF` | MIT (primer/primitives) | iTerm2-Color-Schemes xfce4terminal/GitHub Dark Default.theme |
+| `github-light` | GitHub Light | light | `#FFFFFF` | `#1F2328` | `#0969DA` | 15.8 | 3.2 (colour 13 `#A475F9`) | `#1F2328` `#CF222E` `#116329` `#4D2D00` `#0969DA` `#8250DF` `#1B7C83` `#59636E` `#393F46` `#A40E26` `#1A7F37` `#633C01` `#218BFF` `#A475F9` `#3192AA` `#818B98` | MIT (primer/primitives) | iTerm2-Color-Schemes xfce4terminal/GitHub Light Default.theme |
+
+
+Notes on the table (all measured above, not opinions):
+
+* **Low-contrast by design:** Solarized Dark (fg:bg 4.7, ANSI `#586E75` 2.8) and Solarized Light (4.1, `#93A1A1` 2.5) fail WCAG AA for default text on Light; Gruvbox (red `#CC241D` 2.7 on dark, yellow `#D79921` 2.2 on its light background), Catppuccin Latte (yellow 2.3) and Tango (magenta `#75507B` 1.9) have ANSI colours below 3:1. They are popular because of taste, so offer them, but tag them "low contrast" and **exclude them from High contrast mode**.
+* Schemes whose **weakest ANSI colour is >= 4.5 against the background** (safe for the High-contrast appearance): AndroKern Dark (7.7), Catppuccin Mocha (7.1), GitHub Dark (7.4), Tokyo Night (6.5), One Dark (4.8), Dracula (4.5, borderline). No light scheme reaches 4.5 on all colours (AndroKern Light 3.5 `#1696A2`, GitHub Light 3.2): for a **light high-contrast** terminal use black on white with the AndroKern Light ANSI colours darkened by the engine (not designed here).
+* `gruvbox-light` and `solarized-*` publish ANSI 0 equal to the background or very close (`#FBF1C7`, `#073642` vs bg `#002B36`): invisible "black on black" text appears in some TUIs; keep as published (users expect it), but note it.
+* **Windows Terminal Campbell** (used by the `Taskbar` look, `docs/XFCE-THEMES.md` 6.5: bg `#0C0C0C`, fg `#CCCCCC`, `#0C0C0C #C50F1F #13A10E #C19C00 #0037DA #881798 #3A96DD #CCCCCC #767676 #E74856 #16C60C #F9F1A5 #3B78FF #B4009E #61D6D6 #F2F2F2`) is taken from that document and was **not re-verified** here; it is MIT (microsoft/terminal, UNVERIFIED licence read).
+* Other schemes seen in the aggregator and worth adding later (not verified here beyond existence): Rose Pine (`rose-pine/rose-pine-theme`, MIT, 1,644 stars), Everforest Dark/Light, Kanagawa, Ayu, Gruvbox Material (`sainnhe/gruvbox-material`, MIT, 2,676 stars).
+* Popularity evidence for the schemes (`[V-gh]`): catppuccin/catppuccin 20,034 stars (MIT), dracula/dracula-theme 23,636 (MIT), morhetz/gruvbox 15,872 (README: MIT/X11, no `LICENSE` file), altercation/solarized 16,019 (MIT), nordtheme/nord 6,928 (MIT, last push 2023-10-18), folke/tokyonight.nvim 8,358 (Apache-2.0), joshdick/onedark.vim 4,004 (MIT), primer/primitives 427 (MIT; `primer/github-vscode-theme` 2,058).
+* Shell prompt themes (powerlevel10k) and `LS_COLORS` are **not** touched by a terminal scheme (spec section 1: "shells' own theme (p10k) untouched").
+
+### 8.1 Recommended popular set for terminal colours (12)
+
+1 AndroKern Dark, 2 AndroKern Light, 3 Nord, 4 Dracula, 5 Catppuccin Mocha, 6 Catppuccin Latte, 7 Gruvbox Dark, 8 Solarized Dark, 9 One Dark, 10 Tokyo Night, 11 GitHub Dark, 12 Tango. Extras: Gruvbox Light, Solarized Light, Monokai, GitHub Light, Campbell. Cost: 0 MB (text, ~0.5 kB each in `catalog/looks/terminal/`).
+
+---
+
+## 9. Accent colours (10)
+
+For every accent two hex values: one tuned for **dark** surfaces (lighter, used when the scheme is dark: ground `#151A21`, cards `#1C232C`) and one for **light** surfaces (darker, ground `#FFFFFF`, alternate `#F4F6F8`). Computed here: the dark value was searched (by lightness, fixed hue/saturation) for the darkest lightness whose contrast on the card colour is >= 6.0 (so it passes WCAG AA as **text or icon** colour with margin); the light value for the lightest lightness whose contrast on white is >= 5.0 (>= 4.5 on `#F4F6F8` too). `text on it` is the better of `#0B1016` or `#FFFFFF` on the accent as a button fill. Green is the AndroKern brand pair, kept exactly from `docs/XFCE-THEMES.md` (`#3DDC97` / `#0B7A52`). Ratios are WCAG 2.x contrast ratios.
+
+| id | title | libadwaita stock accent | dark accent | vs `#151A21` | vs card `#1C232C` | text on it | ratio | light accent | vs `#FFFFFF` | vs `#F4F6F8` | text on it | ratio |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `green` | Green (AndroKern) | green | `#3DDC97` | 9.89 | 8.96 | `#0B1016` | 10.80 | `#0B7A52` | 5.36 | 4.95 | `#FFFFFF` | 5.36 |
+| `blue` | Blue | blue | `#5DA3F2` | 6.65 | 6.02 | `#0B1016` | 7.26 | `#116DD7` | 5.01 | 4.62 | `#FFFFFF` | 5.01 |
+| `teal` | Teal | teal | `#14B1B3` | 6.63 | 6.01 | `#0B1016` | 7.25 | `#0E7B7D` | 5.06 | 4.67 | `#FFFFFF` | 5.06 |
+| `indigo` | Indigo | blue | `#9797F0` | 6.66 | 6.03 | `#0B1016` | 7.27 | `#5D5DE8` | 5.00 | 4.62 | `#FFFFFF` | 5.00 |
+| `purple` | Purple | purple | `#BC8BE6` | 6.64 | 6.01 | `#0B1016` | 7.25 | `#9548D8` | 5.00 | 4.62 | `#FFFFFF` | 5.00 |
+| `pink` | Pink | pink | `#E87CB2` | 6.62 | 6.00 | `#0B1016` | 7.23 | `#CF257A` | 5.00 | 4.62 | `#FFFFFF` | 5.00 |
+| `red` | Red | red | `#F07F77` | 6.66 | 6.04 | `#0B1016` | 7.28 | `#D82518` | 5.00 | 4.62 | `#FFFFFF` | 5.00 |
+| `orange` | Orange | orange | `#F48032` | 6.64 | 6.02 | `#0B1016` | 7.26 | `#B84F0A` | 5.05 | 4.66 | `#FFFFFF` | 5.05 |
+| `amber` | Amber | yellow | `#D49305` | 6.64 | 6.01 | `#0B1016` | 7.25 | `#946604` | 5.05 | 4.66 | `#FFFFFF` | 5.05 |
+| `slate` | Slate | slate | `#91A2B2` | 6.67 | 6.04 | `#0B1016` | 7.29 | `#5D7186` | 5.03 | 4.65 | `#FFFFFF` | 5.03 |
+
+
+Libadwaita's nine **stock accents** (`src/adw-accent-color.c` of 1.7.6-1~deb13u1 `[V]`: blue `#3584e4`, teal `#2190a4`, green `#3a944a`, yellow `#c88800`, orange `#ed5b00`, red `#e62d42`, pink `#d56199`, purple `#9141ac`, slate `#6f8396`) are what GSettings `accent-color` / `ADW_DEBUG_ACCENT_COLOR` can express, and `adw_accent_color_nearest_from_rgba()` maps any custom colour to the nearest of them. Their contrast (computed here) is poor for our uses: against white 3.01 (yellow) to 5.91 (purple), only purple reaches 4.5 (blue 3.77, teal 3.76, green 3.81, orange 3.44, red 4.36, pink 3.50, slate 3.92); against the dark card `#1C232C` only yellow 5.26, orange 4.60 and pink 4.52 reach 4.5 (blue 4.20, teal 4.22, green 4.16, slate 4.04, red 3.63, purple 2.68). White text on a stock-accent fill passes 4.5 only for purple. That is why our tuned pairs above (all >= 4.5, dark >= 6.0) drive the recolour block, while the stock name (column 3) is passed to libadwaita only so that its own widgets pick the nearest preset.
+
+**Rules for accents:** (1) one hex per scheme: `dark accent` on dark, `light accent` on light (the engine picks by the resolved appearance); (2) text colour on an accent-filled control is the `text on it` column; (3) a custom hex is allowed (spec `look.accent=#RRGGBB`): the engine should **check contrast** against the surface and, if < 4.5, nudge the lightness (the search used above is 20 lines); (4) accent mode per option (`free`, `adw-only`, `fixed`): packaged skins (Orchis, Arc, Greybird, Breeze, Yaru, Colloid, WhiteSur) are `adw-only` (their GTK 3 colours are compiled in; only libadwaita apps and the panel highlight follow), overlays are `free`.
+
+Suggested `catalog/looks/accents.conf` lines (format `accent=<id>|<name>|<#hex dark>|<libadwaita name>`; the light hex goes in a second field if the engine adds one): `accent=green|Green|#3DDC97|green` (light `#0B7A52`), `accent=blue|Blue|#5DA3F2|blue` (`#116DD7`), `accent=teal|Teal|#14B1B3|teal` (`#0E7B7D`), `accent=indigo|Indigo|#9797F0|blue` (`#5D5DE8`), `accent=purple|Purple|#BC8BE6|purple` (`#9548D8`), `accent=pink|Pink|#E87CB2|pink` (`#CF257A`), `accent=red|Red|#F07F77|red` (`#D82518`), `accent=orange|Orange|#F48032|orange` (`#B84F0A`), `accent=amber|Amber|#D49305|yellow` (`#946604`), `accent=slate|Slate|#91A2B2|slate` (`#5D7186`).
+
+---
+
+## 10. Appearance modes
+
+| id | title | behaviour | mechanism | status |
+|---|---|---|---|---|
+| `dark` | Dark | scheme `dark` everywhere | generated GTK 3 theme dark variant (or `-Dark` of a packaged skin), libadwaita `color-scheme=prefer-dark` (GSettings keyfile) or `ADW_DEBUG_COLOR_SCHEME=prefer-dark`, panel `dark-mode=true`, xfce4-terminal dark scheme, compositor `chrome scheme=dark`, Firefox dark | libadwaita 1.7.6 honours the colour scheme and the env var without a portal (`docs/XFCE-THEMES.md` 5.2, `[V]` from source); the rest desk-checked |
+| `light` | Light | mirror of the above | same | same |
+| `auto-system` | Follow Android (default for new setups is `dark` per spec) | the app resolves `Configuration.uiMode & UI_MODE_NIGHT_MASK` and passes `setAppearance(auto, systemIsDark)`; the engine sends the resolved `scheme` to the guest and the compositor | spec sections 1 and 4.2 | switching live: GTK 3 theme change is live only if a settings source notifies (`GSETTINGS_BACKEND=keyfile` monitor; spec 10); libadwaita colour scheme live; Firefox and panel need a restart: **UNVERIFIED on device** |
+| `auto-schedule` | Light by day, dark at night | fixed times (e.g. 07:00 / 19:00) or sunrise/sunset from the phone's location; decided by the Android app (timer or alarm), the guest only receives `scheme` | no new guest mechanism | **not in the spec**; cheap, optional |
+| `high-contrast` | High contrast | black/white/yellow palette (`#000000` `#FFFFFF` accent `#FFD600`), border 3 px, focus ring 3 px, larger targets (panel 64, cursor 48, font 13) | `ADW_DEBUG_HIGH_CONTRAST=1` + the look's colour block for libadwaita (`docs/XFCE-THEMES.md` 5.2, `[V]` from source), generated overlay for GTK 3, chrome style `high-contrast`; only terminal schemes with weakest ANSI >= 4.5 (section 8) | libadwaita part verified; Firefox needs a preference (`ui.useAccessibilityTheme`, UNVERIFIED) |
+
+Accessibility values that are not areas (store as `look.*` values): **text size** S 90 % / M 100 / L 115 / XL 130 (UI font size and `Xft.dpi`; large text above `Xft/DPI` 120 combined with fractional app scale is UNVERIFIED), **touch size** S/M/L = panel 48/56/64 px, **cursor size** (section 3.2), **reduce motion** = GTK `gtk-enable-animations=false` in `settings.ini` (a documented GTK setting; not verified on our desktop), **colour-blind friendly accents**: prefer blue/orange/purple; avoid red/green pairs as the only signal (a UI rule, no package).
+
+Which themes have only one scheme (`forces.appearance`): Nordic, Dracula, Nord-style overlays with a dark base, Layan/Graphite dark variants are separate dirs; Orchis, Colloid, WhiteSur, Fluent, Qogir, Arc, Breeze, Yaru, Greybird have both (Greybird-dark has no `gtk-4.0` folder: the libadwaita block carries the colours); Adwaita and the overlays have both.
+
+---
+
+## 11. Combos that clash (rules for the engine)
+
+`R` = refuse (`conflicts`), `A` = auto-fix, `W` = warn and allow. Evidence is in the sections cited or measured above.
+
+| # | rule | action | why |
+|---|---|---|---|
+| 1 | GTK option is **dark-only** (Nordic, Dracula) and appearance = light | `A` set appearance to dark (`forces.appearance`) and grey out light while selected | no light variant exists (section 1) |
+| 2 | GTK 3 theme dark but libadwaita scheme light, or the reverse | `A` derive every scheme switch (GTK 3 name, libadwaita `color-scheme`, `gtk-application-prefer-dark-theme`, panel `dark-mode`, chrome `scheme`, terminal) from the one resolved `scheme` | half the apps would be dark (`docs/XFCE-THEMES.md` 11) |
+| 3 | **Icon theme x dark/light GTK theme**: icon sets with fixed-colour symbolic or dark-line art on the wrong surface (Numix is built for dark panels, elementary / Tela / Colloid / WhiteSur / Papirus ship separate `-Dark`/`-Light` or `-dark`/`-light` dirs) | `A` pick the variant by scheme: Papirus -> `Papirus-Dark` / `Papirus-Light`; Tela -> `Tela-dark` / `Tela`; Colloid -> `Colloid-Dark` / `Colloid-Light`; WhiteSur -> `WhiteSur-dark` / `WhiteSur`/`-light`; Breeze -> `breeze-dark` / `breeze`; Numix -> `Numix` (dark) / `Numix-Light`; elementary has one set: `W` on dark | variants verified in the .deb / build outputs (sections 2.1) |
+| 4 | Any non-Adwaita icon theme with libadwaita apps | `A` always write a composite `AndroKern-<icons>` with `Inherits=<chosen>,Adwaita,AdwaitaLegacy,hicolor` | libadwaita uses `-symbolic` icons that other themes lack |
+| 5 | **Cursor on dark/light**: white-outlined black cursors vanish on black/dark-blue desktops only if the outline is missing; variant pairs exist: Bibata Modern-Classic (black) vs Modern-Ice (white), Breeze vs Breeze_Light, Phinger dark vs light, DMZ-Black vs DMZ-White, macOS vs macOS-White | `A` default the variant to the scheme (white on dark, black on light); `W` if the user forces the opposite | measured file lists (section 3); outline widths not verified |
+| 6 | **Cursor size** not in the theme's nominal sizes (DMZ 24/32/48 only, Chameleon 24 only, Adwaita no 64) | `A` pick the nearest larger nominal size; `W` if the requested size exceeds the largest (DMZ 48) | section 3.2 |
+| 7 | `-Compact` / `-compact` GTK variants (Orchis, Fluent, Greybird) with touch sizes | `R` | shrinks paddings below 48 dp (`docs/XFCE-THEMES.md` 11) |
+| 8 | Panel `size` below 40 px on a touch device (`classic-top` 26, `top-bar-dock` 32) | `A` clamp to 40 (S 48 for the main bar) | touch minimum |
+| 9 | Layouts with `tasklist` / `docklike` / `pager` (`taskbar-*`, `chromeos-shelf`, `classic-top`, `top-bar-dock` with docklike) | `W` "running apps are not shown yet" until `zwlr_foreign_toplevel_manager_v1` exists | `docs/PHASE9-LXQT.md` 3 |
+| 10 | `button.side` differs from `gtk-decoration-layout` | `A` write both from one value | SSD terminal vs CSD GTK headers would disagree (`docs/XFCE-THEMES.md` 11) |
+| 11 | Panel opacity < 90 % over a wallpaper | `A` clamp to 90 | no blur in the compositor |
+| 12 | UI font from **contrib/non-free** (IBM Plex via `fonts-ibm-plex`, Ubuntu `fonts-ubuntu`) with only `main` enabled | `A` hide the apt option; IBM Plex offered via the GitHub asset instead; Ubuntu not offered | section 4 |
+| 13 | The user has p10k (MesloLGS NF) as terminal font | `A` a look never changes the terminal **font**, only colours | `docs/XFCE-THEMES.md` section 1 |
+| 14 | Appearance `high-contrast` with a scheme whose weakest ANSI < 4.5 (Solarized, Gruvbox, Latte, Tango, Monokai, AndroKern Light, GitHub Light, Nord 3.1) | `A` switch to a passing scheme; `W` otherwise | section 8 measurements |
+| 15 | Solarized (fg:bg 4.7 dark, 4.1 light), Gruvbox/Latte/Tango low ANSI contrast | `W` badge "low contrast" | section 8 |
+| 16 | Accent < 4.5:1 on the surface | `A` use the tuned dark/light pair; nudge custom hexes | section 9 |
+| 17 | Skin theme without `gtk-4.0` (Greybird-dark, Numix) | `A` always apply the libadwaita block (it carries the colours) | section 1 |
+| 18 | Packaged skin + accent colour | `W` accent recolours only libadwaita apps and the panel highlight (`accent=adw-only`) | skin GTK 3 colours are compiled in |
+| 19 | `Dock` style (light Orchis + elementary icons) with dark appearance | `W` elementary icons are light-oriented; use Orchis-Dark + Adwaita icons | section 2 (elementary has one set) |
+| 20 | Any option whose upstream is **archived** (catppuccin/gtk, Fausto-Korpsvart/*, adapta) as a hard dependency | `R` (catalog policy: use the overlay palette) | section 1 |
+| 21 | Option with **no licence** (`rtl88-Themes`, i.e. Kripton) | `R` | cannot be redistributed or mirrored |
+| 22 | `chrome.radius`/`shadow` on a low-end GPU or High contrast | `A` force 0 | cost notes (`docs/PHASE9-CHROME.md`) |
+| 23 | Large icon/cursor themes (Papirus 187 MB, Bibata via Debian 178 MB, Flat Remix all colours 936 MB, Qogir icons 314 MB) selected with < 400 MB free (200 MB preflight + size) | `R` with "needs X MB, free Y MB"; prefer GitHub single-variant archives over Debian packages for Bibata | spec 4.2 preflight |
+| 24 | CJK text in a UI font without CJK coverage (Inter, Roboto, Lato, Open Sans, Cantarell, Source Sans) | `W` fallback needs `fonts-noto-cjk` (56.7 MB dl / 91.2 MB disk `[V-apt]`), not part of the add-on | |
+| 25 | Two options of one area that share package dependencies (Orchis + Arc both pull `gnome-themes-extra`, `gnome-themes-extra-data`, `gtk2-engines-murrine`, `gtk2-engines-pixbuf`, ~1.9 MB) | none: count once in the running total | `docs/XFCE-THEMES.md` section 10 |
+
+---
+
+## 12. Preset bundles mapped onto the options
+
+Column cells are option ids from the tables above. "Added" = disk MB / download MB over the add-on v14 core (core = `sassc`, `gsettings-desktop-schemas`, `adwaita-icon-theme-legacy`, `fonts-inter`, `fonts-jetbrains-mono`, `xfce4-whiskermenu-plugin`, see spec 9). Package lists give what apt must install; shared packages counted once.
+
+| preset | appearance | accent (dark / light hex) | gtk | icons | cursor (size) | UI font | mono | panel | chrome | wallpaper | terminal | touch | added disk / dl | apt packages / downloads |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **AndroKern Dark** | dark | green `#3DDC97` | `adwaita-recolour` (androkern palette) | `adwaita` | `adwaita` (32) | `inter` 11 | `jetbrains-mono` 11 | `bottom-bar` | `androkern` | `androkern` | `androkern-dark` | M | 0 / 0 | none (core) |
+| **AndroKern Light** | light | green `#0B7A52` | `adwaita-recolour` | `adwaita` | `adwaita` (32) | `inter` | `jetbrains-mono` | `bottom-bar` | `androkern` | `androkern-light` | `androkern-light` | M | 0 / 0 | none |
+| **Material** | light | blue `#116DD7` | `orchis` (Orchis-Light) | `adwaita` | `adwaita` (32) | `roboto` 11 | `jetbrains-mono` | `bottom-bar` | `material` | `material-wave` | `github-light` (closest verified; the look used a Material palette) | M | 21.0 / 3.8 | `orchis-gtk-theme` + `gnome-themes-extra` bundle + `fonts-roboto-unhinted` |
+| **Dock** (macOS-like) | light | blue `#116DD7` | `orchis` (Orchis-Light) | `elementary` | `adwaita` (32) | `inter` | `jetbrains-mono` | `top-bar-dock` | `mac` | `sunrise` | `github-light` | M | 49.4 / 4.2 | `orchis-gtk-theme` + bundle + `elementary-icon-theme` (+ `xfce4-docklike-plugin` optional 0.5 / 0.1) |
+| **Taskbar** (Windows-like) | light | blue `#116DD7` | `arc` (Arc) | `adwaita` | `adwaita` (32) | `open-sans` 11 | `jetbrains-mono` | `taskbar-centered` | `windows` | `ocean` | Campbell (not verified here; or `github-dark`) | M | 13.1 / 2.1 | `arc-theme` + bundle + `fonts-open-sans` |
+| **Nord** | dark | custom `#88C0D0` (stock nearest: slate) | `adwaita-recolour` (nord palette) | `adwaita` | `adwaita` (32) | `inter` | `jetbrains-mono` | `bottom-bar` | `androkern` | `nord` | `nord` | M | 0 / 0 | none (overlay) |
+| **Mocha** | dark | custom `#CBA6F7` (stock nearest: purple) | `adwaita-recolour` (catppuccin mocha) | `adwaita` | `adwaita` (32) | `inter` | `jetbrains-mono` | `bottom-bar` (pill: length 70 %, centred) | `androkern` | `mocha` | `catppuccin-mocha` | M | 0 / 0 | none (overlay) |
+| **Classic** | light | blue `#116DD7` | `greybird` | `tango` | `adwaita` (32) | `dejavu-sans` | `dejavu-mono` | `classic-top` | `classic` | `slate` | `tango` | M | 5.4 / 0.6 | `greybird-gtk-theme` |
+| **High contrast** | high-contrast (dark) | custom `#FFD600` | `adwaita-recolour:high-contrast` (palette `#000000 #FFFFFF #FFD600`) | `adwaita` | `adwaita` (48) | `inter` 13 | `jetbrains-mono` 13 | `bottom-bar` (64 px) | `high-contrast` | `solid-dark` | `androkern-dark` (weakest ANSI 7.7) | L | 0 / 0 | none |
+| **Tablet XL** | dark | green `#3DDC97` | `adwaita-recolour` | `adwaita` | `adwaita` (48) | `inter` 13 | `jetbrains-mono` 13 | `tablet-xl` | `tablet-xl` | `slate` | `androkern-dark` | L | 0 / 0 | none |
+
+Extra example presets the new options make cheap (not in `docs/XFCE-THEMES.md`): **Gruvbox** (overlay `gruvbox`, terminal `gruvbox-dark`, wallpaper `forest`, 0 MB), **Dracula** (overlay `dracula-overlay`, terminal `dracula`, wallpaper `dusk`, 0 MB), **Breeze** (`breeze` GTK + `breeze-icons` + `breeze` cursor + wallpaper `ocean`: 1.5 + 59.7 + 30.5 = 91.7 MB disk / 5.3 MB dl), **macOS Pro** (`whitesur` + `whitesur-icons` + `macos` cursor + `mac` chrome: about 21.9 + 103.6 + 20.8 = 146 MB disk / 8.6 MB dl, CI-built archives), **Papirus Dark** (adwaita-recolour dark + `papirus`: 187.4 MB disk / 22.6 MB dl).
+
+---
+
+## 13. Disk cost: preinstall everything vs on demand
+
+Sizes are on-disk MB (`Installed-Size` / measured `du`) and download MB, **popular sets only, packages shared between options counted once**, items already in the add-on excluded.
+
+| area | options counted | disk MB | download MB |
+|---|---|---|---|
+| GTK | Orchis 12.9, Arc 8.4, Greybird 5.4, Breeze 1.5, Colloid 11.8 (full measured build; 2 variants ~8.5), WhiteSur 21.9, shared `gnome-themes-extra` bundle 1.9; overlay palettes 0 on the guest (about 0.2 MB each inside the APK) | **63.8** | **3.0** |
+| Icons | Papirus 187.4, Tela 84, Numix 49.4, elementary 34.6, Breeze 59.7, Colloid 93.4, WhiteSur 103.6, Suru 14.4 | **626.5** | **47.2** |
+| Cursors | DMZ 3.6, Bibata Modern-Classic + Ice 55.2, Breeze 30.5, Phinger (dark + light) 37.7 | **127.0** | **6.8** |
+| Fonts | UI: Roboto 6.2, Open Sans 2.8, Cantarell 0.2, Lato 11.6, Source Sans 3 3.9; mono: Fira Code 2.9, Cascadia Code 14.5, Hack 2.5 | **44.6** | **11.7** |
+| Panels | docklike 0.5 (everything else is core or whiskermenu in the add-on) | 0.5 | 0.1 |
+| **Subtotal, all popular options preinstalled** | | **862** | **69** |
+| + Noto Color Emoji | | +11.0 | +10.1 |
+| + wallpaper packs (`debian-art`, `budgie-backgrounds`, `phosh-wallpapers`) | | +35.9 | +24.0 |
+| + `fonts-noto-cjk` if offered | | +91.2 | +56.7 |
+| **Everything** (without CJK) | | **~909** | **~103** |
+
+**Preinstalling all popular options costs about 0.9 GB on disk** (the add-on itself is ~600-850 MB), driven by icon themes (73 % of the total). That is not acceptable for a phone; **download on select** instead: the download sizes are tiny (a few MB; whole Orchis is 0.22 MB) and Debian's mirror is fast, only the on-disk size matters.
+
+Typical user (one pick per area): a *Dock*-like selection costs 49.4 MB disk / 4.2 MB download (section 12); the heaviest realistic selection (Papirus + Bibata + WhiteSur GTK) is 187.4 + 27.6 + 21.9 = 237 MB disk / 25 MB download.
+
+### 13.1 Which few options to ship pre-installed (instant live preview)
+
+Criteria: a real alternative in a popular area, <= ~4 MB on disk, no new dependency, no component other than `main`.
+
+| tier | content | disk MB | dl MB | why |
+|---|---|---|---|---|
+| **Tier 0 (add-on v14 core, as in the spec)** | `sassc` 0.1 + `libsass1` 2.4, `gsettings-desktop-schemas` 5.7, `adwaita-icon-theme-legacy` 3.1, `fonts-inter` 21.3, `fonts-jetbrains-mono` 7.5, `xfce4-whiskermenu-plugin` 1.1 (sizes `[V-apt]`) | ~41.1 | ~8.9 | the default look and all overlay palettes (Dark, Light, Nord, Dracula, Catppuccin, Gruvbox, High contrast) work offline; Adwaita icons/cursor, Noto/DejaVu fonts, Tango already present |
+| **Tier 0+ (recommended small add: instant previews of the most popular alternatives)** | `fonts-cantarell` 0.2, `fonts-open-sans` 2.8, `fonts-hack` 2.5, `fonts-firacode` 2.9, `breeze-gtk-theme` 1.5, `dmz-cursor-theme` 3.6 | **13.5** | **4.2** | UI font x2, mono font x2, a second skin GTK theme and a second cursor available without any download, for 13.5 MB |
+| Tier 1 (download on select, show size) | everything else: Orchis 12.9, Arc 8.4, Greybird 5.4, Colloid, WhiteSur, all icon themes, Bibata/Phinger cursors, Roboto, Lato, Source Sans, Cascadia, Noto Color Emoji, wallpaper packs, panel plugins | from 1.5 to 187 each | 0.2 to 22.6 each | shown on the card before selection; apt can report the exact figure with `apt-get -s install <pkgs>` ("Need to get X kB", "After this operation, Y kB"), which the engine can use instead of these tables |
+
+Unselected options that were downloaded for a preview are best removed on Done (spec `removable()` / `remove()`), and the apt cache (`/var/cache/apt/archives`) cleaned after each install (`apt-get clean`) so a preview costs its on-disk size only temporarily.
+
+---
+
+## 14. Engine ingest table (popular + key extras)
+
+`pkg` = Debian packages to install, `dl` = pinned download `url|sha256|bytes|guest-dir` (the spec grammar allows only `.tar.gz`/`.tar.xz`; **`.tar.bz2` (Phinger) must be re-packed**; `ci` = our CI builds a `tar.xz` from the pinned source tag in 1.4/2.1 and the catalog line is filled with that file's sha256), `ovl` = overlay (no install). Licence is the data licence; sizes are `download.mb` / `disk.mb` from the tables above.
+
+```
+# gtk (file order = rank)
+gtk adwaita              base      0 / 0        LGPL-2.1-or-later
+gtk adwaita-recolour     ovl       0 / 0.2      LGPL-2.1-or-later (derived) + GPL-3.0-or-later
+gtk orchis               pkg=orchis-gtk-theme,gnome-themes-extra,gnome-themes-extra-data,gtk2-engines-murrine,gtk2-engines-pixbuf   1.4 / 14.8   GPL-3.0-or-later
+gtk arc                  pkg=arc-theme,gnome-themes-extra,gnome-themes-extra-data,gtk2-engines-murrine,gtk2-engines-pixbuf         1.5 / 10.3   GPL-3.0-or-later
+gtk catppuccin|nord|dracula-overlay|gruvbox   ovl   0 / 0.2 each   MIT palettes
+gtk greybird             pkg=greybird-gtk-theme    0.6 / 5.4    GPL-2.0-or-later OR CC-BY-SA-3.0-or-later
+gtk breeze               pkg=breeze-gtk-theme      0.2 / 1.5    LGPL-2.1-or-later
+gtk colloid              ci (tag 2026-08-08, sha256 of source in 1.4)   0.17 / 11.8   GPL-3.0
+gtk whitesur             ci (tag 2026-09-10)       0.32 / 21.9   MIT
+gtk fluent|graphite|qogir|sweet|nordic|yaru  extras (see 1.1)
+# icons
+icons adwaita            base (+ pkg=adwaita-icon-theme-legacy in core)    0 / 0
+icons papirus            pkg=papirus-icon-theme    22.6 / 187.4  GPL-3.0-only
+icons tela               ci (tag 2026-07-07)       3.6 / 84      GPL-3.0
+icons numix              pkg=numix-icon-theme      1.9 / 49.4    GPL-3.0-or-later
+icons elementary         pkg=elementary-icon-theme 2.8 / 34.6    GPL-3.0-or-later
+icons breeze             pkg=kf6-breeze-icon-theme 3.9 / 59.7    LGPL-2.1-or-later
+icons tango              base                      0 / 0
+icons colloid            ci (tag 2026-08-10)       4.5 / 93.4    GPL-3.0
+icons whitesur           ci (tag 2026-09-10)       5.6 / 103.6   GPL-3.0
+icons suru               pkg=suru-icon-theme       2.3 / 14.4    CC-BY-SA-3.0 OR GPL-3
+# cursor (sizes S 24 / M 32 / L 48 / XL 64 / XXL 96)
+cursor adwaita           base                      0 / 0
+cursor dmz-white|dmz-black   pkg=dmz-cursor-theme  0.19 / 3.6    CC-BY-SA-3.0
+cursor bibata-classic    dl=https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Classic.tar.xz|7d3495864e5bbef02f5e77de760b2905903b63c71495a78ef6306d19a3b556d8|1767748|/usr/share/icons   1.8 / 27.6   GPL-3.0
+cursor bibata-ice        dl=https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Ice.tar.xz|a68cae60c4dc706350e194ebc91c5fe48bc7bc9d59e119555834a2a7ee5078ef|1701468|/usr/share/icons   1.7 / 27.6   GPL-3.0
+cursor breeze            pkg=breeze-cursor-theme   1.2 / 30.5    GPL-2.0-or-later
+cursor phinger           ci re-pack of phinger-cursors-variants.tar.bz2 (source sha256 46d4cfc30a38c19cada3339027b5a78f7b0bf74f3220eba7001c4fdd9d5a6e56, 1922305 B)   1.9 / 37.7 (2 variants)   CC-BY-SA-4.0
+cursor macos-white       dl=https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS-White.tar.xz|3d2f731ade1828d73b19681db9afc62e6f8d059185e870edda64f8bedb783856|2721420|/usr/share/icons   2.7 / 20.8   GPL-3.0
+# font (UI)
+font noto-sans base | dejavu-sans base | inter pkg=fonts-inter (core) | roboto pkg=fonts-roboto-unhinted 2.4 / 6.2 | open-sans pkg=fonts-open-sans 0.6 / 2.8 | cantarell pkg=fonts-cantarell 0.1 / 0.2 | lato pkg=fonts-lato 2.8 / 11.6 | source-sans pkg=fonts-adobe-sourcesans3 1.4 / 3.9
+# mono
+mono dejavu-mono base | noto-mono base | jetbrains-mono pkg=fonts-jetbrains-mono (core) | fira-code pkg=fonts-firacode 1.5 / 2.9 | cascadia-code pkg=fonts-cascadia-code 1.3 / 14.5 | hack pkg=fonts-hack 1.6 / 2.5
+# emoji: noto-color-emoji pkg=fonts-noto-color-emoji 10.1 / 11.0
+# panel: bottom-bar taskbar-centered top-bar-dock gnome-top classic-top minimal-bar tablet-xl (pkg=xfce4-whiskermenu-plugin core); docklike optional pkg=xfce4-docklike-plugin 0.1 / 0.5
+# chrome: androkern windows mac gnome material flat-thin classic tablet-xl high-contrast (keys in section 6)
+# wallpaper: generated androkern androkern-light aurora dusk ocean forest sunrise slate nord; packs pkg=desktop-base | budgie-backgrounds | phosh-wallpapers
+# terminal: androkern-dark androkern-light nord dracula catppuccin-mocha catppuccin-latte gruvbox-dark solarized-dark one-dark tokyo-night github-dark tango (palettes in section 8)
+```
+
+Notes for the engine: (a) the `pattern` kind `hex` used by the AndroKern wallpapers is **not** in the spec's list (`dots|waves|grid`); add it or ship those two as fixed files; (b) the spec's panel option `taskbar-centered` equals `taskbar-centered` here; `bottom-bar` has a `pill` variant (length 70 %) modelled as a value, not an option; (c) accent hex pairs need a light field in `accents.conf`; (d) `chrome` ids in the spec (`androkern`, `flat`, `mac`, `windows`, `classic`, `high-contrast`) map to: `flat` = `flat-thin`; the others keep their names; `gnome`, `material`, `tablet-xl` are new; (e) `font` ids in the spec are covered (inter, noto-sans, roboto, open-sans, dejavu-sans, cantarell) and `lato`, `source-sans` are added; (f) cursor ids `dmz-white`/`dmz-black` match.
+
+---
+
+## 15. Summary: recommended popular set per area
+
+| area | popular set (rank order) | pre-installed | needs download | worst-case size shown |
+|---|---|---|---|---|
+| GTK | adwaita, adwaita-recolour, orchis, arc, catppuccin, nord, dracula, gruvbox, greybird, breeze, colloid, whitesur | adwaita + overlays (+ breeze with Tier 0+) | orchis 12.9, arc 8.4, greybird 5.4, colloid 11.8, whitesur 21.9 | 21.9 MB |
+| Icons | adwaita, papirus, tela, numix, elementary, breeze, tango, colloid, whitesur, suru | adwaita, tango | papirus **187**, whitesur 104, colloid 93, tela 84, breeze 60, numix 49, elementary 35, suru 14 | 187.4 MB |
+| Cursors | adwaita, dmz, bibata, breeze, phinger (+macos extra) | adwaita (dmz with Tier 0+) | bibata 27.6, breeze 30.5, phinger 18.8 each | 30.5 MB |
+| UI fonts | noto-sans, dejavu-sans, inter, roboto, open-sans, cantarell, lato, source-sans | noto, dejavu, inter (core), cantarell/open-sans with Tier 0+ | roboto 6.2, lato 11.6, source-sans 3.9 | 11.6 MB |
+| Mono fonts | dejavu-mono, noto-mono, jetbrains-mono, fira-code, cascadia-code, hack | dejavu, noto mono, jetbrains (core), fira/hack with Tier 0+ | cascadia 14.5 | 14.5 MB |
+| Emoji | noto-color-emoji | no | 11.0 | 11.0 MB |
+| Panels | bottom-bar, taskbar-centered, top-bar-dock, gnome-top, classic-top, minimal-bar, tablet-xl | all (whiskermenu in core) | docklike 0.5 optional | 0.5 MB |
+| Chrome | androkern, windows, mac, gnome, material, flat-thin, classic, tablet-xl, high-contrast | data | none | 0 |
+| Wallpapers | 9 generated (androkern, androkern-light, aurora, dusk, ocean, forest, sunrise, slate, nord) + packs debian-art, budgie-backgrounds, phosh-wallpapers | generated | packs 21.8 / 12.2 / 1.9 | 21.8 MB |
+| Terminal | androkern-dark, androkern-light, nord, dracula, catppuccin-mocha, catppuccin-latte, gruvbox-dark, solarized-dark, one-dark, tokyo-night, github-dark, tango | data | none | 0 |
+| Accents | green, blue, teal, indigo, purple, pink, red, orange, amber, slate (dark/light pairs, all >= 4.5:1) | data | none | 0 |
+| Appearance | dark, light, auto-system (+ auto-schedule, high-contrast) | data | none | 0 |
+
+### Assumptions and unverified items to review
+
+1. **Sizes are Debian arm64 `Installed-Size` / `.deb` figures taken on 2026-12-16**; point releases may change them slightly; `apt-get -s` at runtime is the authority. GitHub "prebuilt" sizes for `gh-built` rows are **x86_64 host builds with sassc 3.6.1** (output is architecture independent) of the pinned tags, `du` on ext4; a different `install.sh` flag set changes them. Nothing was built from the Debian rows (their sizes are from the index and from unpacked .debs).
+2. **Not measured:** Mojave, Materia build sizes; Tela colour variants beyond the default; Source Code Pro, IBM Plex, Twemoji and OpenMoji font assets; rendering of any wallpaper SVG; any behaviour on a device.
+3. **UNVERIFIED claims flagged inline:** left/right panel position strings, `docklike` protocol use, SNI tray under our bus, folder-colour overriding through a composite icon theme, DMZ outline variants, Capitaine licence, Monokai/Tango palette licences, macOS-cursor trademark risk, live switching of GTK 3 on Wayland without a settings daemon.
+4. Popularity evidence mixes GitHub stars (primary) and Debian popcon (secondary, biased: for example `breeze-gtk-theme` 34,846 installs come from Plasma, not from choice).
+5. Colour palettes: Nord, Catppuccin Mocha and the AndroKern ones are official/our own; Catppuccin Latte's order of ANSI black/white is from memory of the official mapping and **differs from the aggregator**; verify against `catppuccin/catppuccin` before shipping.
+6. The `Tango (Dark)` palette uses GNOME's well-known values (`#2E3436` background), not the aggregator's variant with a black background.
+7. Debian trixie ships Roboto 2 (2017); Debian forky has 3.016.
+
+Reproduction commands used: `curl https://deb.debian.org/debian/dists/trixie/{main,contrib,non-free}/binary-arm64/Packages.xz`, `curl https://sources.debian.org/data/main/<prefix>/<source>/<version>/debian/copyright`, `curl https://popcon.debian.org/all-popcon-results.txt.gz`, `gh api repos/<owner>/<repo>` (stars, pushed_at, archived, license), `gh api repos/<owner>/<repo>/releases/latest`, `dpkg-deb -x|-c`, upstream `install.sh` with `sassc` on PATH, `sha256sum`, and a 40-line Python WCAG contrast script for sections 8 and 9.

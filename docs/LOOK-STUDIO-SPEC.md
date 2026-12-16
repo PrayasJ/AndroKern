@@ -1,273 +1,225 @@
-# Look Studio: engine, catalog, guest contract (spec v1)
+# Look Studio: engine, catalog, guest contract (spec v1.1)
 
-Status: **contract for the three builders** (engine = this document's author; Compose UI = `app/.../setup/look/**`; compositor chrome = `compositor/src/**`).
-Sections 1-9 are decided and implemented in `installer/` + `catalog/looks/` + `runtime/session/androkern-look`; section 10 is the research on live apply
-(what was verified here and what only a device can answer). Facts about the themes come from `docs/XFCE-THEMES.md`; option research from `docs/LOOK-OPTIONS.md` when it exists.
+Status: **implemented** in `installer/.../look/`, `installer/.../catalog/Looks.kt`, `catalog/looks/`, `runtime/session/androkern-look` and `app/.../setup/look/LookController.kt`. Contract for the three builders: engine (this document), Compose UI (`app/.../setup/look/**`), compositor chrome (`compositor/src/**`, `docs/PHASE9-CHROME.md`).
+Option research and sizes: `docs/LOOK-OPTIONS.md` (verified against the trixie arm64 index). Theme facts: `docs/XFCE-THEMES.md`. Section 10 says what was verified here and what only a device can answer.
 
 ## 0. Idea in one paragraph
 
-After the base install and the desktop add-on, setup offers an optional **Make it yours** step. The user mixes options **per area** (appearance, accent, GTK theme, icons, cursor,
-fonts, panel layout, window chrome, wallpaper, terminal colours, apps) and sees each change on the **real desktop** (live apply into the running session; the compositor chrome
-through one JNI call). **Done** commits, **Skip** commits the defaults (the *AndroKern* look). Nothing is installed except the packages of the options the user actually picks.
-Existing installs are never changed silently: until `look.done`/`look.skipped` exists the guest keeps today's behaviour (no `look.conf`, nothing applied).
+After the base install and the desktop add-on, setup offers an optional **Make it yours** step. The user mixes options **per area** (appearance + accent, widgets, icons, cursor, fonts, panel, window title bars, wallpaper, terminal colours, apps) and sees each change on the **real desktop** (live apply into the running session; the compositor chrome through one JNI call). **Done** commits, **Skip** commits the defaults (the *AndroKern* look).
+**Nothing is bundled.** Only the add-on core ships the defaults; every other option's packages or pinned download are fetched **when the user selects it**, with live progress, cancel, retry and a size shown before. Everything fetched only to preview is cleaned up (cache) and, unless kept, removed again (packages).
+Existing installs are never changed silently: until `look.done` or `look.skipped` exists the guest has no `look.conf` and keeps today's desktop.
 
 ## 1. Areas
 
 | Area id | Title | What it sets | Apply | Default option |
 |---|---|---|---|---|
-| `appearance` | Light / dark | `dark`, `light`, `auto` (auto = the app's own light/dark; the UI passes the resolved value) | **live** (GTK3/4/libadwaita through GSettings, X11 clients through XSETTINGS, panel `dark-mode`) | `dark` |
-| accent (not an area, a value) | Accent colour | `look.accent=#RRGGBB` from `catalog/looks/accents.conf` or custom hex | GTK generated themes + libadwaita: **live approx, exact after app restart** (see 10) | `#3DDC97` |
-| `gtk` | Widgets (GTK theme) | `androkern` (generated, accent-aware), `adwaita` (stock), `orchis`, `arc`, `greybird`, `nordic`, `nord`, `catppuccin`, `dracula`, `gruvbox`, `high-contrast` | live for GTK3/4 (theme name change), user-CSS parts after restart | `androkern` |
-| `icons` | Icons | `adwaita`, `papirus`, `elementary`, `tango`, ... | live (GTK reloads icon theme), panel after restart of panel (done by the engine) | `adwaita` |
-| `cursor` | Cursor | `adwaita`, `dmz-white`, `dmz-black`, ... + `look.cursor.size` | live for GTK Wayland/X11 clients, rest on next start of the app | `adwaita` |
-| `font` | UI font | `inter`, `noto-sans`, `roboto`, `open-sans`, `dejavu-sans`, `cantarell` + `look.font.size` | live (GTK) | `inter` |
-| `mono` | Monospace font | `jetbrains-mono`, `dejavu-sans-mono`, `fira-code`, `hack`, `cascadia-code` + `look.mono.size` | live for xfce4-terminal (xfconf), GTK apps live | `jetbrains-mono` |
-| `panel` | Panel layout | `bottom-bar`, `top-bar-dock`, `taskbar-centered`, `classic-top` (+ touch size S/M/L = 48/56/64) | live (engine quits and restarts `xfce4-panel`, writes xfconf) | `bottom-bar` |
-| `chrome` | Window title bars | presets of the compositor-drawn bar (`androkern`, `flat`, `mac`, `windows`, `classic`, `high-contrast`) + overrides | live through `nativeSetChromeTheme` (no guest) | `androkern` |
-| `wallpaper` | Wallpaper | generated SVG gradients/patterns (no binaries) | live (xfdesktop xfconf) | `androkern` |
-| `terminal` | Terminal colours | `androkern`, `nord`, `catppuccin-mocha`, `catppuccin-latte`, `dracula`, `gruvbox-dark`, `solarized-dark`, `solarized-light`, ... | live (xfce4-terminal xfconf), shells' own theme (p10k) untouched | `androkern` |
-| `apps` | Apps | the existing `catalog/apps` (browser/editor); handled by `AddonRunner.setApps` | n/a | Firefox |
-| `desktop` | Desktop environment | `xfce` now; `lxqt` planned (`docs/PHASE9-LXQT.md`). Reserved id; no options besides `xfce` ship yet | restart desktop | `xfce` |
+| `appearance` | Light or dark | `dark`, `light`, `auto` (follows the phone; the UI passes `systemDark`) | **live** | `dark` |
+| accent (a value, not an area) | Accent colour | `look.accent=#RRGGBB`; ten catalog accents with a dark and a light hex (`accents.conf`), or any custom hex | GTK3 generated theme + panel + chrome live; **libadwaita: colour scheme live, accent after the app restarts** (10.1) | green `#3DDC97` dark / `#0B7A52` light |
+| `gtk` | Widgets (GTK theme) | `androkern` (generated), `adwaita`, `orchis`, `arc`, `greybird`, `breeze`, `nordic`, `nord`, `catppuccin`, `dracula`, `gruvbox`, `high-contrast` | **live** | `androkern` |
+| `icons` | Icons | `adwaita`, `papirus`, `elementary`, `tango`, `numix`, `breeze`, `suru`, `faenza` | live | `adwaita` |
+| `cursor` | Cursor | `adwaita`, `dmz-white`, `dmz-black`, `breeze`, `bibata-classic`, `bibata-ice`, `whiteglass` + `look.cursor.size` | live for GTK clients, other clients on their next start | `adwaita` |
+| `font` | UI font | `inter`, `noto-sans`, `roboto`, `open-sans`, `dejavu-sans`, `lato`, `source-sans`, `cantarell` + `look.font.size` | live (GTK) | `inter` |
+| `mono` | Code font | `jetbrains-mono`, `dejavu-sans-mono`, `fira-code`, `hack`, `cascadia-code` + `look.mono.size` | live (terminal through xfconf) | `jetbrains-mono` |
+| `panel` | Panel layout | `bottom-bar`, `top-bar-dock`, `taskbar-centered`, `gnome-top`, `classic-top`, `minimal-bar`, `tablet-xl`; sizes follow `touch` (S/M/L = 48/56/64) | live (panel is asked to quit, rewritten, started again) | `bottom-bar` |
+| `chrome` | Window title bars | `androkern`, `windows`, `mac`, `gnome`, `material`, `flat-thin`, `classic`, `tablet-xl`, `high-contrast` + per-key overrides | live through `nativeSetChromeTheme`; no guest | `androkern` |
+| `wallpaper` | Wallpaper | generated SVG gradients/patterns, a light and a dark variant each | live | `androkern` |
+| `terminal` | Terminal colours | `androkern` (dark+light), `nord`, `catppuccin-mocha`, `catppuccin-latte`, `dracula`, `gruvbox-dark`, `gruvbox-light`, `solarized-dark`, `solarized-light`, `one-dark`, `github-dark`, `github-light`, `tango`, `tokyo-night` | live | `androkern` |
+| `apps` | Apps | the existing `catalog/apps` choice via `AddonRunner.setApps`; not an engine area | n/a | Firefox |
+| `desktop` | Desktop | `xfce` only; the id is reserved for LXQt (`docs/PHASE9-LXQT.md`) | restart desktop | `xfce` |
 
-`touch` (`S|M|L`) is a value, not an area: panel size 48/56/64, desktop icon size, minimum control sizes in GTK3 (section 6 of `docs/XFCE-THEMES.md`). Default `M`.
+`touch` (`S|M|L`) is a value: panel 48/56/64, desktop icons 48/64/80, GTK minimum control sizes (touch CSS), L adds 2 pt to the UI font unless a size is set. Default `M`.
 
 ## 2. Catalog data (`catalog/looks/`)
 
 ```
-catalog/looks/index.conf              area=<id> lines in display order
-catalog/looks/accents.conf            accent=<id>|<name>|<#hex>|<libadwaita name>
-catalog/looks/<area>/index.conf       title= note= live=live|restart-apps|restart-desktop default=<id> option=<id> (repeated, file order = popularity rank)
-catalog/looks/<area>/<id>.conf        one option (key=value, repeated keys make lists, # comments; same grammar as catalog/apps)
-catalog/looks/data/...                files the guest needs (adwaita.scss bundle, panel layouts); listed by file= in option confs or by data.file= in index.conf
+index.conf                   area=<id> lines in display order
+accents.conf                 accent=<id>|<name>|<#hex for dark>|<libadwaita accent name>|<#hex for light>
+<area>/index.conf            title= note= live=live|restart-apps|restart-desktop default=<id> option=<id> (file order = popularity rank)
+<area>/<id>.conf             one option (key=value, repeated keys make lists)
+data/adwaita.scss            GTK 3.24 Adwaita sources in ONE file with @@placeholders@@ (tools/looks/bundle_adwaita_scss.py), LGPL-2.1-or-later
+data/panel/<id>.panel        panel layouts (one xfconf property per line)
 ```
 
-Option keys (everything but `id`, `area`, `title` optional):
+`tools/looks/gen_catalog.py` writes the option files and layouts from tables (palettes, sizes from the arm64 `Packages` index); edit the generator, then regenerate.
 
-| Key | Meaning |
+Option keys: `id area title note rank licence source swatch(2-4 #hex) package(repeated) download=url|sha256|size|guest-dir disk.mb download.mb file=src|guest-path|mode builtin=1 forces.appearance=dark|light requires/conflicts/suggests=<area>:<id> accent=free|adw-only|fixed r.<recipe key>`.
+
+* `builtin=1`: needs nothing beyond the add-on core packages (its `package=` lines, if any, are core, which a test enforces). The **default of every area is builtin**, so Skip works offline.
+* `download`: `.tar.xz`/`.tar.gz` only, https, 64-hex sha256 + size, unpacked in the guest into `/usr/share/themes`, `/usr/share/icons` or `/usr/share/fonts/truetype`. Options with a `.tar.xz` also list `xz-utils` (the guest's `tar` needs `xz`).
+* `accent`: `free` = the accent recolours the generated theme; `adw-only` = only libadwaita, the panel highlight and the chrome (a packaged skin's colours are compiled in); `fixed` = the option decides (high contrast).
+* Parser safety (tested): bad package names, non-https or non-whitelisted downloads, a `file=` outside `/opt/androkern/share/looks/`, a recipe value with `' " ` $ \` or control characters, repeated scalar keys, unknown `requires` targets, a default that is not an option: the **option is rejected as a whole**; unknown keys are ignored (forward compatible).
+
+What the catalog deliberately does **not** contain: options that need a CI-built archive (Colloid, WhiteSur, Fluent, Tela, Phinger: `docs/LOOK-OPTIONS.md` 14 `ci` rows), Debian wallpaper packs, Noto Color Emoji, `docklike`. Add them when the pinned archive exists; no code change is needed (a new `.conf`).
+
+## 3. State (`state/state.properties`; additive, **no schema bump**)
+
+| Key | Value |
 |---|---|
-| `id`, `area`, `title`, `note` | identity; `id` is `[a-z0-9-]{1,40}`, `area` must match the folder |
-| `rank` | popularity rank (1 = most popular); display order inside an area is the file order of `index.conf`, `rank` is shown as a badge only for 1-3 |
-| `licence` | SPDX-ish string of the data (themes: shown in the open-source list), `source` = project URL |
-| `swatch` | 2-4 `#RRGGBB` for the picker chip (comma separated): background, surface, text, accent |
-| `package` | Debian package (repeated). Only these are installed when the option is selected |
-| `disk.mb`, `download.mb` | numbers shown by the UI before download (installed size / download size; checked against packages.debian.org, 0 when built in) |
-| `download` | `url|sha256|size|guest-dir` pinned tarball (`.tar.gz/.tar.xz`), unpacked in the guest to `guest-dir` (must be under `/usr/share/themes`, `/usr/share/icons` or `/usr/share/fonts/truetype`); https only, sha256 + size verified by the same `Downloader` as apps |
-| `file` | `catalog-path|guest-path|mode` like add-on files; guest path under `/opt/androkern/share/looks/` |
-| `builtin` | `1` = needs nothing beyond the add-on core packages (available offline) |
-| `forces.appearance` | `dark` or `light`: the option only has that variant; selecting it moves `appearance` there, and the UI greys the other value while it is selected |
-| `requires` | `<area>:<id>` (repeated): selecting this option also selects that one |
-| `conflicts` | `<area>:<id>` (repeated): refused with a reason; the UI offers the replacement |
-| `suggests` | `<area>:<id>` (repeated): shown as "pairs well with", never forced |
-| `accent` | `free` (accent colour recolours the theme), `adw-only` (only libadwaita and the panel highlight follow), `fixed` (ignored) |
-| `r.<key>` | the **apply recipe** for the guest script (section 5); never interpreted by the host except `r.palette.*` (chrome colours) |
+| `look.<area>` | option id, for `appearance gtk icons cursor font mono panel chrome wallpaper terminal desktop`; absent = the area default |
+| `look.accent` | the chosen colour (a catalog accent's dark or light hex, or custom); absent = the theme's own default |
+| `look.touch` | `S` `M` `L` (absent = `M`) |
+| `look.font.size`, `look.mono.size`, `look.cursor.size` | integers; absent = the option's default |
+| `look.chrome.<key>` | one `chrome.v1` override (whitelisted keys, section 7) |
+| `look.done` / `look.skipped` | `1` after Done / Skip |
+| `look.installed` | sorted `area:id` list of options whose packages/downloads the engine installed |
+| `look.pkgs.<area>.<id>`, `look.files.<area>.<id>` | what was installed (packages; top-level entries unpacked into the guest), so removal works even if the catalog changes |
+| `look.preview` | `area:id` installed since the last commit/revert (candidates for "remove unless kept") |
+| `look.wanted` | an install that was interrupted or failed retryably: its partial download is kept for a resume |
+| `look.data` | timestamp of the last data sync |
 
-The whole conf of every option is copied to `/opt/androkern/share/looks/<area>/<id>.conf` in the guest (data sync, section 4.3) so the guest script needs no network and no host.
-The UI never parses these files; it uses the Kotlin API (section 4).
+Preview (uncommitted) choices live only in the engine's memory and in the guest's `applied.conf`. A kill mid-preview leaves the committed state untouched; the guest re-applies `look.conf` at the next session start. Unknown keys and unknown option ids from a newer build are preserved, never interpreted. Fixtures `addon-v14+look-done` and `addon-v14+look-skipped` in the upgrade matrix prove the add-on runner's refresh and repair leave all of it alone. The guest-side files: `~/.config/androkern/look.conf` (committed), `~/.androkern/look/` (applied set, stamps, values we wrote), `~/.local/share/themes/AndroKern-*`, `~/.local/share/androkern/looks/`.
 
-### 2.1 Safety rules (enforced by the parser, unit-tested)
+## 4. Kotlin API (`dev.androkern.installer.look`)
 
-Same policy as `catalog/apps`: https only; `download` must carry a 64-hex sha256 and a size; apt packages must match `^[a-z0-9][a-z0-9+.-]*$`; destinations are whitelisted;
-recipe values may not contain control characters, `'`, backquote, `$`, or `\`; a bad option is rejected as a whole (never half-used); unknown keys are ignored (forward compatible);
-an unknown `requires`/`conflicts` target is a catalog error. Palettes for Nord, Catppuccin, Dracula, Gruvbox are plain colour lists (MIT); we ship **our own generated Adwaita variants**
-for them (no archived upstream theme is a dependency).
+Host-tested JVM code. The UI depends on `LookEngine`, `LookCatalog`/`LookChrome` and the data classes of `LookEngine.kt`; the app-side wrapper is `app/.../setup/look/LookController.kt` (one worker thread, Compose state `progress`, `busy`, `lastResult`, `revision`).
 
-## 3. State (host, `state/state.properties`; additive, **no schema bump**)
+### 4.1 Read (cheap, no guest access, any thread)
 
-| Key | Value | Notes |
-|---|---|---|
-| `look.<area>` | option id | committed choice per area; absent = the area default. Areas: `appearance gtk icons cursor font mono panel chrome wallpaper terminal desktop` |
-| `look.accent` | `#RRGGBB` | absent = `#3DDC97` |
-| `look.touch` | `S` `M` `L` | absent = `M` |
-| `look.font.size`, `look.mono.size`, `look.cursor.size` | integer | absent = option default (11 / 11 / 32) |
-| `look.chrome.<key>` | value | override of one `chrome.v1` key (section 7); absent = the chrome preset's value |
-| `look.done` | `1` | the user pressed Done |
-| `look.skipped` | `1` | the user pressed Skip (defaults committed) |
-| `look.installed` | `area:id,area:id,...` sorted | option packages/downloads the engine installed (repair and removal; an option not listed is never reinstalled) |
-| `look.pkgs.<area>.<id>` | package list | what was installed for that option (so removal knows what to release even if the catalog changes) |
-| `look.data` | integer | data revision synced to the guest (rewritten when the app ships changed data files) |
+`areas(): List<AreaView>` (each option: `InstallState` BUILTIN/INSTALLED/NOT_INSTALLED, selected, committed, `blocked` reason, `previewedOnly`), `selection()`, `committed()`, `status()` (NotConfigured / Configuring / Done / Skipped), `chromeThemeText()`, `plan(area, option)` (pure: what would be installed, `sideEffects` such as "Dracula only has a dark variant, so Appearance switches to dark", or `refused`), `quote(area, option, simulate)` (**size before selecting**: catalog numbers, or the exact `Need to get` / `After this operation` of `apt-get -s install` plus the package list of the dependency closure when the guest answers), `sessionEnv()` (`ANDROKERN_SCHEME` for `auto`), `removable()`, `previewedUnused()`.
 
-Preview (uncommitted) selections live **only in memory** of the engine and in the guest's applied set (section 5.3). Pressing Done writes the state; killing the app mid-preview
-leaves the committed state untouched and the guest re-applies `look.conf` at the next session start.
+### 4.2 Change (blocking: call from the worker; `LookController` does)
 
-Existing installs have none of these keys: `LookEngine.status()` reports `NotConfigured`, the guest has no `look.conf`, and nothing is applied (the Settings tab can offer "Make it yours").
+`select(area, option, listener)`, `setAppearance(value)`, `setAccent(hex?)`, `setTouch(S|M|L)`, `setSize(kind, value?)`, `setChrome(key, value?)`, `setSystemDark(dark)` (re-applies only for `auto`), `resetToDefault()`, `cancel()` (any thread).
+`select` is journaled (`look-select-<area>-<id>-<ms>`) and resumable, in order:
 
-## 4. Kotlin API
+1. `plan`: requires / forced appearance / conflicts. A refusal returns `ok=false`, `error.kind=REFUSED`, a plain sentence.
+2. **Preflight**: `quote` (simulated when possible) then free space = download + installed + 150 MB, re-checked **at install time** (`InsufficientSpaceException` -> `NO_SPACE`).
+3. Packages: `snapshot of manual packages` (same file the add-on runner keeps), `dpkg --configure -a`, `apt-get update`, **`--download-only`** (stage DOWNLOADING with the `Get:` lines) then **install from the archives** (stages UNPACKING, INSTALLING). Only that option's packages are named.
+4. Pinned downloads: `Downloader` (resumable, https, sha256 + size verified; stages DOWNLOADING then VERIFYING), copy into `rootfs/var/tmp/androkern-look/`, guest `tar -xf` into a staging tree, entries moved into the destination (recorded in `look.files.*`), the recipe's `check` file must exist.
+5. `syncData()` then the guest apply as a **preview** (stage APPLYING); then `LookListener.chrome(text)`.
+6. **Cleanup** (stage CLEANING), always, also on failure and cancel (3.1 below).
 
-Package `dev.androkern.installer.look` (host-tested, JVM-only). The UI agent depends on `LookEngine` and the data classes only; the app-side wrapper is
-`app/src/main/kotlin/dev/androkern/app/setup/look/LookController.kt` (a thin class that builds the engine from `Layout`, `StateStore`, `Journal`, `Catalog`, runs it on a worker and exposes `StateFlow`s).
+Guarantees: a failed or cancelled `select` leaves the previous selection active (in memory and in the guest); an option that is not selected is never installed by repair.
 
-### 4.1 Catalog types (`catalog/Looks.kt`)
+### 4.3 Progress, errors, retry (what the UI shows)
 
-```kotlin
-enum class LiveMode { LIVE, RESTART_APPS, RESTART_DESKTOP }
-data class LookArea(val id: String, val title: String, val note: String, val live: LiveMode, val default: String, val options: List<LookOption>)
-data class LookOption(val id: String, val area: String, val title: String, val note: String, val rank: Int, val licence: String, val source: String?,
-    val swatch: List<String>, val packages: List<String>, val downloads: List<LookDownload>, val diskMb: Int, val downloadMb: Int, val builtin: Boolean,
-    val forcesAppearance: String?, val requires: List<OptionRef>, val conflicts: List<OptionRef>, val suggests: List<OptionRef>, val accentMode: AccentMode,
-    val recipe: Map<String, String>, val files: List<LookFile>)
-data class Accent(val id: String, val name: String, val hex: String, val adwName: String)
-// Catalog.looks: LookCatalog(areas, accents) ; Catalog.looks.area("gtk").option("orchis")
-```
+`LookProgress(option, stage, detail, bytesDone, bytesTotal, bytesPerSec, itemIndex, itemCount, packages)`; stages `RESOLVING, DOWNLOADING, VERIFYING, UNPACKING, INSTALLING, APPLYING, CLEANING, DONE`. Example: `Downloading 1 of 7 'papirus-icon-theme'`, `4.1 of 21.6 MB at 3.2 MB/s`. `itemCount` is the number of packages the simulation said (0 if unknown); `bytesTotal` is apt's `Need to get`. `LookListener.line(text)` forwards the raw apt/tar lines for a detail view.
+Errors are `LookError(kind, message, retryable)`: `NO_NETWORK` (retryable), `NO_SPACE` (retryable after freeing space), `CHECKSUM` (file discarded; retry downloads again), `CANCELLED`, `PACKAGE_MANAGER`, `GUEST`, `REFUSED`, `OTHER`. **Retry = call the same `select` again**: a resumable partial download continues where it stopped; the install steps are idempotent. **Cancel** is immediate while downloading; during an apt step it takes effect when that step returns (the process runner cannot kill a running apt).
 
-### 4.2 Engine (`look/LookEngine.kt`)
+### 4.4 Lifecycle
 
-```kotlin
-interface LookEngine {
-    // --- read ---
-    fun areas(): List<AreaView>                    // every area with options: install state, sizes, selected, forced/conflict reasons
-    fun selection(): LookSelection                 // what is selected NOW (preview included) per area + accent + touch + sizes + chrome overrides
-    fun status(): LookStatus                       // NotConfigured | Configuring(preview: Boolean) | Done | Skipped
-    fun chromeThemeText(): String                  // chrome.v1 text for the CURRENT selection (section 7); pass it to nativeSetChromeTheme
-    fun plan(area: String, option: String): Plan   // pure: what select() would install (packages, MB download, MB disk), what it forces/conflicts, live mode; no side effects
+* `commit(keepForLater, listener)`: persists state, guest `commit`, `look.done=1`, then **options installed only for previewing and not selected are removed** (`apt-mark auto` + `autoremove`, pinned trees deleted) unless in `keepForLater`. The UI offers a **"Keep for later"** toggle per entry of `previewedUnused()`; default = remove. Returns `CommitResult(removed, kept)`.
+* `revert(keepForLater)`: back to the committed look (guest `revert --live`, chrome re-sent), same removal of preview-only installs.
+* `skip()`: commits the defaults, `look.skipped=1`; installs nothing.
+* `remove(refs)`: releases packages not needed by the add-on, the shell, chosen apps, built-in options or another installed option; deletes recorded unpacked entries; **never removes a selected option and never touches home**. The UI calls it for `removable()` ("Free N MB") and for a preview option the user switched away from (the UI may wait a grace period).
+* `repair()`: reinstalls missing packages/files of **installed** options only, resyncs data, reapplies the committed look, cleans leftovers. `AddonRunner.repair()` is unchanged and independent.
+* `recover()`: at app start after a crash: aborts open `look-*` journal entries, deletes leftovers (a partial download only while `look.wanted` says a retry is wanted), reports `Recovery(cleanedBytes, interruptedOps, pendingRetry, previewLeft)` so the UI can offer "resume" and "remove previewed options".
+* `syncData()`: writes the shipped option data (all confs, `adwaita.scss`, panel layouts, ~0.5 MB of text) into `/opt/androkern/share/looks/` atomically when it differs; not add-on files, so a palette change never bumps the add-on version.
+* Before removing the desktop add-on call `LookController.removeAllForAddonRemoval()`.
 
-    // --- change (all blocking, call from a worker; progress and log through the listener; cancel() from any thread) ---
-    fun select(area: String, option: String, listener: LookListener = LookListener.NONE): SelectResult
-    fun setAppearance(value: String /* dark|light|auto */, systemIsDark: Boolean, listener...): SelectResult
-    fun setAccent(hex: String): SelectResult       // validates #RRGGBB
-    fun setTouch(size: String): SelectResult       // S|M|L
-    fun setSize(kind: SizeKind /* FONT|MONO|CURSOR */, value: Int): SelectResult
-    fun setChrome(key: String, value: String?): SelectResult   // override one chrome key (null = back to the preset); no guest, no install
-    fun cancel()
+### 4.5 Cache cleanup (journaled, idempotent, also in repair and the doctor)
 
-    // --- lifecycle ---
-    fun commit()            // Done: write state (look.*), look.conf in the guest, look.done=1
-    fun revert()            // drop the preview: back to the committed selection (guest re-applied, chrome re-sent through the listener)
-    fun resetToDefault()    // every area back to its default (preview; commit() persists)
-    fun skip()              // commit the defaults, look.skipped=1 (installs nothing beyond the add-on core)
-    fun repair()            // reinstall missing packages of INSTALLED options only; resync data; reapply
-    fun removable(): List<OptionRef>               // installed options that are not selected (UI: "Free N MB")
-    fun remove(options: List<OptionRef>)           // release their packages / delete their downloads (journaled); never touches selected options or home
-    fun syncData(): Boolean                        // write the shipped data files into the guest when they differ (cheap; call at startup and before the first select)
-}
-
-data class SelectResult(val ok: Boolean, val applied: AppliedState, val needsRestartApps: List<String> /* area ids whose change needs apps restarted */, val message: String?, val chromeChanged: Boolean)
-enum class AppliedState { APPLIED_LIVE, SAVED_RESTART_NEEDED, NO_SESSION /* saved, the desktop is not running: applied at next start */, FAILED }
-interface LookListener { fun stage(name: String) {}; fun line(text: String) {}; fun progress(done: Long, total: Long) {}; fun chrome(text: String) {} /* push to the compositor now */ ; companion object { val NONE: LookListener } }
-```
-
-`select(area, option)` does, in order, all journaled (`look-select-<area>-<id>-<ms>`), and every step is **idempotent and resumable** (a kill is finished by calling it again):
-
-1. `plan()`: resolve `requires`/`forces.appearance`/`conflicts`. A refusal returns `ok=false` with a plain-language message, nothing changed.
-2. Preflight space check (`200 MB + option disk`, `InsufficientSpaceException` as for apps) **only when something must be installed**.
-3. Install **only that option's** apt packages (`GuestScripts.aptInstall`, same snapshot and `dpkg --configure -a` handling as `AddonRunner`) and pinned downloads (`Downloader`, sha256 + size, then guest-side `tar -x`), unless already recorded in `look.installed`.
-4. `syncData()` then the guest apply (section 5) for the changed areas, **as a preview** (no persistence). If the desktop is not running (no session env file), result `NO_SESSION`.
-5. If the area has chrome impact (`appearance`, `gtk`, `accent`, `chrome`), `listener.chrome(chromeThemeText())` so the UI forwards it over JNI immediately.
-
-Two guarantees the UI can rely on: **a failed install leaves the previous selection active** (the engine reverts the in-memory selection and the guest to the committed set), and
-**an option that is not selected is never installed again by repair**.
-
-### 4.3 Data sync and the add-on
-
-`syncData()` writes every shipped data file (all option confs, `adwaita.scss`, panel layouts, wallpaper recipes; ~250 kB of text) under `/opt/androkern/share/looks/` atomically and only when content differs (like `AddonRunner.syncFiles`). They are **not** add-on files, so changing a palette never bumps the add-on version; `look.data` records the revision.
-The add-on (`gui-xfce`, **version 14**) ships the script `androkern-look` and the session hooks, and gains the packages in section 9.
-
-### 4.4 Removal and repair interplay
-
-* `AddonRunner.repair()` is unchanged: it only knows core packages + chosen apps. Look packages are repaired by `LookEngine.repair()`; both are idempotent and independent.
-* `AddonRunner.remove()` must also release look packages: the app calls `LookEngine.remove(all installed)` first (the controller does this). Home (`~/.config/gtk-*`, xfconf, wallpapers under `~/.local/share/androkern/looks`) is never deleted; `androkern-look strip` removes only our marked blocks.
+After every apply, on cancel, on failure, at `recover()` and in `repair()` the engine deletes **on the host side** (the rootfs is a plain directory): `.deb` files in `rootfs/var/cache/apt/archives` that were not there before the operation (all of them when the before-set is unknown, e.g. after a crash; the directory has no other user, and the add-on runner `apt-get clean`s it too), `archives/partial/*`, the staging tree `var/tmp/androkern-look`, finished tarballs `downloads/look-*`, and `.part` files except while `look.wanted` asks for a resume. Installed theme/icon/font files stay: they are what is applied. `home/` is never touched. The generated GTK theme in the home is the user's applied look, and sassc leaves no intermediates (a failed build's `.build.*` temp dir is removed). **Doctor check `look-cache`** (`lookCacheCheck(engine)`, `LookController.doctorChecks()`) reports leftover bytes; the fix is `engine.cleanLeftovers()`.
 
 ## 5. Guest contract: `/opt/androkern/bin/androkern-look`
 
 ```
-androkern-look session                   # session start: apply look.conf if it exists (full, idempotent, never fatal, always exit 0)
+androkern-look boot                      session start inside the D-Bus session: records the environment (DBUS address, DISPLAY, ...) for live applies, then `session`
+androkern-look session                   apply look.conf (never fatal, exit 0; no look.conf = nothing happens)
+androkern-look late                      second pass after xfdesktop wrote its monitor keys (wallpaper, terminal)
 androkern-look apply [--live] [--preview] [--no-panel-restart] key=value ...
-androkern-look commit                    # persist the applied set to look.conf
-androkern-look revert                    # re-apply look.conf (drops a preview)
-androkern-look status                    # key=value lines: applied.*, committed.*, session=live|none, capabilities.*
-androkern-look strip                     # remove our blocks/generated files (uninstall); user files outside blocks untouched
-androkern-look env                       # `export` lines for the session (XCURSOR_*, GSETTINGS_BACKEND) from look.conf
+androkern-look commit | revert [--live] | status | env | strip
 ```
 
-**Keys** (all optional; omitted = keep what is applied): `appearance=dark|light|auto`, `scheme=dark|light` (resolved; required when `appearance=auto`), `accent=#RRGGBB`, `gtk=<id>`, `icons=<id>`, `cursor=<id>`, `font=<id>`, `mono=<id>`, `panel=<id>`, `wallpaper=<id>`, `terminal=<id>`, `touch=S|M|L`, `font.size=<n>`, `mono.size=<n>`, `cursor.size=<n>`. Unknown keys are ignored with a log line. Values are validated by pattern (`[A-Za-z0-9#._-]`); nothing is ever `eval`ed.
+**Keys**: `appearance` (`dark|light|auto`), `scheme` (`dark|light`, the resolved value, needed for `auto`), `accent` (`#RRGGBB`, already resolved for the scheme), `gtk icons cursor font mono panel wallpaper terminal` (option ids), `touch`, `font.size mono.size cursor.size`, `decoration` (`left|right`, from the chrome button side). Values may only contain `[A-Za-z0-9#._,:; -]`, keys `[a-z.]`; anything else is refused with status 2 and nothing runs. Ids that fail the id pattern fall back to the area default. **No `eval`, no shell expansion of input** (a test asserts the script has no `eval`).
+**Output lines** for the app: `look.session=live|none`, `look.restart=<tokens>` (`libadwaita` = accent or palette block changed; `gtk3-css` = touch sizes of an installed skin), `look.warn=<text>` (a missing theme/icon/font keeps the previous value), `look.user-override=<channel/key>`, `look.accent`, `look.scheme`, `look.gtk-theme`, `look.result=ok`.
 
 **Semantics**
 
-* Idempotent and incremental: per area the script stores a stamp (`<option id> <recipe hash> <inputs>`) in `~/.androkern/look/stamp.<area>`; an area whose stamp is unchanged is skipped (fast session start).
-* `--live` (used by the app while the desktop runs) sources `$XDG_RUNTIME_DIR/androkern-session.env` (written by `androkern-session` inside the D-Bus session: `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY`, `WAYLAND_DISPLAY`, `GSETTINGS_BACKEND`, `XDG_*`) so `xfconf-query`, `gsettings`, `xfce4-panel` talk to the running session. Without it (session start or no session) only files are written and `xfconf` values are queued in `~/.androkern/look/xfconf.pending` (applied by `session` after the bus exists).
-* **Preview**: `--preview` applies but does not write `look.conf`; `commit` writes it, `revert` restores it. A session start always applies `look.conf` (so an interrupted preview heals itself).
-* **Never overwrites user edits**: whole-file writes only for files in our own namespace (`~/.local/share/themes/AndroKern-*`, `~/.local/share/androkern/looks/*`); shared files (`~/.config/gtk-3.0/settings.ini`, `gtk-3.0/gtk.css`, `gtk-4.0/gtk.css`, `gtk-4.0/settings.ini`) are edited **only inside** marker blocks (`# androkern-begin` ... `# androkern-end`, `/* androkern-begin */` ... ); symlinked files are skipped; xfconf keys are written only when empty or equal to the value we wrote last (`~/.androkern/look/val.*`); a user-changed key is kept and reported by `status` as `user-override.<key>`.
-* **Failure is never fatal**: a missing theme/icon/font package keeps the previous value for that area and logs `androkern-look: gtk theme 'Orchis' not installed, kept 'AndroKern'`; the script's exit code is 0 for per-area problems and 2 only for invalid arguments.
-* **Recipes**: `r.*` keys of the option conf drive everything; the script contains no per-option branches. Recipe keys per area: section 5.1.
+* **Idempotent**. The generated theme is named `AndroKern-<id>-<hash of palette, accent, scheme, touch, sources>`; if that directory exists nothing is compiled. A changed name is also what makes GTK reload the theme live. Older generated dirs are pruned (the current and one previous stay).
+* **Preview** (`--preview`) applies without writing `look.conf`; `commit` writes it; `revert` re-applies it. Every session start applies `look.conf`, so an interrupted preview heals itself.
+* **Live** (`--live`): reads `$XDG_RUNTIME_DIR/androkern-session.env` (allowlisted variables only), so `xfconf-query`, `gsettings` and the panel talk to the running session. Without a bus only files are written; `session` completes the rest at the next start.
+* **Never overwrites user edits**: shared files (`gtk-3.0|4.0/settings.ini`, `gtk-3.0|4.0/gtk.css`) only inside marker blocks (a new block goes to the top of CSS and right after `[Settings]`, so the user's own rules and keys win); a symlinked file is the user's and is skipped; the one-line `gtk-icon-theme-name=Tango` file the session used to write is recognised as ours and replaced; xfconf keys are written when empty, when we never wrote them (xfconf's shipped defaults are not a user choice), or when they still hold what we last wrote; otherwise kept and reported as `look.user-override`. The panel layout is rewritten only when the **layout choice, touch size or scheme changes** (a stamp), so panel tweaks survive restarts. The wallpaper and terminal colours are explicit choices and are applied whenever they change.
+* **Failure is never fatal**: exit 0 for per-area problems; 2 only for invalid arguments.
 
-### 5.1 Recipe keys
+### 5.1 Recipe keys (`r.*` in the option conf; the script has no per-option branches)
 
 | Area | Keys |
 |---|---|
-| `gtk` | `r.kind=generated` (compile `adwaita.scss` with `sassc` from `r.palette.dark` / `r.palette.light`) or `installed` (`r.theme`, `r.theme.dark`, `r.theme.light`); `r.palette.dark|light=name:#hex;...` (14 Adwaita colours: `base_color text_color bg_color fg_color selected_fg_color selected_bg_color borders_color headerbar_color menu_color popover_bg_color sidebar_bg_color warning_color error_color success_color`) also used for the libadwaita block and the chrome colours; `r.dark.only=1|r.light.only=1`; `r.accent=free|adw-only|fixed` |
-| `icons` | `r.theme` (+ `r.theme.dark` optional), `r.fallback` (written into a tiny composite only when `r.composite=1`) |
-| `cursor` | `r.theme`, `r.size` default |
-| `font`, `mono` | `r.family` (the fontconfig family), `r.size` default, `r.package-check` (a file that must exist, e.g. `/usr/share/fonts/truetype/inter`) |
-| `panel` | `r.layout=<file>` in `/opt/androkern/share/looks/panel/` (lines `property|type|value`, placeholders `{SIZE} {ICON} {DESK} {POS}`), `r.position=bottom|top`, `r.autohide=0` |
-| `wallpaper` | `r.kind=gradient|solid|pattern`, `r.c1 r.c2 r.c3`, `r.angle`, `r.pattern=dots|waves|grid`; the SVG is generated into `~/.local/share/androkern/looks/wallpaper-<hash>.svg` |
-| `terminal` | `r.fg r.bg r.cursor r.palette` (16 colours `;` separated), `r.selection` optional |
-
-What the script writes for each key, and how live it is: section 10.
+| `gtk` | `kind=generated` (compile `adwaita.scss` with `sassc` from `palette.dark|light`) or `installed` (`theme.light`, `theme.dark`); `palette.dark|light=name:#hex;...` (14 Adwaita colours); `accent.default.dark|light`; `libadwaita=stock` (no named-colour block); `prefer-dark` |
+| `icons` | `theme` (+ `theme.dark|light`), `check` (path that must exist), `composite=1` + `fallback` (a two-line `AndroKern-<theme>` index so libadwaita's `-symbolic` icons fall back to Adwaita) |
+| `cursor` | `theme` (+ variants), `size`, `check` |
+| `font`, `mono` | `family`, `size`, `check` |
+| `panel` | `layout` (file in `/opt/androkern/share/looks/panel/`: `property|type|value`, array = `a|int:1,2`; `{SIZE} {ICON} {DESK} {DARK}`), `position` |
+| `wallpaper` | `kind=gradient|solid|pattern`, `dark.c1..c3`, `light.c1..c3`, `pattern=waves|dots|grid`; the SVG is generated into `~/.local/share/androkern/looks/wallpaper-<hash>.svg` |
+| `terminal` | `bg fg cursor palette` or `dark.*` / `light.*` (16 colours `;`); the default scheme uses the accent as cursor |
+| `chrome` | `chrome.<chrome.v1 key>` (read by the engine, not the guest) |
 
 ## 6. Session hooks (`androkern-session`, add-on v14)
 
-1. exports `GSETTINGS_BACKEND=keyfile` (no dconf daemon; see 10.2) and `eval "$(androkern-look env)"` for `XCURSOR_THEME/SIZE` before anything starts;
-2. inside `inner_cmd`, after the D-Bus session exists and **before** `xfdesktop`/`xfce4-panel`: writes `androkern-session.env`, runs `androkern-look session`, then starts `xfsettingsd` (only when `DISPLAY` is set, i.e. Xwayland is up), `xfdesktop`, `xfce4-panel`;
-3. the old `gtk-icon-theme-name=Tango` one-time write is kept only when there is no `look.conf`; with a `look.conf` the script owns the managed block;
-4. the `dock-reserve.done` sed stays; every panel layout writes `autohide-behavior=0` itself.
-
-First start of a fresh install: the Look Studio step already committed (Done or Skip), so `look.conf` exists and the first session starts directly with the chosen look.
+1. exports `GSETTINGS_BACKEND=keyfile` and `ANDROKERN_BIN`, and `eval`s the output of `androkern-look env` (`XCURSOR_THEME`, `XCURSOR_SIZE` from the committed look, only for an installed theme);
+2. the old one-time `gtk-icon-theme-name=Tango` write only happens when there is no `look.conf`;
+3. inside `inner_cmd`, after the D-Bus session exists and **before** `xfdesktop`/`xfce4-panel`: `androkern-look boot`; then `xfsettingsd` (only when `DISPLAY` is set, i.e. Xwayland is up; `~/.config/androkern/no-xfsettingsd` turns it off); then `xfdesktop`, `xfce4-panel`, and `androkern-look late` after 6 s.
+4. The app passes `ANDROKERN_SCHEME` (`LookEngine.sessionEnv()`) through `DesktopSession.command` when appearance is `auto`.
 
 ## 7. Compositor chrome contract (`chrome.v1`)
 
-The engine produces **one UTF-8 string of `key=value` lines** (grammar and key list: `docs/XFCE-THEMES.md` section 4.3; unknown keys ignored, missing keys keep built-in defaults,
-colours `#RRGGBB[AA]`). The app calls `nativeSetChromeTheme(handle, text)` at desktop start and on every `LookListener.chrome(text)`. Keys the engine emits, always all of them:
+The engine produces one UTF-8 `key=value` text (keys and ranges: `docs/PHASE9-CHROME.md`) and the app calls `DesktopHost.setChromeTheme(text)` (remembered, re-applied on start; an **empty text resets** to the built-in look). `LookListener.chrome(text)` fires after every change; `LookController` forwards it to the host.
+Colours are **derived** from the selected widget theme's palette: `headerbar_color` -> `title.active`, `bg_color` -> `title.inactive`, `borders_color` -> `title.border`, `fg_color` -> `title.text`/`button.glyph`, `error_color` -> `button.close.bg`, the resolved accent -> `stripe.accent`, `snap.preview` (20 %), `switcher.card.active`. The preset (`chrome/<id>.conf`, `r.chrome.*`) supplies geometry and style; the user's `look.chrome.<key>` win. Overridable keys: `title.height.touch|pointer`, `grab.touch|pointer`, `button.size.touch|pointer`, `button.side`, `button.order`, `button.style`, `stripe`, `radius`, `shadow`, `shadow.color`, `border.width`, `focus.ring`, `title.text.align|size`.
+`button.side` also becomes `gtk-decoration-layout` (`decoration=` to the guest) so SSD and CSD windows agree.
+**What the compositor really draws** (the catalog texts promise nothing more): no title text, `radius` rounds the top corners of the bar only, `shadow` is stepped rectangles (no blur), the snap overlay is a colour, `csd.*` is ignored.
 
-```
-version=1  scheme=dark|light  clear= title.active= title.inactive= title.border= title.text= title.text.inactive= title.text.size= title.text.align=
-title.height.touch= title.height.pointer= grab.touch= grab.pointer= button.size.touch= button.size.pointer=
-button.side=left|right  button.order=close,maximize,minimize  button.style=square|flat|circle|outline|classic
-button.glyph= button.close.bg= button.close.fg= button.hover= button.circle.close= button.circle.min= button.circle.max=
-stripe=app|accent|none  stripe.accent=<accent>  radius=<dp>  border.width=<dp>  shadow=<dp>  shadow.color=  focus.ring=<accent>  snap.preview=<accent 20%>
-```
-
-Colours are **derived** from the selected GTK option's palette (`headerbar_color` -> `title.active`, `bg_color` -> `title.inactive`, `borders_color` -> `title.border`, `fg_color` -> `title.text/glyph`, accent -> `stripe.accent/focus.ring/snap.preview`), so a terminal's bar and a GTK header bar look like one family; the chrome preset supplies the geometry (`button.*`, `radius`, `shadow`, heights).
-The user overrides (`look.chrome.<key>`) win over both. `scheme` follows the resolved appearance. `button.side` is also written to `gtk-decoration-layout` (`:minimize,maximize,close` or `close,minimize,maximize:`) so CSD and SSD windows agree.
-Keys the compositor does not implement yet are harmless (ignored); the engine never removes keys based on compositor capabilities.
+**Recommended flow for the setup screen** (`LookController.beginPreview / endPreview`): start the compositor -> attach the surface -> `setChromeTheme(engine.chromeThemeText())` -> `setChromePreview(true)` (demo windows) -> every `LookListener.chrome` updates the theme -> `setChromePreview(false)` **before the real session starts** -> `sendCommittedChrome()` at each desktop start. `resetChrome()` sends an empty text.
 
 ## 8. Defaults (the *AndroKern* look)
 
-`appearance=dark`, accent `#3DDC97`, `gtk=androkern` (generated), `icons=adwaita`, `cursor=adwaita` (32), `font=inter` 11, `mono=jetbrains-mono` 11, `panel=bottom-bar`, `chrome=androkern`, `wallpaper=androkern`, `terminal=androkern`, `touch=M`, apps as chosen in the desktop card.
-The defaults need the add-on core packages of section 9 only (`builtin`), so **Skip works offline**.
+`appearance=dark`, accent green, `gtk=androkern`, `icons=adwaita`, `cursor=adwaita` 32, `font=inter` 11, `mono=jetbrains-mono` 11, `panel=bottom-bar`, `chrome=androkern`, `wallpaper=androkern`, `terminal=androkern`, `touch=M`, apps as chosen in the desktop card. A test asserts every default is `builtin` and needs only add-on core packages.
 
-## 9. Add-on v14: what changes
+## 9. Add-on v14: what changed
 
-New core packages (sizes from packages.debian.org, see `docs/LOOK-OPTIONS.md` for the sources of other numbers): `sassc` (generated GTK theme), `libglib2.0-bin` (the `gsettings` tool), `gsettings-desktop-schemas` (5.7 MB; schema for GTK/libadwaita live settings), `adwaita-icon-theme-legacy` (3.1 MB; full-colour icons Adwaita inherits), `fonts-inter` (21 MB), `fonts-jetbrains-mono` (7.5 MB), `xfce4-whiskermenu-plugin` (1 MB), `xfce4-settings` is already part of `xfce4`. `dconf-service` and `xdg-desktop-portal*` are **deliberately not added** (10.2, 10.3).
-New shipped file: `androkern-look` (755). `androkern-session` gets the hooks of section 6. `disk.mb` 600 -> 650 (the 40 MB of fonts/schemas/legacy icons are counted in the Look Studio preflight instead).
-Migration row `Add-on v14` in `docs/migrations/HISTORY.md` and a fixture; no schema bump (all new keys are additive).
+New core packages: `sassc`, `libglib2.0-bin` (the `gsettings` tool), `gsettings-desktop-schemas`, `adwaita-icon-theme-legacy`, `fonts-inter`, `fonts-jetbrains-mono`, `xfce4-whiskermenu-plugin` (about 41 MB installed, 9 MB download). **Deliberately not added:** `dconf-service` (the keyfile backend needs no daemon, 10.2), any `xdg-desktop-portal*` (10.3), `xfce4-settings` (already part of `xfce4`), Qt platform themes (no Qt app in the catalog). New file: `androkern-look`. `androkern-session` hooks (section 6). `disk.mb` 600 -> 650. `docs/migrations/HISTORY.md` row and two fixtures; no schema bump.
 
-## 10. Live apply: research and what is verified
+## 10. Live apply: research and what was verified
 
-Filled in after the experiments; see the sections below.
+Verified with the **real** tools in the render rootfs (Debian 13.8 amd64 userland, Xvfb, private D-Bus; `~/.cache/androkern-themes`): real `sassc` 3.6.1, `gsettings` with the keyfile backend, `xfconf-query`, `xfsettingsd`, `xfce4-panel` 4.20.4, `xfdesktop`, `xfce4-terminal`, `gtk3-widget-factory`, `adwaita-1-demo` (libadwaita 1.7.6). Evidence image: `docs/look-studio/live-apply-x11.png` (AndroKern dark, Nord light, Catppuccin dark, Orchis dark changing under running windows) and `live-apply-panel-wallpaper.png`.
 
-### 10.1 Mechanisms and who listens
+### 10.1 Who listens, and how live it is
 
-| Client | Where it reads settings | Changes while running | Verified |
+| Client | How it learns | Live? | Verified |
 |---|---|---|---|
-| X11 GTK/other (Xwayland) | XSETTINGS from `xfsettingsd` (xfconf `xsettings` channel) | **live** | xfsettingsd + xfconf under Xvfb: see 10.4 |
-| GTK 3 on Wayland | `gdkscreen-wayland.c` reads `org.gnome.desktop.interface` GSettings (gtk-theme, icon-theme, cursor-theme/size, font-name, color-scheme) and monitors `changed`; `settings.ini` is the lower-priority fallback | **live** when the backend notifies (keyfile monitors the file) | source-level (xfsettingsd's translation table quotes it); **not runnable here (no Wayland compositor)** |
-| GTK 4 on Wayland | portal if available, else GSettings (same keys) | **live** for theme/icons/cursor/font; user `gtk-4.0/gtk.css` only at start | source-level |
-| libadwaita 1.7 | `AdwSettings`: portal `org.freedesktop.appearance` or, with no portal, GSettings `color-scheme` and `accent-color` | color scheme **live**, accent **live (named presets)**; named-colour block in `gtk-4.0/gtk.css` at start | see 10.4 |
-| Qt | env at start | restart | not applicable (no Qt app in the catalog) |
-| Firefox / Chrome | GTK at start (Firefox also reacts to theme-name changes) | restart recommended | not tested |
-| xfce4-panel / xfdesktop / xfce4-terminal | GTK + xfconf | panel layout: engine restarts the panel; wallpaper and terminal colours live | xfconf paths exercised under Xvfb |
+| X11 GTK clients (Xwayland) | XSETTINGS from `xfsettingsd` (xfconf `xsettings` channel) | **yes** | **yes**, theme, font, icon changes in running `gtk3-widget-factory` |
+| GTK 3 on Wayland | `gdkscreen-wayland.c` watches `org.gnome.desktop.interface` GSettings; `settings.ini` is the lower-priority fallback | yes, if the backend notifies | backend notification verified (below); **Wayland client itself not testable here** |
+| GTK 4 on Wayland | GSettings (no portal) | yes for theme/icons/cursor/font | source-level |
+| libadwaita | `AdwSettings`: with no portal, GSettings `color-scheme` | **colour scheme live** | **yes**: the `adwaita-1-demo` window flips light<->dark while running |
+| libadwaita accent | portal `accent-color` only; **GSettings `accent-color` is not read** by 1.7.6, the named-colour block in `gtk-4.0/gtk.css` is read at start | **no: after the app restarts** (`look.restart=libadwaita`) | **yes** (screenshot diff after setting `accent-color` was empty) |
+| xfce4-panel | xfconf (layout: quit, reset, write, start again), GTK theme | yes | **yes** (`bottom-bar` -> `top-bar-dock` -> `taskbar-centered` in a running session) |
+| xfdesktop wallpaper, desktop icon size | xfconf | yes | **yes** (SVG generated per scheme, changed live) |
+| xfce4-terminal colours and font | xfconf channel `xfce4-terminal` | yes | **yes** (open terminal changed through four schemes) |
+| Firefox, Chrome, Zed, VS Code | GTK at start (Firefox reacts to a theme change in part) | **restart apps** | not tested |
+| Qt | env at start | restart | n/a |
 
-### 10.2 Settings daemon choice: GSettings `keyfile` backend, no dconf-service
+So `LiveMode` per area is `LIVE` for everything except the **accent in libadwaita apps** (the result carries `restartApps=["libadwaita"]`), the **touch sizes of an installed skin** (`gtk3-css`), and **non-GTK clients** (browsers, editors: the UI should say "applies to apps you open next").
 
-(see experiments)
+### 10.2 Settings backend: GSettings `keyfile`, no dconf-service
+
+`GSETTINGS_BACKEND=keyfile` (exported by `androkern-session` and by `androkern-look` itself) stores GSettings in `~/.config/glib-2.0/settings/keyfile`. **Verified**: a running reader (`Gio.Settings`, `changed` signal) receives changes made by *another process* (`gsettings set`) with no daemon running. This replaces the proposed `dconf-service` + `dbus` activation and works inside proot. It needs `gsettings-desktop-schemas` (schemas) and `libglib2.0-bin` (the CLI), both now core. A caveat of the backend: all GSettings users in the session share that one file; apps started from a terminal outside the session need the variable too (the user's login shell does not set it: unverified for non-session processes).
+`xfsettingsd` (xfce4-settings 4.20.1) **mirrors xfconf `xsettings` into the same keyfile** (verified: it wrote `gtk-theme`, `icon-theme`, `font-name`, `cursor-*` and `gtk-key-theme`, `cursor-blink*` defaults), so the script writes both with identical values; with no Xwayland `xfsettingsd` is not started and the direct `gsettings` writes carry GTK 3/4/libadwaita.
 
 ### 10.3 Portal
 
-(see experiments)
+None is installed and none is needed for scheme, theme, icons, cursor, font. A tiny `org.freedesktop.portal.Desktop` shim (Settings: `org.freedesktop.appearance` `color-scheme` and `accent-color`) would make the libadwaita **accent live**; it needs a D-Bus service in a language the guest has (Python adds ~30 MB), so it is **not built**. Open item, spec-ready.
 
-### 10.4 Experiments
+### 10.4 What the script does on a real tree (summary of the run)
 
-(see experiments)
+Generated `AndroKern-androkern-<hash>`, `-nord-`, `-catppuccin-` themes compile in about 0.3 s each (171 kB CSS); GTK 3 clients loaded them live; `gtk-4.0/gtk.css` blocks were written once each; the panel layout keys went through `xfconf-query` (arrays with `-a -t int -s ...`) and the panel re-created its launchers from the `.desktop` ids; `xfdesktop` followed the wallpaper key. One bug found by the run and fixed: `xfce4-panel -q` **hangs when no panel runs** (it starts one), so the script only calls it when a process named `xfce4-panel` exists (read from `/proc`, no `procps` needed). Another: xfconf ships default values for `xsettings` (Greybird, DejaVu), which must not be mistaken for a user's choice: the first write overwrites, later writes respect a changed value.
 
-### 10.5 Not verifiable here (needs the device)
+### 10.5 NOT verifiable here: needs the device
 
-(see experiments)
+1. GTK 3 and GTK 4/libadwaita clients under **our Wayland compositor** reacting to the keyfile (no Wayland compositor exists on the research host; `weston`, `sway`, `cage`, `labwc` absent).
+2. `xfsettingsd` against a rootless Xwayland whose window manager is our compositor (it printed "No window manager registered" under Xvfb and still worked).
+3. inotify on the keyfile inside proot (bwrap is an ordinary Linux user namespace; proot rewrites paths with ptrace).
+4. `xfdesktop` monitor key names under our layer-shell output (the script seeds `monitor0`/`monitorscreen` and repeats the pass 6 s later through `late`; names that the real desktop uses decide whether the wallpaper shows).
+5. The panel's behaviour when asked to quit and restarted inside `bash -c ... wait` (`inner_cmd` waits for xfdesktop too, so the session survives; panel exits with a new process group member).
+6. Launcher desktop ids (`xfce4-terminal-emulator.desktop`, `thunar.desktop`, `xfce4-web-browser.desktop`) exist in the guest (they do in Debian 13; a missing id shows no icon).
+7. Pixel results of the compositor chrome presets (`docs/PHASE9-CHROME.md` lists its own).
+8. Real `apt-get` output of `--download-only` and `-s` in the guest (parsers are written from Debian 13 apt 3.0 output; the fake guest produces the same line shapes). Cancel during a running apt step has no effect until the step ends.
+9. The `Papirus`/`Bibata`/`Nordic` installs end to end (sizes and pins are from the index and from `docs/LOOK-OPTIONS.md`; Nordic's pin was re-verified there).
+
+## 11. Tests
+
+`installer`: `LooksCatalogTest` (shipped data, safety refusals, defaults builtin, placeholders, panel strings, chrome promises), `LookScriptsTest` (apt parsing, error classes, script validation), `LookRunnerTest` (plans, quotes, installs with cache assertions, failures: no network / checksum / cancel / no space / package manager, commit / keep-for-later / revert / skip / removal protection, accents, chrome text, doctor check, repair), `LookScriptTest` (the real script under bash with stub tools: idempotence, marker blocks, user edits, symlinks, live xfconf/gsettings, panel order, wallpaper, terminal, preview/commit/revert, strip, hostile input), `LookKillInjectionTest` (the data directory frozen at every guest command and download step of install, commit-with-removal and preview; recovery leaves no cache, journal is closed, a retry converges to the uninterrupted state), upgrade matrix fixtures v14. After every apply the tests assert apt archives, `downloads/look-*` and the staging tree are empty.
+Run: `. scripts/env.sh; ANDROID_HOME=/home/prayas/Android/Sdk ./gradlew --offline :installer:test :app:testGithubDebugUnitTest`.
+
+## 12. Not done / next
+
+CI-built options (Colloid, WhiteSur, Fluent, Tela, Phinger: pin the CI archive's sha256, add a `.conf`), wallpaper packs and Noto Color Emoji (need a recipe kind for package-provided files), `docklike` once the compositor exports toplevels, the portal shim for a live libadwaita accent (10.3), appearance schedule, the LXQt `desktop` option, UI wiring of `lookCacheCheck` in the doctor page and the in-app open-source list entry for the generated Adwaita sources (`OpenSourceLicenses.kt`, UI-owned).

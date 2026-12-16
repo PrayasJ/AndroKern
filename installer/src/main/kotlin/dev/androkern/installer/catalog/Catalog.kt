@@ -283,4 +283,6 @@ class Catalog(private val reader: (String) -> String) {
     }
     fun app(id: String): App? = apps.firstOrNull { it.id == id }
     val fonts: FontSet by lazy { FontSet.parse(ConfFile.parse(reader("fonts.conf"))) }
+    /** The Look Studio options (`catalog/looks/`, docs/LOOK-STUDIO-SPEC.md). */
+    val looks: LookCatalog by lazy { LookCatalog.parse(reader) }
 }

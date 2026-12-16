@@ -40,9 +40,9 @@ class UpgradeMatrixTest {
 
     @Test fun fixtureSetCoversEveryEraAndAddonVersion() {
         val names = Fixtures.all().map { it.name }
-        for (v in 1..13) assertTrue("addon-v$v" in names, "add-on version $v missing")
+        for (v in 1..14) assertTrue("addon-v$v" in names, "add-on version $v missing")
         assertEquals(names.size, names.toSet().size)
-        assertEquals(13, Fixtures.catalog.guiXfce.version, "a new add-on version needs a new fixture row (update Fixtures.filesAt / packageSince)")
+        assertEquals(14, Fixtures.catalog.guiXfce.version, "a new add-on version needs a new fixture row (update Fixtures.filesAt / packageSince)")
     }
 
     @Test fun everyFixtureStartsUpToTheCurrentSchemaWithNothingLost() {
@@ -87,7 +87,7 @@ class UpgradeMatrixTest {
         assertTrue(before.contains("ui.theme=dark"))
     }
 
-    // --- add-on versions 1..13: scripts refreshed, missing packages repaired, nothing else touched -----------------------
+    // --- add-on versions 1..14: scripts refreshed, missing packages repaired, nothing else touched -----------------------
 
     @Test fun everyAddonVersionUpgradesToCurrentThroughSyncAndRepair() {
         val cat = Fixtures.catalog
@@ -103,7 +103,7 @@ class UpgradeMatrixTest {
 
             val s = StateStore(l).load()
             assertEquals("done", s.get("addon.gui-xfce"), fx.name)
-            assertEquals("13", s.get("component.gui-xfce"), fx.name)
+            assertEquals("14", s.get("component.gui-xfce"), fx.name)
             assertEquals(addon().effectivePackages().sorted().joinToString(","), s.get("component.gui-xfce.packages"), "${fx.name}: package record not refreshed")
             // an install that never chose still means Firefox; one that chose keeps exactly its choice
             val expectedApps = if (fx.name.contains("apps-chrome-vscode")) setOf("chrome", "vscode") else setOf("firefox")
@@ -115,6 +115,14 @@ class UpgradeMatrixTest {
             assertTrue(File(l.rootfs, ".androkern-extracted").exists())
             // unknown keys written by other features / newer builds survive
             assertEquals("kept\nwith=odd\\chars", s.get("future.unknown-key"), fx.name)
+            // the Look Studio's choices are none of the add-on runner's business: refresh and repair keep them and its option files exactly as they were
+            if ("look" in fx.name) {
+                if (fx.name.contains("look-done")) {
+                    assertEquals("1", s.get("look.done"), fx.name); assertEquals("gtk:orchis,icons:papirus", s.get("look.installed"), fx.name); assertEquals("orchis", s.get("look.gtk"), fx.name)
+                    assertEquals("# old copy of the option conf\nid=orchis\n", File(l.rootfs, "opt/androkern/share/looks/gtk/orchis.conf").readText(), "${fx.name}: add-on refresh must not touch the option data")
+                } else assertEquals("1", s.get("look.skipped"), fx.name)
+                assertTrue(apt.scripts.none { "papirus" in it || "orchis" in it }, "${fx.name}: repair must never install look packages")
+            }
 
             val firstRunCommands = apt.scripts.size
             addon().repair(); addon().syncFiles()     // idempotent: the second round runs no package manager

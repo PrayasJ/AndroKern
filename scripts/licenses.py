@@ -30,7 +30,7 @@ COMPAT = {
 }
 # Licenses whose full text we carry (id -> files, relative to the repo root).
 TEXTS = {
-    "GPL-3.0-or-later": ["LICENSE"], "GPL-2.0-or-later": ["licenses/GPL-2.0.txt"], "LGPL-3.0-or-later": ["licenses/LGPL-3.0.txt"],
+    "GPL-3.0-or-later": ["LICENSE"], "GPL-2.0-or-later": ["licenses/GPL-2.0.txt"], "LGPL-3.0-or-later": ["licenses/LGPL-3.0.txt"], "LGPL-2.1-or-later": ["licenses/LGPL-2.1.txt"],
     "Apache-2.0": ["third_party/termux/LICENSE-APACHE-2.0.txt"], "MIT": ["licenses/MIT.txt"], "BSD-3-Clause": ["licenses/BSD-3-Clause.txt"],
     "BSD-2-Clause": ["licenses/BSD-2-Clause.txt"], "ISC": ["licenses/ISC.txt"], "Zlib": ["licenses/Zlib.txt"], "Unlicense": ["licenses/Unlicense.txt"],
     "OFL-1.1": ["third_party/fonts/OFL-Inter.txt", "third_party/fonts/OFL-JetBrainsMono.txt"],
@@ -68,6 +68,10 @@ STATIC = [
          by="The Inter Project Authors", note="UI font, unmodified."),
     dict(name="JetBrains Mono", version="variable", license="OFL-1.1", kind="bundled", url="https://github.com/JetBrains/JetBrainsMono",
          by="The JetBrains Mono Project Authors", note="UI and terminal chrome font, unmodified."),
+    dict(name="Adwaita theme sources (GTK 3.24.49)", version="3.24.49", license="LGPL-2.1-or-later", kind="bundled", url="https://gitlab.gnome.org/GNOME/gtk/-/tree/3.24.49/gtk/theme/Adwaita",
+         by="The GTK Team", note="Look Studio: catalog/looks/data/adwaita.scss is these sources in one file with colour placeholders; the app and the guest compile a recolored GTK 3 theme from it with sassc, on the device. The file is the source form; edit it and the theme follows."),
+    dict(name="Colour palettes (Nord, Catppuccin, Dracula, Gruvbox, Solarized)", version="colour lists", license="MIT", kind="bundled", url="https://github.com/catppuccin/catppuccin",
+         by="The Nord, Catppuccin, Dracula, Gruvbox and Solarized authors", note="Look Studio: only the published colour values are used, in our own generated themes and terminal schemes; no upstream theme code is included."),
     dict(name="MesloLGS NF", version="pinned commit", license="Apache-2.0", kind="guest", url="https://github.com/romkatv/powerlevel10k-media",
          by="Roman Perepelitsa, derived from Meslo (André Berg) and Menlo", note="Downloaded at install (checksum pinned) for the Powerlevel10k prompt; its license file is downloaded with it (catalog/fonts.conf)."),
     dict(name="Oh My Zsh", version="pinned commit", license="MIT", kind="guest", url="https://github.com/ohmyzsh/ohmyzsh", by="Robby Russell and contributors", note="Cloned at a pinned commit into the user's home during shell setup."),
@@ -211,7 +215,7 @@ def gradle_deps():
 
 # --- output --------------------------------------------------------------------------------------------------------------
 KIND_TITLE = {"shipped": "Shipped inside the APK (native code)", "vendored": "Vendored source compiled into the app",
-              "bundled": "Bundled data (fonts)", "build": "Built by our scripts, downloaded on request",
+              "bundled": "Bundled data (fonts, themes)", "build": "Built by our scripts, downloaded on request",
               "guest": "Installed into the Linux guest at the user's request"}
 
 SOURCE_OFFER = """\
@@ -229,6 +233,9 @@ offer of it:
   (SHA-256 pinned in `runtime/proot/build.sh`); the build script and the two small files `runtime/proot/talloc-config.h` and
   `talloc-compat.c` are in this repository. Because talloc is linked statically, you may relink PRoot against a modified
   talloc by running `runtime/proot/build.sh` with the modified source in place of the pinned tarball.
+- **Adwaita theme sources** (LGPL-2.1-or-later), bundled as data in `catalog/looks/data/adwaita.scss` (GTK 3.24.49, `gtk/theme/Adwaita`, with colour
+  placeholders added by `tools/looks/bundle_adwaita_scss.py`): the file in this repository is the source form, and the recolored theme is
+  compiled from it on the device. You may replace it with a modified version and rebuild the app.
 - **Mesa** (MIT) and the Debian packages in the guest (mixed licenses, many GPL): Mesa's build script and patches are in
   `runtime/mesa`; Debian's source packages are available from https://deb.debian.org/debian (`deb-src`) and
   https://snapshot.debian.org, and each package's license text is in `/usr/share/doc/<package>/copyright` inside the guest.

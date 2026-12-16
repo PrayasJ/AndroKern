@@ -6,7 +6,7 @@ SPDX-PackageDownloadLocation = "https://github.com/PrayasJ/AndroKern"
 # `SPDX-License-Identifier: GPL-3.0-or-later` in their header; older files are covered by this annotation instead of
 # a per-file header. Vendored code (third_party/), fonts and files adapted from others keep their own notices.
 [[annotations]]
-path = ["app/**", "installer/**", "compositor/src/**", "compositor/tests/**", "compositor/build.sh", "compositor/prepare-deps.sh", "catalog/**", "runtime/session/**", "runtime/xkbcommon/**", "scripts/**", "spikes/**", "design/**", "docs/**", "*.md", "*.kts", "gradle/**", "assets/**"]
+path = ["app/**", "installer/**", "compositor/src/**", "compositor/tests/**", "compositor/build.sh", "compositor/prepare-deps.sh", "catalog/**", "runtime/session/**", "runtime/xkbcommon/**", "scripts/**", "tools/**", "spikes/**", "design/**", "docs/**", "*.md", "*.kts", "gradle/**", "assets/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The AndroKern authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
@@ -36,3 +36,9 @@ path = ["catalog/apps/keys/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "Google LLC; Microsoft Corporation; Anysphere Inc. (public signing keys)"
 SPDX-License-Identifier = "LicenseRef-Vendor-Public-Key"
+
+[[annotations]]
+path = ["catalog/looks/data/adwaita.scss"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The GTK Team (Adwaita theme sources, GTK 3.24.49)"
+SPDX-License-Identifier = "LGPL-2.1-or-later"

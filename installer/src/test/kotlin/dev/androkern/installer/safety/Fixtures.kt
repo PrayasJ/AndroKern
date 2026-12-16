@@ -35,6 +35,7 @@ object Fixtures {
         for (p in listOf("labwc", "libgtk-layer-shell0", "xkb-data")) put(p, 2)
         for (p in listOf("librsvg2-common", "tango-icon-theme", "wlr-randr")) put(p, 5)
         put("socat", 8)
+        for (p in listOf("sassc", "libglib2.0-bin", "gsettings-desktop-schemas", "adwaita-icon-theme-legacy", "fonts-inter", "fonts-jetbrains-mono", "xfce4-whiskermenu-plugin")) put(p, 14)
     }
 
     /** Firefox was part of the add-on's package list from v6 to v12; since v13 it is the app "firefox" (catalog/apps), which an install without an app choice still stands for. */
@@ -43,6 +44,8 @@ object Fixtures {
 
     /** Shipped file destinations by add-on version (v1 shipped no scripts; v13 is the current set, with the app launcher and env). */
     fun filesAt(version: Int, all: List<String>): List<String> {
+        if (version >= 14) return all
+        val all = all.filter { !it.endsWith("/androkern-look") }   // v14 added the Look Studio script
         val upTo12 = all.filter { !it.endsWith("/androkern-app") && !it.endsWith("/androkern-apps-env") }
         return when {
             version < 2 -> emptyList()
@@ -159,12 +162,26 @@ object Fixtures {
         StateStore(l).update { it.with("addon.gui-xfce.apps", "chrome,vscode").with("component.gui-xfce.packages", (core + "google-chrome-stable" + "code").sorted().joinToString(",")) }
     }
 
+    /** Add-on v14 with the Look Studio finished (Done): look keys and one installed option, as `LookRunner` leaves them (docs/migrations/HISTORY.md). */
+    val looksDone = Fixture("addon-v14+look-done", 1) { l ->
+        addonAt(14, true).populate(l)
+        StateStore(l).update { it.with("look.done", "1").with("look.gtk", "orchis").with("look.icons", "papirus").with("look.accent", "#3DDC97").with("look.touch", "L")
+            .with("look.installed", "gtk:orchis,icons:papirus").with("look.pkgs.gtk.orchis", "orchis-gtk-theme").with("look.pkgs.icons.papirus", "papirus-icon-theme") }
+        File(l.rootfs, "opt/androkern/share/looks/gtk").mkdirs(); File(l.rootfs, "opt/androkern/share/looks/gtk/orchis.conf").writeText("# old copy of the option conf\nid=orchis\n")
+    }
+
+    /** Add-on v14 where the user skipped the Look Studio: only `look.skipped`. */
+    val looksSkipped = Fixture("addon-v14+look-skipped", 1) { l ->
+        addonAt(14, true).populate(l)
+        StateStore(l).update { it.with("look.skipped", "1") }
+    }
+
     /** All eras the matrix runs. */
     fun all(): List<Fixture> = buildList {
         add(phase1); add(phase1CrashedOnce); add(schema0WithKeys); add(baseInstalled("zsh")); add(baseInstalled("bash")); add(installInterrupted)
-        for (v in 1..13) add(addonAt(v, recordsPackages = false))
-        for (v in 6..13) add(addonAt(v, recordsPackages = true))
-        add(gpuInstalled); add(appsChosen)
+        for (v in 1..14) add(addonAt(v, recordsPackages = false))
+        for (v in 6..14) add(addonAt(v, recordsPackages = true))
+        add(gpuInstalled); add(appsChosen); add(looksDone); add(looksSkipped)
     }
 
     // --- measuring ---------------------------------------------------------------------------------------------------

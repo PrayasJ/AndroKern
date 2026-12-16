@@ -38,6 +38,14 @@ done
 . "$BIN_DIR/androkern-gpu-env"
 log "GPU mode: $ANDROKERN_GPU"
 
+# Look Studio (docs/LOOK-STUDIO-SPEC.md): GSettings without a daemon (the keyfile backend is watched by running GTK3/4 and libadwaita clients, so a
+# look can change live), and the cursor theme of the committed look for clients that start from now on. Both are no-ops without a look.conf.
+export GSETTINGS_BACKEND=keyfile
+export ANDROKERN_BIN="$BIN_DIR"
+if [ -x "$BIN_DIR/androkern-look" ]; then
+    eval "$("$BIN_DIR/androkern-look" env 2>/dev/null)" || true
+fi
+
 # Firefox ESR: default browser (written once), Wayland/XInput2/sandbox environment. Optional: absent in older installs.
 # shellcheck source=/dev/null
 [ -r "$BIN_DIR/androkern-firefox-env" ] && . "$BIN_DIR/androkern-firefox-env"
@@ -103,7 +111,7 @@ apply_scale() {
 # GTK has no settings daemon here, so tell it which icon theme to use (Tango: scalable SVG, sharp at any scale).
 # Written once and never overwritten.
 gtk3="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/settings.ini"
-if [ ! -e "$gtk3" ]; then
+if [ ! -e "$gtk3" ] && [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/androkern/look.conf" ]; then
     mkdir -p "$(dirname "$gtk3")"
     printf '[Settings]\ngtk-icon-theme-name=Tango\n' > "$gtk3"
 fi
@@ -193,8 +201,11 @@ if [ "$WM_MODE" = inner ]; then
         mkdir -p "$HOME/.androkern"
         sed -i 's/"autohide-behavior" type="uint" value="1"/"autohide-behavior" type="uint" value="0"/' "$panel_xml" && : >"$HOME/.androkern/dock-reserve.done"
     fi
+    # Inside the D-Bus session, before the panel and desktop start: the committed look (androkern-look boot also records the session environment for
+    # live applies from the app), then xfsettingsd (XSETTINGS for X11 clients; needs the X display, so only with Xwayland; the file
+    # ~/.config/androkern/no-xfsettingsd turns it off), then the desktop. `late` repeats the wallpaper pass once xfdesktop has written its monitor keys.
     # shellcheck disable=SC2016  # expanded by the inner bash, not here
-    inner_cmd='trap "kill 0" TERM INT HUP; xfdesktop >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & xfce4-panel >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & wait'
+    inner_cmd='trap "kill 0" TERM INT HUP; LOG="${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log"; L="$ANDROKERN_BIN/androkern-look"; [ -x "$L" ] && "$L" boot >>"$LOG" 2>&1; { [ -n "${DISPLAY:-}" ] && [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/androkern/no-xfsettingsd" ] && command -v xfsettingsd >/dev/null 2>&1 && xfsettingsd >>"$LOG" 2>&1; } & xfdesktop >>"$LOG" 2>&1 & xfce4-panel >>"$LOG" 2>&1 & { [ -x "$L" ] && sleep 6 && "$L" late >>"$LOG" 2>&1; } & wait'
     wm_cmd=(bash -c "$inner_cmd")
 else
     wm_cmd=(labwc)

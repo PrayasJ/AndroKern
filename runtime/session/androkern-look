@@ -1,0 +1,734 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# AndroKern Look Studio: applies a look (appearance, accent, GTK theme, icons, cursor, fonts, panel layout, wallpaper, terminal colours)
+# to the user's session. Contract and recipe keys: docs/LOOK-STUDIO-SPEC.md section 5. Never fatal: per-area problems are logged and
+# reported as `look.warn=...` lines, the exit status is 0 (2 for invalid arguments).
+#
+#   androkern-look boot                     session start inside the D-Bus session: records the environment for live applies, then `session`
+#   androkern-look session                  apply look.conf (before the panel and desktop start)
+#   androkern-look late                     second pass after xfdesktop is up (wallpaper keys exist only then)
+#   androkern-look apply [--live] [--preview] [--no-panel-restart] key=value ...
+#   androkern-look commit | revert | status | env | strip
+#
+# Output lines starting with `look.` are for the app: look.result=ok, look.session=live|none, look.restart=<tokens>, look.warn=<text>.
+# Files we own completely: ~/.local/share/themes/AndroKern-*, ~/.local/share/androkern/looks/*, ~/.androkern/look/*, ~/.config/androkern/look.conf.
+# Shared files are only edited inside marker blocks; xfconf keys only when empty or still holding the value we wrote.
+set -u
+
+ROOT="${ANDROKERN_ROOT:-}"                       # test prefix for system paths; empty in the guest
+DATA="$ROOT/opt/androkern/share/looks"
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATAHOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+STATE="$HOME/.androkern/look"
+CONF="$CFG/androkern/look.conf"
+RTDIR="${XDG_RUNTIME_DIR:-/tmp/xdg}"
+SESSION_ENV="$RTDIR/androkern-session.env"
+LOG="${XDG_CACHE_HOME:-$HOME/.cache}/androkern-look.log"
+
+# GSettings without a daemon: the keyfile backend watches ~/.config/glib-2.0/settings/keyfile, so running GTK3/4 and libadwaita clients
+# see changes live (docs/LOOK-STUDIO-SPEC.md 10.2). Must match androkern-session, which exports the same.
+export GSETTINGS_BACKEND=keyfile
+
+log() { printf 'androkern-look: %s\n' "$*" >&2; { printf '%s %s\n' "$(date +%H:%M:%S 2>/dev/null)" "$*" >>"$LOG"; } 2>/dev/null; }
+warn() { log "$*"; printf 'look.warn=%s\n' "$*"; }
+die() { printf 'androkern-look: %s\n' "$*" >&2; exit 2; }
+
+mkdir -p "$STATE" "$(dirname "$LOG")" 2>/dev/null
+
+# ---------------------------------------------------------------------------------------------------------- small helpers
+sha() { sha256sum 2>/dev/null | cut -c1-16; }
+lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
+VALUE_RE='^[A-Za-z0-9#._,:; -]*$'
+valid_value() { [[ "$1" =~ $VALUE_RE ]]; }
+valid_id() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]]; }
+valid_hex() { [[ "$1" =~ ^#[0-9A-Fa-f]{6}$ ]]; }
+
+# recipe value r.<key> of option <area>/<id>, empty when absent
+rget() { local f="$DATA/$1/$2.conf"; [ -r "$f" ] || return 0; awk -F= -v k="r.$3" '$1==k { sub(/^[^=]*=/, ""); print; exit }' "$f"; }
+opt_exists() { [ -r "$DATA/$1/$2.conf" ]; }
+# option-level key (not r.)
+oget() { local f="$DATA/$1/$2.conf"; [ -r "$f" ] || return 0; awk -F= -v k="$3" '$1==k { sub(/^[^=]*=/, ""); print; exit }' "$f"; }
+
+# "name:#hex;name:#hex" lookup
+pal_get() { local p="$1" k="$2" e; local IFS=';'; for e in $p; do [ "${e%%:*}" = "$k" ] && { printf '%s' "${e#*:}"; return; }; done; }
+
+hex_lum() { local h="${1#\#}"; echo $(( (299 * 0x${h:0:2} + 587 * 0x${h:2:2} + 114 * 0x${h:4:2}) / 1000 )); }
+on_color() { if [ "$(hex_lum "$1")" -gt 150 ]; then printf '#000000'; else printf '#FFFFFF'; fi; }
+hex_rgb() { local h="${1#\#}"; printf '%d,%d,%d' "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"; }
+up() { printf '%s' "$1" | tr 'a-f' 'A-F'; }
+
+# nearest libadwaita accent name for a colour (blue teal green yellow orange red pink purple slate)
+nearest_adw() {
+    local h="${1#\#}" best=blue bd=999999999 e n c r g b d
+    r=$((0x${h:0:2})); g=$((0x${h:2:2})); b=$((0x${h:4:2}))
+    for e in blue:3584E4 teal:2190A4 green:3A944A yellow:C88800 orange:ED5B00 red:E62D42 pink:D56199 purple:9141AC slate:6F8396; do
+        n="${e%%:*}"; c="${e#*:}"
+        d=$(( (r - 0x${c:0:2}) * (r - 0x${c:0:2}) + (g - 0x${c:2:2}) * (g - 0x${c:2:2}) + (b - 0x${c:4:2}) * (b - 0x${c:4:2}) ))
+        [ "$d" -lt "$bd" ] && { bd=$d; best=$n; }
+    done
+    printf '%s' "$best"
+}
+
+atomic_write() {   # dest, content on stdin; keeps the old file when nothing changed
+    local dest="$1" tmp; tmp="$dest.tmp.$$"
+    mkdir -p "$(dirname "$dest")" 2>/dev/null
+    cat > "$tmp" || { rm -f "$tmp"; return 1; }
+    if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then rm -f "$tmp"; return 2; fi
+    mv "$tmp" "$dest"
+}
+
+# Replaces (or inserts) the block between <begin> and <end> marker lines in <file> with <blockfile>. mode=top puts a new block at the top of the
+# file, mode=settings puts it right after a [Settings] header (creating the header). Symlinked files are the user's: skipped. Returns 0 when the
+# file changed, 2 when it was already right, 1 when skipped.
+put_block() {
+    local file="$1" begin="$2" end="$3" blk="$4" mode="$5" tmp
+    [ -L "$file" ] && { log "$file is a symlink (managed by you): skipped"; return 1; }
+    mkdir -p "$(dirname "$file")" 2>/dev/null
+    [ -e "$file" ] || : > "$file"
+    tmp="$file.tmp.$$"
+    if grep -qF "$begin" "$file"; then
+        BEGIN="$begin" END="$end" awk -v blk="$blk" 'BEGIN { b=ENVIRON["BEGIN"]; e=ENVIRON["END"]; while ((getline l < blk) > 0) text = text l "\n" }
+            index($0, b) { printf "%s", text; skip=1; next } skip && index($0, e) { skip=0; next } !skip { print }' "$file" > "$tmp"
+    elif [ "$mode" = settings ]; then
+        if grep -q '^\[Settings\]' "$file"; then
+            awk -v blk="$blk" '{ print } /^\[Settings\]/ && !done { while ((getline l < blk) > 0) print l; done=1 }' "$file" > "$tmp"
+        else { printf '[Settings]\n'; cat "$blk"; cat "$file"; } > "$tmp"; fi
+    else
+        { cat "$blk"; cat "$file"; } > "$tmp"
+    fi
+    if cmp -s "$tmp" "$file"; then rm -f "$tmp"; return 2; fi
+    mv "$tmp" "$file"; return 0
+}
+
+# removes our block; deletes the file when nothing else is left in it
+strip_block() {
+    local file="$1" begin="$2" end="$3" tmp="$1.tmp.$$"
+    [ -f "$file" ] && [ ! -L "$file" ] && grep -qF "$begin" "$file" || return 0
+    BEGIN="$begin" END="$end" awk 'BEGIN { b=ENVIRON["BEGIN"]; e=ENVIRON["END"] } index($0, b) { skip=1; next } skip && index($0, e) { skip=0; next } !skip { print }' "$file" > "$tmp"
+    if [ "$(tr -d ' \n\t' < "$tmp")" = '' ] || [ "$(tr -d ' \n\t' < "$tmp")" = '[Settings]' ]; then rm -f "$tmp" "$file"; else mv "$tmp" "$file"; fi
+}
+
+# ---------------------------------------------------------------------------------------------------------- session / bus
+LIVE=0
+HAVE_BUS=0
+load_session_env() {
+    [ -r "$SESSION_ENV" ] || return 1
+    local k v
+    while IFS='=' read -r k v; do
+        k="${k#export }"; v="${v#\'}"; v="${v%\'}"
+        case "$k" in
+            DBUS_SESSION_BUS_ADDRESS|DISPLAY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|XAUTHORITY) export "$k=$v" ;;
+        esac
+    done < "$SESSION_ENV"
+    return 0
+}
+
+detect_bus() {
+    HAVE_BUS=0
+    [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || return 0
+    command -v xfconf-query >/dev/null 2>&1 || return 0
+    if timeout 5 xfconf-query -c xsettings -l >/dev/null 2>&1; then HAVE_BUS=1; fi
+}
+
+# xfconf write that respects user changes: only when the key is empty or still holds what we wrote (or already has the value)
+xset() {   # channel property type value
+    [ "$HAVE_BUS" = 1 ] || return 0
+    local ch="$1" prop="$2" type="$3" val="$4" key cur last
+    key="$STATE/val/$(printf '%s%s' "$ch" "$prop" | tr '/ ' '__')"
+    mkdir -p "$STATE/val" 2>/dev/null
+    cur="$(xfconf-query -c "$ch" -p "$prop" 2>/dev/null)"; last="$(cat "$key" 2>/dev/null)"
+    # no record of our own write = the value is xfconf's shipped default (xsettings.xml names Greybird and fonts), not a choice of the user's
+    if [ ! -f "$key" ] || [ -z "$cur" ] || [ "$cur" = "$last" ] || [ "$cur" = "$val" ]; then
+        xfconf-query -c "$ch" -p "$prop" -n -t "$type" -s "$val" 2>/dev/null && printf '%s' "$val" > "$key"
+    else
+        printf 'look.user-override=%s%s\n' "$ch" "$prop"
+    fi
+}
+
+gset() {   # schema key value(GVariant text, already quoted when a string)
+    GS_OK=${GS_OK:-0}
+    [ "$GS_OK" = 1 ] || return 0
+    local cur; cur="$(gsettings get "$1" "$2" 2>/dev/null)"
+    [ "$cur" = "$3" ] && return 0
+    gsettings set "$1" "$2" "$3" 2>/dev/null || log "gsettings set $1 $2 failed"
+}
+
+detect_gsettings() {
+    GS_OK=0
+    command -v gsettings >/dev/null 2>&1 || { log "gsettings not installed (repair the desktop add-on): live GTK settings use settings.ini only"; return 0; }
+    gsettings list-schemas 2>/dev/null | grep -qx org.gnome.desktop.interface && GS_OK=1 || log "schema org.gnome.desktop.interface missing (gsettings-desktop-schemas)"
+}
+
+# ---------------------------------------------------------------------------------------------------------- selection
+AREAS="appearance gtk icons cursor font mono panel wallpaper terminal"
+declare -A DEF=( [appearance]=dark [gtk]=androkern [icons]=adwaita [cursor]=adwaita [font]=inter [mono]=jetbrains-mono [panel]=bottom-bar [wallpaper]=androkern [terminal]=androkern )
+declare -A REQ=()      # key=value arguments of this call
+declare -A SEL=()      # area -> option id (also: touch, accent, scheme, font.size, mono.size, cursor.size, decoration)
+read_kv_into() {       # file -> SEL
+    local k v
+    [ -r "$1" ] || return 0
+    while IFS='=' read -r k v; do
+        case "$k" in ''|'#'*) continue ;; esac
+        valid_value "$v" && [[ "$k" =~ ^[a-z][a-z.]*$ ]] && SEL["$k"]="$v"
+    done < "$1"
+}
+write_sel() {          # SEL -> file
+    local k; for k in $(printf '%s\n' "${!SEL[@]}" | sort); do printf '%s=%s\n' "$k" "${SEL[$k]}"; done
+}
+
+resolve() {
+    local a
+    for a in $AREAS; do [ -n "${SEL[$a]:-}" ] || SEL[$a]="${DEF[$a]}"; valid_id "${SEL[$a]}" || SEL[$a]="${DEF[$a]}"; done
+    [ -n "${SEL[touch]:-}" ] || SEL[touch]=M
+    case "${SEL[touch]}" in S|M|L) ;; *) SEL[touch]=M ;; esac
+    # light or dark
+    case "${SEL[appearance]}" in
+        dark) SCHEME=dark ;;
+        light) SCHEME=light ;;
+        *) SCHEME="${REQ[scheme]:-${ANDROKERN_SCHEME:-${SEL[scheme]:-dark}}}" ;;   # auto: the app's value (request, then session env), else the last one
+    esac
+    case "$SCHEME" in dark|light) ;; *) SCHEME=dark ;; esac
+    # an option that only has one variant wins
+    local f; f="$(oget gtk "${SEL[gtk]}" forces.appearance)"
+    [ -n "$f" ] && SCHEME="$f"
+    SEL[scheme]="$SCHEME"
+    case "${SEL[touch]}" in S) PANEL_SIZE=48; PANEL_ICON=32; DESK_ICON=48 ;; L) PANEL_SIZE=64; PANEL_ICON=48; DESK_ICON=80 ;; *) PANEL_SIZE=56; PANEL_ICON=40; DESK_ICON=64 ;; esac
+}
+
+PREV_RESTART=""
+needs_restart() { case ",$PREV_RESTART," in *",$1,"*) ;; *) PREV_RESTART="${PREV_RESTART:+$PREV_RESTART,}$1" ;; esac; }
+
+# ---------------------------------------------------------------------------------------------------------- touch css
+touch_css() {   # size -> css on stdout (selectors: docs/XFCE-THEMES.md section 3)
+    local h pad mi row tab hb chk swx swy sl sb tr
+    case "$1" in
+        S) h=36; pad='6px 12px'; mi=40; row=40; tab=36; hb=48; chk=20; swx=48; swy=26; sl=24; sb=12; tr=6 ;;
+        L) h=52; pad='12px 18px'; mi=52; row=52; tab=52; hb=64; chk=28; swx=64; swy=34; sl=34; sb=24; tr=10 ;;
+        *) h=40; pad='6px 14px'; mi=44; row=44; tab=40; hb=52; chk=24; swx=56; swy=30; sl=28; sb=16; tr=8 ;;
+    esac
+    cat <<CSS
+/* androkern-touch-begin size=$1 */
+button, entry, spinbutton, combobox button { min-height: ${h}px; min-width: ${h}px; padding: $pad; }
+button.flat, button.image-button { min-width: ${h}px; }
+menuitem, modelbutton { min-height: ${mi}px; padding: 6px 16px; }
+row { min-height: ${row}px; }
+notebook > header > tabs > tab { min-height: ${tab}px; padding: 4px 16px; }
+headerbar, .titlebar { min-height: ${hb}px; }
+headerbar button { min-height: ${h}px; min-width: ${h}px; }
+check, radio { min-width: ${chk}px; min-height: ${chk}px; }
+switch { min-width: ${swx}px; min-height: ${swy}px; }
+scale slider { min-width: ${sl}px; min-height: ${sl}px; }
+scale trough { min-height: ${tr}px; }
+scrollbar slider { min-width: ${sb}px; min-height: ${sb}px; border-radius: $((sb / 2))px; }
+scrollbar.vertical slider { min-width: ${sb}px; }
+scrollbar.horizontal slider { min-height: ${sb}px; }
+.xfce4-panel.background button { min-height: ${h}px; min-width: ${h}px; padding: 0 8px; border-radius: 10px; margin: 4px 2px; }
+/* androkern-touch-end */
+CSS
+}
+
+# ---------------------------------------------------------------------------------------------------------- GTK theme
+# result variables: GTK_NAME (theme name to set), GTK_PAL (palette of the variant), ACCENT, ONACCENT
+resolve_gtk() {
+    local g="${SEL[gtk]}" kind pal accmode adef
+    if ! opt_exists gtk "$g"; then warn "gtk option '$g' is not known; using androkern"; g=androkern; SEL[gtk]=androkern; fi
+    kind="$(rget gtk "$g" kind)"
+    pal="$(rget gtk "$g" "palette.$SCHEME")"
+    accmode="$(oget gtk "$g" accent)"; [ -n "$accmode" ] || accmode=free
+    adef="$(rget gtk "$g" "accent.default.$SCHEME")"; [ -n "$adef" ] || adef='#3DDC97'
+    ACCENT="$adef"
+    if [ "$accmode" != fixed ] && valid_hex "${SEL[accent]:-}"; then ACCENT="$(up "${SEL[accent]}")"; fi
+    ONACCENT="$(on_color "$ACCENT")"
+    GTK_PAL="$pal"
+    GTK_KIND="$kind"; GTK_ID="$g"; GTK_ACCMODE="$accmode"
+    GTK_NAME=""
+    if [ "$kind" = installed ]; then
+        local n; n="$(rget gtk "$g" "theme.$SCHEME")"
+        local chk; chk="$(rget gtk "$g" check)"
+        if [ "$g" != adwaita ] && [ ! -d "$ROOT/usr/share/themes/$n" ]; then
+            warn "gtk theme '$n' is not installed; keeping the previous one"
+            GTK_NAME=""; GTK_KIND=missing
+        else GTK_NAME="$n"; fi
+        : "$chk"
+    fi
+}
+
+generate_theme() {   # builds ~/.local/share/themes/AndroKern-<id>-<hash>; sets GTK_NAME
+    local g="$GTK_ID" scss="$DATA/adwaita.scss" hash dir tmp k v pal="$GTK_PAL"
+    if [ ! -r "$scss" ] || ! command -v sassc >/dev/null 2>&1 || [ -z "$pal" ]; then
+        warn "cannot generate the '$g' theme (sassc or the theme sources are missing); using Adwaita"
+        GTK_NAME=Adwaita; return 1
+    fi
+    local pal2="$pal"
+    # the accent replaces the selection colour of themes that follow it
+    if [ "$GTK_ACCMODE" = free ]; then
+        pal2="$(printf '%s' "$pal" | awk -v a="$ACCENT" -v f="$ONACCENT" 'BEGIN{RS=";"; ORS=";"} { split($0, p, ":"); if (p[1]=="selected_bg_color") print "selected_bg_color:" a; else if (p[1]=="selected_fg_color") print "selected_fg_color:" f; else print $0 }' | sed 's/;$//')"
+    fi
+    hash="$( { printf '%s|%s|%s|%s|' "$g" "$SCHEME" "${SEL[touch]}" "$pal2"; sha256sum < "$scss" | cut -c1-16; } | sha)"
+    GTK_NAME="AndroKern-$g-${hash:0:8}"
+    dir="$DATAHOME/themes/$GTK_NAME"
+    [ -f "$dir/gtk-3.0/gtk.css" ] && return 0
+    tmp="$DATAHOME/themes/.$GTK_NAME.build.$$"
+    mkdir -p "$tmp/gtk-3.0" || return 1
+    local sedargs=(-e "s/@@variant@@/$SCHEME/") e
+    local IFS=';'
+    for e in $pal2; do k="${e%%:*}"; v="${e#*:}"; valid_hex "$v" || { rm -rf "$tmp"; warn "bad palette value in $g"; GTK_NAME=Adwaita; return 1; }; sedargs+=(-e "s/@@$k@@/$v/"); done
+    unset IFS
+    if ! sed "${sedargs[@]}" "$scss" | sassc -M -t compact -s > "$tmp/gtk-3.0/gtk.css" 2>"$tmp/err" || [ ! -s "$tmp/gtk-3.0/gtk.css" ]; then
+        warn "theme compile failed: $(head -c 200 "$tmp/err")"; rm -rf "$tmp"; GTK_NAME=Adwaita; return 1
+    fi
+    if grep -q '@@' "$tmp/gtk-3.0/gtk.css"; then warn "theme still has placeholders"; rm -rf "$tmp"; GTK_NAME=Adwaita; return 1; fi
+    {
+        touch_css "${SEL[touch]}"
+        local fgc selbg
+        fgc="$(pal_get "$pal2" fg_color)"; selbg="$(pal_get "$pal2" selected_bg_color)"
+        local rgb; rgb="$(hex_rgb "$selbg")"
+        # panel and menu rules (the xfce panel is a GTK window: docs/XFCE-THEMES.md 6.1)
+        cat <<CSS
+.xfce4-panel.background { background-color: $(pal_get "$pal2" menu_color); color: $fgc; border-radius: 0; }
+.xfce4-panel.background button { color: $fgc; border-radius: 10px; background: transparent; box-shadow: none; }
+.xfce4-panel.background button:hover { background-color: rgba($rgb,0.16); }
+.xfce4-panel.background button:checked, .xfce4-panel.background button:active { background-color: rgba($rgb,0.24); box-shadow: inset 0 -3px $selbg; }
+#whiskermenu-window { background-color: $(pal_get "$pal2" popover_bg_color); color: $fgc; }
+XfdesktopIconView.view { color: $fgc; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+CSS
+    } >> "$tmp/gtk-3.0/gtk.css"
+    sed -i 's#url("assets/#url("resource:///org/gtk/libgtk/theme/Adwaita/assets/#g' "$tmp/gtk-3.0/gtk.css"
+    printf '[Desktop Entry]\nType=X-GNOME-Metatheme\nName=%s\nComment=Generated by AndroKern Look Studio\n\n[X-GNOME-Metatheme]\nGtkTheme=%s\n' "$GTK_NAME" "$GTK_NAME" > "$tmp/index.theme"
+    rm -f "$tmp/err"
+    rm -rf "$dir"; mv "$tmp" "$dir" || { rm -rf "$tmp"; GTK_NAME=Adwaita; return 1; }
+    return 0
+}
+
+prune_themes() {    # keep the current generated theme and the newest other one (a running app may still read the old one)
+    local keep="$1" d n=0
+    [ -d "$DATAHOME/themes" ] || return 0
+    for d in $(ls -1t "$DATAHOME/themes" 2>/dev/null | grep '^AndroKern-'); do
+        [ "$d" = "$keep" ] && continue
+        n=$((n + 1))
+        [ "$n" -gt 1 ] && rm -rf "$DATAHOME/themes/$d"
+    done
+    rm -rf "$DATAHOME"/themes/.AndroKern-*.build.* 2>/dev/null
+}
+
+libadwaita_block() {   # palette -> gtk-4.0/gtk.css block on stdout
+    local p="$GTK_PAL" bg fg base text hdr bor side pop warn err ok sh
+    bg="$(pal_get "$p" bg_color)"; fg="$(pal_get "$p" fg_color)"; base="$(pal_get "$p" base_color)"; text="$(pal_get "$p" text_color)"
+    hdr="$(pal_get "$p" headerbar_color)"; bor="$(pal_get "$p" borders_color)"; side="$(pal_get "$p" sidebar_bg_color)"; pop="$(pal_get "$p" popover_bg_color)"
+    warn="$(pal_get "$p" warning_color)"; err="$(pal_get "$p" error_color)"; ok="$(pal_get "$p" success_color)"
+    if [ "$SCHEME" = dark ]; then sh='rgba(0,0,0,.36)'; else sh='rgba(0,0,0,.07)'; fi
+    cat <<CSS
+/* androkern-look-begin id=${SEL[gtk]} scheme=$SCHEME (managed block: rewritten on look change; your own rules go outside the markers) */
+@define-color accent_bg_color $ACCENT;
+@define-color accent_fg_color $ONACCENT;
+@define-color accent_color $ACCENT;
+@define-color window_bg_color $bg;
+@define-color window_fg_color $fg;
+@define-color view_bg_color $base;
+@define-color view_fg_color $text;
+@define-color headerbar_bg_color $hdr;
+@define-color headerbar_fg_color $fg;
+@define-color headerbar_border_color $bor;
+@define-color headerbar_backdrop_color $bg;
+@define-color headerbar_shade_color $sh;
+@define-color sidebar_bg_color $side;
+@define-color sidebar_fg_color $fg;
+@define-color sidebar_backdrop_color $bg;
+@define-color sidebar_border_color $bor;
+@define-color sidebar_shade_color $sh;
+@define-color card_bg_color $pop;
+@define-color card_fg_color $fg;
+@define-color card_shade_color $sh;
+@define-color dialog_bg_color $bg;
+@define-color dialog_fg_color $fg;
+@define-color popover_bg_color $pop;
+@define-color popover_fg_color $fg;
+@define-color success_bg_color $ok;
+@define-color success_fg_color $(on_color "$ok");
+@define-color warning_bg_color $warn;
+@define-color warning_fg_color $(on_color "$warn");
+@define-color error_bg_color $err;
+@define-color error_fg_color $(on_color "$err");
+@define-color destructive_bg_color $err;
+@define-color destructive_fg_color $(on_color "$err");
+/* androkern-look-end */
+CSS
+}
+
+# ---------------------------------------------------------------------------------------------------------- the apply passes
+CHANGED_FILES=0
+note_change() { [ "$1" = 0 ] && CHANGED_FILES=1; }
+
+apply_gtk_and_settings() {
+    resolve_gtk
+    local theme icons cursor csize font fsize mono msize dark prefer decl
+    # --- widgets
+    if [ "$GTK_KIND" = generated ]; then
+        generate_theme && prune_themes "$GTK_NAME"
+    fi
+    theme="$GTK_NAME"
+    [ -n "$theme" ] || theme="$(cat "$STATE/gtk-theme" 2>/dev/null)"
+    [ -n "$theme" ] || theme=Adwaita
+    printf '%s' "$theme" > "$STATE/gtk-theme"
+    dark=0; [ "$SCHEME" = dark ] && dark=1
+    prefer=0; [ "$dark" = 1 ] && prefer=1
+    # skins need the touch sizes in the user stylesheet; our generated theme carries them itself
+    local tb="$STATE/touch.css"
+    if [ "$GTK_KIND" = installed ]; then
+        touch_css "${SEL[touch]}" > "$tb"
+        put_block "$CFG/gtk-3.0/gtk.css" '/* androkern-touch-begin' '/* androkern-touch-end' "$tb" top; local r=$?; [ $r = 0 ] && needs_restart gtk3-css
+    else
+        strip_block "$CFG/gtk-3.0/gtk.css" '/* androkern-touch-begin' '/* androkern-touch-end'
+    fi
+    # --- libadwaita named colours (GTK 4); stock Adwaita leaves libadwaita alone
+    local lb="$STATE/libadwaita.css"
+    if [ "$(rget gtk "${SEL[gtk]}" libadwaita)" = stock ] || [ -z "$GTK_PAL" ]; then
+        strip_block "$CFG/gtk-4.0/gtk.css" '/* androkern-look-begin' '/* androkern-look-end'
+    else
+        libadwaita_block > "$lb"
+        put_block "$CFG/gtk-4.0/gtk.css" '/* androkern-look-begin' '/* androkern-look-end' "$lb" top; local r2=$?; [ $r2 = 0 ] && needs_restart libadwaita
+    fi
+    # --- icons
+    local ig="${SEL[icons]}"; opt_exists icons "$ig" || { warn "icon option '$ig' is not known; using adwaita"; ig=adwaita; }
+    icons="$(rget icons "$ig" "theme.$SCHEME")"; [ -n "$icons" ] || icons="$(rget icons "$ig" theme)"
+    local ichk; ichk="$(rget icons "$ig" check)"
+    if [ -n "$ichk" ] && [ ! -e "$ROOT$ichk" ]; then warn "icon theme '$icons' is not installed; keeping the previous one"; icons="$(cat "$STATE/icon-theme" 2>/dev/null)"; fi
+    [ -n "$icons" ] || icons=Adwaita
+    if [ "$(rget icons "$ig" composite)" = 1 ]; then   # a two-line composite so the set falls back to full-colour Adwaita icons
+        local cdir="$DATAHOME/icons/AndroKern-$icons" fb; fb="$(rget icons "$ig" fallback)"
+        printf '[Icon Theme]\nName=AndroKern-%s\nComment=Written by AndroKern Look Studio\nInherits=%s,%s\nDirectories=\n' "$icons" "$icons" "$fb" | atomic_write "$cdir/index.theme"
+        icons="AndroKern-$icons"
+    fi
+    printf '%s' "$icons" > "$STATE/icon-theme"
+    # --- cursor
+    local cg="${SEL[cursor]}"; opt_exists cursor "$cg" || { warn "cursor option '$cg' is not known; using adwaita"; cg=adwaita; }
+    cursor="$(rget cursor "$cg" "theme.$SCHEME")"; [ -n "$cursor" ] || cursor="$(rget cursor "$cg" theme)"
+    local cchk; cchk="$(rget cursor "$cg" check)"
+    if [ -n "$cchk" ] && [ ! -e "$ROOT$cchk" ]; then warn "cursor theme '$cursor' is not installed; keeping the previous one"; cursor="$(cat "$STATE/cursor-theme" 2>/dev/null)"; fi
+    [ -n "$cursor" ] || cursor=Adwaita
+    printf '%s' "$cursor" > "$STATE/cursor-theme"
+    csize="${SEL[cursor.size]:-$(rget cursor "$cg" size)}"; [[ "$csize" =~ ^[0-9]+$ ]] || csize=32
+    # X11/xcursor apps that read neither GTK settings nor XSETTINGS use ~/.icons/default; ours only when it is absent or ours
+    local idef="$HOME/.icons/default/index.theme"
+    if [ ! -e "$idef" ] || grep -q 'androkern' "$idef" 2>/dev/null; then
+        printf '[Icon Theme]\n# androkern: written by the Look Studio\nInherits=%s\n' "$cursor" | atomic_write "$idef"
+    fi
+    # --- fonts
+    local fg="${SEL[font]}" mg="${SEL[mono]}" ff mf
+    opt_exists font "$fg" || { warn "font option '$fg' is not known; using inter"; fg=inter; }
+    opt_exists mono "$mg" || { warn "font option '$mg' is not known; using jetbrains-mono"; mg=jetbrains-mono; }
+    ff="$(rget font "$fg" family)"; mf="$(rget mono "$mg" family)"
+    local fchk mchk; fchk="$(rget font "$fg" check)"; mchk="$(rget mono "$mg" check)"
+    [ -n "$fchk" ] && [ ! -e "$ROOT$fchk" ] && { warn "font '$ff' is not installed; keeping the previous one"; ff="$(cat "$STATE/font-family" 2>/dev/null)"; }
+    [ -n "$mchk" ] && [ ! -e "$ROOT$mchk" ] && { warn "font '$mf' is not installed; keeping the previous one"; mf="$(cat "$STATE/mono-family" 2>/dev/null)"; }
+    [ -n "$ff" ] || ff='Noto Sans'; [ -n "$mf" ] || mf='DejaVu Sans Mono'
+    printf '%s' "$ff" > "$STATE/font-family"; printf '%s' "$mf" > "$STATE/mono-family"
+    fsize="${SEL[font.size]:-$(rget font "$fg" size)}"; [[ "$fsize" =~ ^[0-9]+$ ]] || fsize=11
+    msize="${SEL[mono.size]:-$(rget mono "$mg" size)}"; [[ "$msize" =~ ^[0-9]+$ ]] || msize=11
+    if [ -z "${SEL[font.size]:-}" ] && [ "${SEL[touch]}" = L ]; then fsize=$((fsize + 2)); fi
+    FONT_NAME="$ff $fsize"; MONO_NAME="$mf $msize"
+    term_font "$MONO_NAME" "$msize"
+    # --- decoration layout follows the chrome button side
+    case "${SEL[decoration]:-right}" in left) decl='close,minimize,maximize:' ;; *) decl=':minimize,maximize,close' ;; esac
+
+    # settings.ini block (GTK 3 and 4): the fallback when no GSettings reaches the client
+    local sb="$STATE/settings.fragment"
+    cat > "$sb" <<INI
+# androkern-begin (managed by the Look Studio; keys you put outside this block win)
+gtk-theme-name=$theme
+gtk-icon-theme-name=$icons
+gtk-cursor-theme-name=$cursor
+gtk-cursor-theme-size=$csize
+gtk-font-name=$FONT_NAME
+gtk-decoration-layout=$decl
+gtk-overlay-scrolling=0
+gtk-application-prefer-dark-theme=$prefer
+# androkern-end
+INI
+    for f in "$CFG/gtk-3.0/settings.ini" "$CFG/gtk-4.0/settings.ini"; do
+        # the one-line file the session used to write once is ours: replace it
+        if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(cat "$f")" = "$(printf '[Settings]\ngtk-icon-theme-name=Tango')" ]; then rm -f "$f"; fi
+        put_block "$f" '# androkern-begin' '# androkern-end' "$sb" settings
+    done
+
+    # GSettings (live for GTK3/4 on Wayland and libadwaita)
+    local cs; if [ "$SCHEME" = dark ]; then cs=prefer-dark; else cs=prefer-light; fi
+    gset org.gnome.desktop.interface gtk-theme "'$theme'"
+    gset org.gnome.desktop.interface icon-theme "'$icons'"
+    gset org.gnome.desktop.interface cursor-theme "'$cursor'"
+    gset org.gnome.desktop.interface cursor-size "$csize"
+    gset org.gnome.desktop.interface font-name "'$FONT_NAME'"
+    gset org.gnome.desktop.interface monospace-font-name "'$MONO_NAME'"
+    gset org.gnome.desktop.interface color-scheme "'$cs'"
+    gset org.gnome.desktop.interface accent-color "'$(nearest_adw "$ACCENT")'"
+    gset org.gnome.desktop.wm.preferences button-layout "'$decl'"
+    # xsettings (X11 clients through xfsettingsd, which also mirrors these to GSettings)
+    xset xsettings /Net/ThemeName string "$theme"
+    xset xsettings /Net/IconThemeName string "$icons"
+    xset xsettings /Gtk/CursorThemeName string "$cursor"
+    xset xsettings /Gtk/CursorThemeSize int "$csize"
+    xset xsettings /Gtk/FontName string "$FONT_NAME"
+    xset xsettings /Gtk/MonospaceFontName string "$MONO_NAME"
+    xset xsettings /Gtk/DecorationLayout string "$decl"
+    echo "$cursor $csize" > "$STATE/cursor"
+}
+
+# is a process of this name running (no procps needed)
+proc_running() {
+    [ "${ANDROKERN_ASSUME_RUNNING:-}" = "$1" ] && return 0     # test seam: host tests have no panel process
+    local c; for c in /proc/[0-9]*/comm; do [ "$(cat "$c" 2>/dev/null)" = "$1" ] && return 0; done
+    return 1
+}
+
+# terminal font: Powerlevel10k users keep MesloLGS NF (their prompt needs its symbols)
+term_font() {   # "Family Size" size -> TERM_FONT
+    TERM_FONT="$1"
+    if [ -e "$HOME/.p10k.zsh" ] && command -v fc-list >/dev/null 2>&1 && fc-list 2>/dev/null | grep -q 'MesloLGS NF'; then TERM_FONT="MesloLGS NF $2"; fi
+}
+
+apply_panel() {
+    local pg="${SEL[panel]}" lf stamp
+    opt_exists panel "$pg" || { warn "panel layout '$pg' is not known; using bottom-bar"; pg=bottom-bar; }
+    lf="$(rget panel "$pg" layout)"; lf="$DATA/panel/${lf:-$pg.panel}"
+    [ -r "$lf" ] || { warn "panel layout file for '$pg' is missing"; return 0; }
+    [ "$HAVE_BUS" = 1 ] || { log "no desktop session: panel layout will be applied at the next session start"; rm -f "$STATE/stamp.panel"; return 0; }
+    stamp="$pg|$PANEL_SIZE|$PANEL_ICON|$SCHEME|$(sha < "$lf")"
+    if [ "$(cat "$STATE/stamp.panel" 2>/dev/null)" = "$stamp" ]; then
+        # the layout stays as it is (the user may have tuned it); only the touch size and the dark flag follow the look
+        return 0
+    fi
+    local panel_running=0
+    # a running panel is asked to quit first (it would otherwise rebuild itself from every property we reset); it is started again below
+    if [ "$LIVE" = 1 ] && command -v xfce4-panel >/dev/null 2>&1 && proc_running xfce4-panel; then
+        panel_running=1; timeout 8 xfce4-panel -q >/dev/null 2>&1; sleep 0.7
+    fi
+    xfconf-query -c xfce4-panel -r -R -p /panels >/dev/null 2>&1
+    xfconf-query -c xfce4-panel -r -R -p /plugins >/dev/null 2>&1
+    local dark=false; [ "$SCHEME" = dark ] && dark=true
+    local prop type val first=1 t vals a args
+    while IFS='|' read -r prop type val; do
+        case "$prop" in ''|'#'*) continue ;; esac
+        val="${val//\{SIZE\}/$PANEL_SIZE}"; val="${val//\{ICON\}/$PANEL_ICON}"; val="${val//\{DESK\}/$DESK_ICON}"; val="${val//\{DARK\}/$dark}"
+        [[ "$prop" =~ ^/(panels|plugins)[A-Za-z0-9/_-]*$ ]] || { warn "bad panel property '$prop'"; continue; }
+        if [ "$type" = a ]; then
+            t="${val%%:*}"; vals="${val#*:}"; args=()
+            local IFS=','; for a in $vals; do args+=(-t "$t" -s "$a"); done; unset IFS
+            xfconf-query -c xfce4-panel -p "$prop" -n -a "${args[@]}" 2>/dev/null || warn "panel property $prop failed"
+        else
+            xfconf-query -c xfce4-panel -p "$prop" -n -t "$type" -s "$val" 2>/dev/null || warn "panel property $prop failed"
+        fi
+    done < "$lf"
+    xfconf-query -c xfce4-panel -p /configver -n -t int -s 2 >/dev/null 2>&1
+    printf '%s' "$stamp" > "$STATE/stamp.panel"
+    # the dock/taskbar are anchored to the bottom, so the panel must keep its strip reserved: nothing hides it
+    if [ "$LIVE" = 1 ] && [ "${NO_PANEL_RESTART:-0}" != 1 ] && [ "$panel_running" = 1 ]; then
+        (setsid nohup xfce4-panel >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 </dev/null &) >/dev/null 2>&1
+    fi
+    xset xfce4-desktop /desktop-icons/icon-size uint "$DESK_ICON"
+}
+
+wallpaper_svg() {   # <kind> <c1> <c2> <c3> <pattern> -> svg text
+    local kind="$1" c1="$2" c2="$3" c3="$4" pat="$5"
+    printf '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" preserveAspectRatio="xMidYMid slice">\n'
+    case "$kind" in
+        solid) printf '<rect width="1920" height="1200" fill="%s"/>\n' "$c1" ;;
+        pattern)
+            printf '<rect width="1920" height="1200" fill="%s"/>\n<defs><pattern id="p" width="64" height="64" patternUnits="userSpaceOnUse">' "$c1"
+            if [ "$pat" = dots ]; then printf '<circle cx="32" cy="32" r="2.5" fill="%s"/>' "$c3"; else printf '<path d="M64 0H0V64" fill="none" stroke="%s" stroke-width="1"/>' "$c3"; fi
+            printf '</pattern></defs><rect width="1920" height="1200" fill="url(#p)"/>\n<rect width="1920" height="1200" fill="%s" opacity="0.25"/>\n' "$c2" ;;
+        *)
+            printf '<defs><linearGradient id="g" x1="0" y1="0" x2="0.45" y2="1"><stop offset="0" stop-color="%s"/><stop offset="0.6" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs>\n<rect width="1920" height="1200" fill="url(#g)"/>\n' "$c1" "$c2" "$c3"
+            if [ "$pat" = waves ]; then
+                printf '<path d="M0 760 C320 700 640 860 960 790 S1600 700 1920 780 V1200 H0Z" fill="%s" opacity="0.22"/>\n<path d="M0 860 C380 800 700 960 1060 880 S1640 800 1920 880 V1200 H0Z" fill="%s" opacity="0.28"/>\n<path d="M0 980 C420 920 760 1060 1120 990 S1700 920 1920 990 V1200 H0Z" fill="%s" opacity="0.34"/>\n' "$c3" "$c3" "$c3"
+            fi ;;
+    esac
+    printf '</svg>\n'
+}
+
+apply_wallpaper() {
+    local wg="${SEL[wallpaper]}" kind c1 c2 c3 pat svg hash dir="$DATAHOME/androkern/looks"
+    opt_exists wallpaper "$wg" || { warn "wallpaper '$wg' is not known; using androkern"; wg=androkern; }
+    kind="$(rget wallpaper "$wg" kind)"; c1="$(rget wallpaper "$wg" "$SCHEME.c1")"; c2="$(rget wallpaper "$wg" "$SCHEME.c2")"; c3="$(rget wallpaper "$wg" "$SCHEME.c3")"; pat="$(rget wallpaper "$wg" pattern)"
+    valid_hex "$c1" && valid_hex "$c2" && valid_hex "$c3" || { warn "wallpaper '$wg' has no colours"; return 0; }
+    svg="$(wallpaper_svg "${kind:-gradient}" "$c1" "$c2" "$c3" "$pat")"
+    hash="$(printf '%s' "$svg" | sha | cut -c1-8)"
+    local file="$dir/wallpaper-$hash.svg"
+    [ -f "$file" ] || { printf '%s\n' "$svg" | atomic_write "$file"; find "$dir" -name 'wallpaper-*.svg' ! -name "wallpaper-$hash.svg" -mmin +5 -delete 2>/dev/null; }
+    [ "$HAVE_BUS" = 1 ] || return 0
+    local p n=0 keys
+    keys="$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/last-image$')"
+    if [ -z "$keys" ]; then   # xfdesktop has not written its monitor keys yet: seed the usual names; `late` repeats the pass
+        keys="/backdrop/screen0/monitor0/workspace0/last-image
+/backdrop/screen0/monitorscreen/workspace0/last-image"
+        printf 'late\n' > "$STATE/want-late"
+    else rm -f "$STATE/want-late"; fi
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue
+        # the wallpaper is ours to change here: an explicit choice in the Look Studio replaces the old one
+        xfconf-query -c xfce4-desktop -p "$p" -n -t string -s "$file" 2>/dev/null && n=$((n + 1))
+        xfconf-query -c xfce4-desktop -p "${p%last-image}image-style" -n -t int -s 5 2>/dev/null
+        xfconf-query -c xfce4-desktop -p "${p%last-image}color-style" -n -t int -s 0 2>/dev/null
+    done <<< "$keys"
+    xset xfce4-desktop /desktop-icons/icon-size uint "$DESK_ICON"
+}
+
+apply_terminal() {
+    local tg="${SEL[terminal]}" fg bg cur pal sel
+    opt_exists terminal "$tg" || { warn "terminal scheme '$tg' is not known; using androkern"; tg=androkern; }
+    bg="$(rget terminal "$tg" "$SCHEME.bg")"; [ -n "$bg" ] || bg="$(rget terminal "$tg" bg)"
+    fg="$(rget terminal "$tg" "$SCHEME.fg")"; [ -n "$fg" ] || fg="$(rget terminal "$tg" fg)"
+    cur="$(rget terminal "$tg" "$SCHEME.cursor")"; [ -n "$cur" ] || cur="$(rget terminal "$tg" cursor)"
+    pal="$(rget terminal "$tg" "$SCHEME.palette")"; [ -n "$pal" ] || pal="$(rget terminal "$tg" palette)"
+    valid_hex "$bg" && valid_hex "$fg" && [ -n "$pal" ] || { warn "terminal scheme '$tg' is incomplete"; return 0; }
+    # the default scheme uses the accent as cursor
+    [ "$tg" = androkern ] && cur="$ACCENT"
+    [ "$HAVE_BUS" = 1 ] || return 0
+    xset xfce4-terminal /color-foreground string "$fg"
+    xset xfce4-terminal /color-background string "$bg"
+    xset xfce4-terminal /color-cursor string "$cur"
+    xset xfce4-terminal /color-cursor-use-default bool false
+    xset xfce4-terminal /color-selection-use-default bool true
+    xset xfce4-terminal /color-palette string "$pal"
+    xset xfce4-terminal /font-use-system bool false
+    xset xfce4-terminal /font-name string "$TERM_FONT"
+}
+
+# ---------------------------------------------------------------------------------------------------------- commands
+parse_args() {
+    local a k v
+    PREVIEW=0
+    NO_PANEL_RESTART=0
+    declare -gA REQ=()
+    for a in "$@"; do
+        case "$a" in
+            --live) LIVE=1 ;;
+            --preview) PREVIEW=1 ;;
+            --no-panel-restart) NO_PANEL_RESTART=1 ;;
+            --*) die "unknown option $a" ;;
+            *=*) k="${a%%=*}"; v="${a#*=}"
+                 [[ "$k" =~ ^[a-z][a-z.]*$ ]] || die "bad key '$k'"
+                 valid_value "$v" || die "bad value for $k"
+                 REQ["$k"]="$v" ;;
+            *) die "unexpected argument '$a'" ;;
+        esac
+    done
+}
+
+run_apply() {   # SEL is complete
+    resolve
+    detect_gsettings
+    detect_bus
+    apply_gtk_and_settings
+    apply_panel
+    apply_wallpaper
+    apply_terminal
+    write_sel > "$STATE/applied.conf"
+    printf 'look.session=%s\n' "$([ "$HAVE_BUS" = 1 ] && echo live || echo none)"
+    [ -n "$PREV_RESTART" ] && printf 'look.restart=%s\n' "$PREV_RESTART"
+    printf 'look.accent=%s\nlook.scheme=%s\nlook.gtk-theme=%s\n' "$ACCENT" "$SCHEME" "$(cat "$STATE/gtk-theme" 2>/dev/null)"
+    printf 'look.result=ok\n'
+}
+
+cmd_apply() {
+    parse_args "$@"
+    [ "$LIVE" = 1 ] && load_session_env
+    # start from what is applied (or the committed look), then overlay the request
+    if [ -r "$STATE/applied.conf" ]; then read_kv_into "$STATE/applied.conf"; else read_kv_into "$CONF"; fi
+    local k; for k in "${!REQ[@]}"; do SEL["$k"]="${REQ[$k]}"; done
+    run_apply
+    [ "$PREVIEW" = 1 ] || cmd_commit_quiet
+}
+
+cmd_commit_quiet() {
+    [ -r "$STATE/applied.conf" ] || return 0
+    mkdir -p "$(dirname "$CONF")"
+    { printf '# AndroKern Look Studio selection (written by the app; `androkern-look status` shows what is applied)\n'; cat "$STATE/applied.conf"; } | atomic_write "$CONF"
+}
+
+cmd_commit() { cmd_commit_quiet; printf 'look.result=ok\n'; }
+
+cmd_session() {   # session start: the committed look, applied before the panel and desktop start
+    [ -r "$CONF" ] || { log "no look.conf: nothing to apply"; printf 'look.result=none\n'; return 0; }
+    parse_args "$@"
+    read_kv_into "$CONF"
+    run_apply
+}
+
+cmd_boot() {   # inside the session's D-Bus: record the environment for live applies from the app, then apply the committed look
+    mkdir -p "$RTDIR" 2>/dev/null
+    {
+        for k in DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_CURRENT_DESKTOP XDG_SESSION_TYPE; do
+            v="${!k:-}"; [ -n "$v" ] && printf "export %s='%s'\n" "$k" "$v"
+        done
+    } | atomic_write "$SESSION_ENV"
+    cmd_session "$@"
+}
+
+cmd_late() {
+    [ -f "$STATE/want-late" ] || return 0
+    [ -r "$CONF" ] || return 0
+    LIVE=1; load_session_env
+    read_kv_into "$STATE/applied.conf"; [ -z "${SEL[gtk]:-}" ] && read_kv_into "$CONF"
+    resolve; detect_gsettings; detect_bus; resolve_gtk
+    [ "$HAVE_BUS" = 1 ] || return 0
+    local ms="${SEL[mono.size]:-$(rget mono "${SEL[mono]}" size)}"; [[ "$ms" =~ ^[0-9]+$ ]] || ms=11
+    term_font "$(cat "$STATE/mono-family" 2>/dev/null || echo 'DejaVu Sans Mono') $ms" "$ms"
+    apply_wallpaper
+    apply_terminal
+}
+
+cmd_revert() {
+    [ "${1:-}" = --live ] && { LIVE=1; load_session_env; }
+    [ -r "$CONF" ] || { rm -f "$STATE/applied.conf"; printf 'look.result=none\n'; return 0; }
+    read_kv_into "$CONF"
+    run_apply
+}
+
+cmd_status() {
+    printf 'look.committed=%s\n' "$([ -r "$CONF" ] && echo 1 || echo 0)"
+    [ -r "$STATE/applied.conf" ] && sed 's/^/applied./' "$STATE/applied.conf"
+    [ -r "$CONF" ] && grep -v '^#' "$CONF" | sed 's/^/committed./'
+    load_session_env; detect_bus
+    printf 'look.session=%s\n' "$([ "$HAVE_BUS" = 1 ] && echo live || echo none)"
+    command -v sassc >/dev/null 2>&1 && echo 'capability.sassc=1' || echo 'capability.sassc=0'
+    command -v gsettings >/dev/null 2>&1 && echo 'capability.gsettings=1' || echo 'capability.gsettings=0'
+    command -v xfconf-query >/dev/null 2>&1 && echo 'capability.xfconf=1' || echo 'capability.xfconf=0'
+    [ -r "$DATA/adwaita.scss" ] && echo 'capability.data=1' || echo 'capability.data=0'
+}
+
+cmd_env() {   # lines for `eval` in the session script
+    [ -r "$CONF" ] || return 0
+    read_kv_into "$CONF"
+    resolve
+    local cg="${SEL[cursor]}" c s
+    opt_exists cursor "$cg" || return 0
+    c="$(rget cursor "$cg" "theme.$SCHEME")"; [ -n "$c" ] || c="$(rget cursor "$cg" theme)"
+    local chk; chk="$(rget cursor "$cg" check)"; [ -n "$chk" ] && [ ! -e "$ROOT$chk" ] && return 0
+    s="${SEL[cursor.size]:-$(rget cursor "$cg" size)}"; [[ "$s" =~ ^[0-9]+$ ]] || s=32
+    [[ "$c" =~ ^[A-Za-z0-9_.-]+$ ]] && printf "export XCURSOR_THEME='%s' XCURSOR_SIZE='%s'\n" "$c" "$s"
+}
+
+cmd_strip() {
+    strip_block "$CFG/gtk-3.0/gtk.css" '/* androkern-touch-begin' '/* androkern-touch-end'
+    strip_block "$CFG/gtk-4.0/gtk.css" '/* androkern-look-begin' '/* androkern-look-end'
+    strip_block "$CFG/gtk-3.0/settings.ini" '# androkern-begin' '# androkern-end'
+    strip_block "$CFG/gtk-4.0/settings.ini" '# androkern-begin' '# androkern-end'
+    rm -rf "$DATAHOME"/themes/AndroKern-* "$DATAHOME"/icons/AndroKern-* "$DATAHOME/androkern/looks" "$STATE" "$CONF"
+    grep -q androkern "$HOME/.icons/default/index.theme" 2>/dev/null && rm -f "$HOME/.icons/default/index.theme"
+    printf 'look.result=ok\n'
+}
+
+cmd="${1:-}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+    apply) cmd_apply "$@" ;;
+    session) cmd_session "$@" ;;
+    boot) cmd_boot "$@" ;;
+    late) cmd_late ;;
+    commit) cmd_commit ;;
+    revert) cmd_revert "$@" ;;
+    status) cmd_status ;;
+    env) cmd_env ;;
+    strip) cmd_strip ;;
+    *) die "usage: androkern-look session|boot|late|apply [--live] [--preview] key=value...|commit|revert|status|env|strip" ;;
+esac
+exit 0
