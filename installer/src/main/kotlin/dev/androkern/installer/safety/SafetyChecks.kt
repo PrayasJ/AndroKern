@@ -31,7 +31,8 @@ object SafetyChecks {
 
     fun staleSockets(layout: Layout, sessionActive: () -> Boolean) = Check {
         if (sessionActive()) return@Check CheckResult("stale-files", Status.OK, "a session is running (its sockets are live)")
-        val stale = StaleCleanup.find(layout)
+        // The audio FIFO is created by the app itself and left in place between sessions; it is inert, not a leftover to warn about.
+        val stale = StaleCleanup.find(layout).filter { it.name != "androkern-audio.pcm" }
         if (stale.isEmpty()) CheckResult("stale-files", Status.OK, "no stale sockets or locks")
         else CheckResult("stale-files", Status.WARN, "${stale.size} left over from a stopped session (${stale.take(4).joinToString { it.name }}); they are removed at the next desktop start")
     }
