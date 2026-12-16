@@ -65,7 +65,7 @@ class UpdateEngine(
         if (!v.allowed) {
             // Not an error for the scheduler; for a manual check the reason is shown.
             if (manual) { fire(UpdateEvent.CheckStarted); fire(UpdateEvent.CheckFailed(when (v.why) {
-                CheckPolicy.Why.RATE_LIMITED -> FailReason.RATE_LIMITED; CheckPolicy.Why.OFFLINE -> FailReason.OFFLINE; else -> FailReason.OFFLINE }, "retry at ${v.retryAtMs}")) }
+                CheckPolicy.Why.RATE_LIMITED -> FailReason.RATE_LIMITED; CheckPolicy.Why.OFFLINE -> FailReason.OFFLINE; else -> FailReason.OFFLINE })) }
             return state
         }
         if (fire(UpdateEvent.CheckStarted) !is UpdateState.Checking) return state
