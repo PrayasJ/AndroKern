@@ -41,6 +41,12 @@ pub fn wm_mode_is_inner(v: Option<&str>) -> bool {
     v.is_some_and(|s| s.trim().eq_ignore_ascii_case("inner"))
 }
 
+/// (surface, its origin in the unscaled frame, scale-to-fit anchor, fit scale)
+type HoverTarget = (WlSurface, Point<f64, Logical>, Point<f64, Logical>, f64);
+
+/// Finger id used for the (mouse-like) pointer in the touch bookkeeping.
+pub const POINTER_ID: i32 = -1;
+
 /// `nativeWmAction` codes.
 pub const ACTION_SWITCHER: i32 = 0;
 pub const ACTION_CLOSE: i32 = 1;
@@ -102,6 +108,8 @@ pub struct Inner {
     layer_focus: Option<WlSurface>,
     /// Soonest time the loop must wake up for (hold timeouts, settling).
     pub deadline: Option<u64>,
+    /// Last pointer position (logical), for button events that carry none.
+    pointer: Point<f64, Logical>,
     /// Log lines worth keeping for "decision logging".
     pub last_decision: String,
 }
@@ -130,6 +138,7 @@ impl Inner {
             layers: Vec::new(),
             layer_focus: None,
             deadline: None,
+            pointer: (0.0, 0.0).into(),
             last_decision: String::new(),
         }
     }
@@ -794,6 +803,126 @@ impl State {
         None
     }
 
+    /// Surface under the pointer for hover: (surface, its origin in the unscaled frame, anchor, fit scale).
+    fn hover_target(&self, p: Point<f64, Logical>, now: u64) -> Option<HoverTarget> {
+        if self.inner.switcher {
+            return None;
+        }
+        if let Some((_, s, o)) = [Layer::Overlay, Layer::Top]
+            .into_iter()
+            .find_map(|l| self.pick_layers(l, p))
+        {
+            return Some((s, o, o, 1.0));
+        }
+        let places = self.inner.wm.place();
+        for pl in places.iter().rev().filter(|pl| pl.visible) {
+            let Some(w) = self.windows.iter().find(|w| w.id == pl.id) else {
+                continue;
+            };
+            let Some(v) = self.visual_of(pl.id, pl, now) else {
+                continue;
+            };
+            let root = w.toplevel.wl_surface().clone();
+            let origin = Self::origin_of(&v);
+            let anchor = Self::anchor_of(&v);
+            for (popup, off) in PopupManager::popups_for_surface(&root) {
+                let loc = origin + (off - popup.geometry().loc).to_f64();
+                if let Some((s, o)) = under_from_surface_tree(
+                    popup.wl_surface(),
+                    p - loc,
+                    (0, 0),
+                    WindowSurfaceType::ALL,
+                ) {
+                    let at = loc + o.to_f64();
+                    return Some((s, at, at, 1.0));
+                }
+            }
+            match self.inner.wm.hit(p.x, p.y) {
+                Hit::Content(win) if win == pl.id => {
+                    let virt = anchor + (p - anchor).downscale(v.fit.scale);
+                    return under_from_surface_tree(
+                        &root,
+                        virt - origin,
+                        (0, 0),
+                        WindowSurfaceType::ALL,
+                    )
+                    .map(|(s, o)| (s, origin + o.to_f64(), anchor, v.fit.scale));
+                }
+                Hit::None => continue,
+                _ => return None, // chrome: no client focus
+            }
+        }
+        [Layer::Bottom, Layer::Background]
+            .into_iter()
+            .find_map(|l| self.pick_layers(l, p))
+            .map(|(_, s, o)| (s, o, o, 1.0))
+    }
+
+    /// Mouse-like pointer motion (also what touch gestures produce) in inner mode. `x`, `y` are physical pixels.
+    pub fn inner_pointer_motion(&mut self, x: f32, y: f32, time_ms: u32) {
+        let p: Point<f64, Logical> = (x as f64 / self.scale, y as f64 / self.scale).into();
+        self.inner.pointer = p;
+        let now = MonotonicClock.now_ns();
+        if self.inner.fingers.contains_key(&POINTER_ID) {
+            self.inner_move(POINTER_ID, p, time_ms, now);
+            self.dirty = true;
+            return;
+        }
+        let target = self.hover_target(p, now);
+        let virt = target
+            .as_ref()
+            .map(|(_, _, a, sc)| *a + (p - *a).downscale(*sc))
+            .unwrap_or(p);
+        if let Some(ptr) = self.seat.get_pointer() {
+            ptr.motion(
+                self,
+                target.map(|(s, o, _, _)| (s, o)),
+                &MotionEvent {
+                    location: virt,
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: time_ms,
+                },
+            );
+            ptr.frame(self);
+        }
+        self.dirty = true;
+    }
+
+    /// A pointer button in inner mode. The left button runs the same press/release handling as a finger (chrome,
+    /// switcher, focus, clients); other buttons go to the surface under the pointer.
+    pub fn inner_pointer_button(&mut self, button: u32, down: bool, time_ms: u32) {
+        info!(
+            "inner: pointer button {button:#x} down={down} at {:.0},{:.0}",
+            self.inner.pointer.x, self.inner.pointer.y
+        );
+        let now = MonotonicClock.now_ns();
+        if button == 0x110 {
+            if down {
+                let p = self.inner.pointer;
+                self.inner_down(POINTER_ID, p, time_ms, now);
+            } else {
+                self.inner_up(POINTER_ID, time_ms);
+            }
+        } else if let Some(ptr) = self.seat.get_pointer() {
+            let state = if down {
+                ButtonState::Pressed
+            } else {
+                ButtonState::Released
+            };
+            ptr.button(
+                self,
+                &ButtonEvent {
+                    button,
+                    state,
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: time_ms,
+                },
+            );
+            ptr.frame(self);
+        }
+        self.dirty = true;
+    }
+
     /// Touch input in inner mode. `x`, `y` are physical pixels.
     pub fn inner_touch(&mut self, action: i32, id: i32, x: f32, y: f32, time_ms: u32) {
         let p: Point<f64, Logical> = (x as f64 / self.scale, y as f64 / self.scale).into();
@@ -803,7 +932,7 @@ impl State {
             TOUCH_MOVE => self.inner_move(id, p, time_ms, now),
             TOUCH_UP => self.inner_up(id, time_ms),
             TOUCH_CANCEL => {
-                if let Some(t) = self.seat.get_touch() {
+                if let Some(t) = self.seat.get_touch().filter(|_| id != POINTER_ID) {
                     t.cancel(self);
                 }
                 if self.inner.wm.end_drag().is_some() {
@@ -828,7 +957,7 @@ impl State {
         time_ms: u32,
     ) {
         let virt = anchor + (p - anchor).downscale(scale);
-        if let Some(t) = self.seat.get_touch() {
+        if let Some(t) = self.seat.get_touch().filter(|_| id != POINTER_ID) {
             let slot = Some(id.max(0) as u32).into();
             t.down(
                 self,
@@ -842,7 +971,7 @@ impl State {
             );
             t.frame(self);
         }
-        if self.pointer_emulation && id == 0 {
+        if (self.pointer_emulation && id == 0) || id == POINTER_ID {
             if let Some(ptr) = self.seat.get_pointer() {
                 ptr.motion(
                     self,
@@ -953,6 +1082,7 @@ impl State {
                 continue;
             }
             let hit = self.inner.wm.hit(p.x, p.y);
+            info!("inner: down id {id} at {:.0},{:.0} -> {hit:?}", p.x, p.y);
             match hit {
                 Hit::Content(win) if win == pl.id => {
                     self.dismiss_popups(None);
@@ -1057,7 +1187,7 @@ impl State {
                     return;
                 }
                 let virt = anchor + (p - anchor).downscale(scale);
-                if let Some(t) = self.seat.get_touch() {
+                if let Some(t) = self.seat.get_touch().filter(|_| id != POINTER_ID) {
                     t.motion(
                         self,
                         Some((surface.clone(), origin)),
@@ -1069,7 +1199,7 @@ impl State {
                     );
                     t.frame(self);
                 }
-                if self.pointer_emulation && id == 0 {
+                if (self.pointer_emulation && id == 0) || id == POINTER_ID {
                     if let Some(ptr) = self.seat.get_pointer() {
                         ptr.motion(
                             self,
@@ -1094,7 +1224,7 @@ impl State {
             Some(Owner::Client {
                 surface, origin, ..
             }) => {
-                if let Some(t) = self.seat.get_touch() {
+                if let Some(t) = self.seat.get_touch().filter(|_| id != POINTER_ID) {
                     t.up(
                         self,
                         &UpEvent {
@@ -1105,7 +1235,7 @@ impl State {
                     );
                     t.frame(self);
                 }
-                if self.pointer_emulation && id == 0 {
+                if (self.pointer_emulation && id == 0) || id == POINTER_ID {
                     if let Some(ptr) = self.seat.get_pointer() {
                         let _ = (&surface, origin);
                         ptr.button(

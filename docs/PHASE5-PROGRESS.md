@@ -44,3 +44,15 @@ xfdesktop and xfce4-panel need wlr-layer-shell (done), xdg-shell, xdg-output (do
 - `current_serial` is used to detect the configure answer; a client that never commits will be released by the timeout only.
 - Layer surfaces with keyboard interactivity keep the keyboard until a window is touched.
 - Keep `cargo test` after `compositor/prepare-deps.sh` on a fresh worktree.
+
+## Device run on the Brave Ark (2880x1840, 120 Hz panel, GPU Turnip + Zink), branch `phase5-fix`
+
+Enable with `adb shell run-as dev.androkern sh -c 'echo inner > files/androkern-wm'`. Debug aid: `touch ~/.config/androkern/wayland-debug` in the guest traces every client's Wayland traffic into `~/.cache/androkern-inner.log`.
+
+- **Crash fixed.** The panel's layer surface was killed on its first commit with "layer_surface has never been configured": `inner_commit` called `LayerSurface::ensure_configured()`, which only checks and posts that error. It now calls `send_pending_configure()`. The compositor now logs protocol-error disconnects (`killed for a protocol error`).
+- **Input fixed.** Phase 4's gesture layer delivers taps as pointer events (`nativePointerMotion/Button`), which bypassed the inner window manager; they are now routed through the same hit-testing as touch (`inner_pointer_motion/button`, pointer = finger id -1). Super key toggles the switcher (not testable over adb: Android keeps Super).
+- **Works:** panel, desktop and dock appear (layer-shell, exclusive zone keeps windows below the top panel); tapping a dock launcher opens xfce4-terminal as a managed window with our title bar and chrome; the maximize button fills the usable area below the panel; es2gears runs.
+- **es2gears (Turnip + Zink), client FPS:** scale 2: 60.0, 2.5: 60.0, 3: 60.0 (nested labwc: 47 / 31 / 23). 60 is the Android refresh cap for an idle-touch client noted in the Phase 3 notes, so the inner path is no longer the limit.
+- **Layout log on rotation** (portrait 1840x2880): `Medium Tiled`, scale 2.5, logical 736x1152; landscape `Expanded Floating`, logical 1152x736.
+- **Not verified on the device:** title drag, grips, minimize and switcher by touch (an injected `draganddrop` did not produce a drag; the gesture layer needs a real long-press drag), IME inset behaviour, a clean rotation round trip (the screen went to sleep during the test), split-screen.
+- **Seen:** xfce4-terminal is GTK3 and draws its own header bar (GTK3 has no xdg-decoration), so there are two title bars. Hiding ours for client-decorated windows needs `xdg_toplevel.move/resize` requests implemented first.

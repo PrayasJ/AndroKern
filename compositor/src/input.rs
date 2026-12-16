@@ -108,6 +108,10 @@ impl State {
 
     /// Moves the pointer to `x`, `y` (physical pixels) and gives pointer focus to the surface under it.
     pub fn pointer_motion(&mut self, x: f32, y: f32, time_ms: u32) {
+        if self.inner.active {
+            self.inner_pointer_motion(x, y, time_ms);
+            return;
+        }
         let Some(ptr) = self.seat.get_pointer() else {
             return;
         };
@@ -129,6 +133,10 @@ impl State {
     /// `button` is a Linux evdev button code (BTN_LEFT = 0x110). A press raises and focuses the window under the
     /// pointer, like a touch down does.
     pub fn pointer_button(&mut self, button: u32, down: bool, time_ms: u32) {
+        if self.inner.active {
+            self.inner_pointer_button(button, down, time_ms);
+            return;
+        }
         let Some(ptr) = self.seat.get_pointer() else {
             return;
         };
@@ -180,6 +188,13 @@ impl State {
     /// `keycode` is a Linux evdev code (KEY_A = 30). xkb keycodes are evdev + 8. Modifier state comes from the keys
     /// themselves (xkb tracks it), so Android's meta state is not needed. Without xkb data there is no keyboard.
     pub fn key_event(&mut self, keycode: i32, down: bool, time_ms: u32) {
+        // Inner window manager: the Super key (KEY_LEFTMETA) opens and closes the task switcher and is not forwarded.
+        if self.inner.active && (keycode == 125 || keycode == 126) {
+            if down {
+                self.wm_action(crate::inner::ACTION_SWITCHER);
+            }
+            return;
+        }
         let Some(kb) = self.seat.get_keyboard() else {
             return;
         };
