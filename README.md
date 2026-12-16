@@ -118,7 +118,7 @@ The spikes also need a Debian arm64 rootfs asset and the Mesa package pushed to 
 
 ## Contributing
 
-The project is in active early development and the APK is debug-signed for development devices only. Issues and discussion are welcome. Before sending a change, run `scripts/ci.sh all` (formatting, lint, unit tests) and describe how you tested it on a device. Read [`PLAN.md`](PLAN.md) first so a change fits the current phase.
+The project is in active early development and the APK is debug-signed for development devices only. Issues and discussion are welcome. Before sending a change, run `scripts/ci.sh all` (formatting, lint, unit tests) and describe how you tested it on a device. Read [`PLAN.md`](PLAN.md) first so a change fits the current phase. The app has two build flavors (`github` with the in-app updater, `fdroid` without); `./gradlew :app:installDebug` installs the github debug build and `:app:assembleDebug` builds both, see [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## License
 

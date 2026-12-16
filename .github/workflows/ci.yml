@@ -48,8 +48,9 @@ jobs:
         with:
           name: debug-apks
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            app/build/outputs/apk/github/debug/app-github-debug.apk
+            app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
+            app/build/outputs/apk/androidTest/github/debug/app-github-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 7
 
