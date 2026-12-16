@@ -1,6 +1,6 @@
 # Releasing AndroKern
 
-Status: v0.1.0 is published as v0.1.0 (signing key and secrets are set up). Release signing certificate SHA-256 (public):
+Status: v0.1.2 is the current public release (signing key and secrets are set up). Release signing certificate SHA-256 (public):
 `6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`. The applicationId
 `dev.androkern` is now permanent. Nothing in this repository contains a key, and `.github/workflows/release.yml` is the only workflow that runs automatically, and only when a version tag is
 pushed (or started by hand): it runs all checks, builds the signed APK and publishes it. Nothing runs on pushes to `main` or pull requests,
@@ -20,7 +20,7 @@ so run `scripts/ci.sh all` locally first. `.github/workflows/mesa.yml` (manual) 
 - `versionName`: `MAJOR.MINOR.PATCH`, optionally `-beta.N` for the beta channel.
 - `versionCode` (integer, **only ever increases**): `MAJOR * 10000 + MINOR * 100 + PATCH` (1.2.3 is 10203), bumped by hand in
   `app/build.gradle.kts` together with `versionName` and `BuildInfo.kt`. The updater compares codes only, never names. The current
-  development value is `1` / `0.1.0`; the scheme starts at the first public tag.
+  development value is `102` / `0.1.2`; the scheme starts at the first public tag.
 - A beta gets its own code like any release (a `1.3.0-beta.1` takes the next free code and the final `1.3.0` a higher one). Never
   reuse a code and never publish a lower code than any earlier release, stable or beta: a user on beta code N is never offered a
   stable with a code below N ("downgrade") and stable-channel users never see pre-releases.

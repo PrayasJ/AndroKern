@@ -8,10 +8,14 @@ that may update directly to that release; see docs/RELEASING.md.
 
 ## [Unreleased]
 
-Not in a published release yet. The version on `main` is still 0.1.1 until the next tag.
+## [0.1.2] - 2026-12-16
 
-- Look Studio: after the desktop is installed you can make it yours, option by option, and see each change on the real desktop. Light or dark, accent colour, widget theme, icons, cursor, fonts, panel layout, window title bars, wallpaper and terminal colours. Everything except the AndroKern default is downloaded only when you pick it, with its size shown first and the cache cleaned afterwards; options you only tried are removed again unless you keep them. Settings and a one-time offer after desktop setup open it. Skip leaves today's desktop unchanged. Not yet tried on a device.
-- Desktop add-on v14: Look Studio guest script and the packages it needs (theme compiler, settings tools, default fonts, whisker menu). The desktop alone is now about 650 MB. An existing desktop is not restyled until you finish or skip Look Studio.
+Look Studio: restyle the desktop option by option, with downloads only when you pick a look.
+
+- After the desktop is installed, Settings and a one-time offer after desktop setup open Look Studio. Mix light or dark, accent colour, widget theme, icons, cursor, fonts, panel layout, window title bars, wallpaper and terminal colours, and see each change on the real desktop.
+- Everything except the AndroKern default is downloaded only when you pick it. The size is shown first, and download leftovers are removed afterwards. Options you only tried are removed on Done unless you keep them. Skip leaves today's desktop unchanged.
+- Desktop add-on v14 adds the Look Studio guest script and the packages it needs (theme compiler, settings tools, default fonts, whisker menu). The desktop alone is now about 650 MB. An existing desktop is not restyled until you finish or skip Look Studio. Repair of an existing desktop offers this add-on update.
+- Not tried on a device yet: applying a Look Studio option on the real desktop under our compositor. See `docs/LOOK-STUDIO-SPEC.md`.
 
 ## [0.1.1] - 2026-12-16
 
