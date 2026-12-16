@@ -2,6 +2,6 @@ package dev.androkern.app
 
 /** Mirrors the values in app/build.gradle.kts; checked by BuildInfoTest-style instrumented test. */
 object BuildInfo {
-    const val versionName = "0.1.0"
-    const val versionCode = 1
+    const val versionName = "0.1.1"
+    const val versionCode = 101
 }

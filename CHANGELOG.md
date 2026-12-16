@@ -8,6 +8,23 @@ that may update directly to that release; see docs/RELEASING.md.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+Desktop input fixes, a new default desktop mode, a choice of browser and code editor, and a redesigned setup, Home and Settings.
+
+- The inner window manager is now the default desktop mode (working clipboard in both directions, touch-friendly windows, faster at high scales). Nested labwc is still there: put `nested` in `files/androkern-wm`.
+- Desktop add-on: choose your own web browser (none, Firefox, Google Chrome or both) and code editor (none, Visual Studio Code, Zed or Cursor) when you set up the desktop, and add or remove them later in the Desktop card. The desktop alone is now about 600 MB and each app adds its own size. Existing desktops keep Firefox and nothing else is installed. Chrome, VS Code and Cursor come from the vendors' signed arm64 apt repositories (keys checked into the app), Zed from its checksum-pinned release. Removing an app leaves your profiles, settings and projects in your home folder.
+- Keys typed over adb or from a hardware keyboard now reach the desktop without tapping it first, a mouse no longer shows a second cursor, and words typed with swipe typing or accepted from suggestions now arrive.
+- Touch: palm touches are ignored, buttons no longer stay held after a missed lift, and the stylus barrel button gives a right click.
+- Clipboard: X11 apps (XFCE and others) now share the clipboard with Android and Wayland apps in the default mode; primary selection works between apps; copying the same text twice is no longer dropped.
+- Firefox: finger scrolling no longer jumps in whole notches and follows the finger 1:1.
+- Rounded display corners are padded, the desktop menu is a thin handle on the right edge with a gestures help, window title bars are bigger and touch-friendlier, notifications are readable, and the dock reserves its own strip so maximized windows stop above it.
+- A new Welcome step in setup (notifications, battery, storage), a redesigned account form and install progress with the time left, a one-time offer to run the Powerlevel10k setup in zsh, and clearer failure screens (not enough space, no network, safe mode, data from a newer version).
+- Home, Sessions and Settings follow the new design: storage layers, session previews, a Settings list with pages, a portrait-tablet layout, and a fuller About page.
+- Backup, move to another device, update and keep-running screens follow the new design, with progress in bytes, cancel, clearer errors and a last-backup note.
+- The logo loader now has all four loops (draw, pulse, fill, chase) and the four states (progress, done, failed, paused), each used where the design calls for it, and everything stops under reduced motion.
+- Not tried on a device yet: the new browser and editor installs, the redesigned screens and the new loaders. See the checklists in `docs/`.
+
 ## [0.1.0] - 2026-12-16
 
 First public release.
