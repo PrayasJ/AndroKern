@@ -44,7 +44,8 @@ class StartupInstrumentedTest {
         startup().run()
         File(root, "home/notes.txt").writeText("precious")
         File(root, "rootfs/marker").writeText("rootfs-data")
-        repeat(3) { assertTrue(startup().run() is Startup.Outcome.Ready) }
+        // Startup no longer marks itself healthy (the app does after it stayed up), so do what the app does.
+        repeat(3) { val s = startup(); assertTrue(s.run() is Startup.Outcome.Ready); s.markHealthy() }
         assertEquals("precious", File(root, "home/notes.txt").readText())
         assertEquals("rootfs-data", File(root, "rootfs/marker").readText())
         assertTrue(File(root, "state/state.properties").readText().contains("boot.attempts=0"))
@@ -74,17 +75,20 @@ class StartupInstrumentedTest {
         startup().run()
         val f = File(root, "state/state.properties")
         // Simulate two earlier starts that never reached "healthy".
-        f.writeText(f.readText().replace("boot.attempts=0", "boot.attempts=2"))
+        // The first start was never marked healthy, so the counter is already 1; make it two earlier unhealthy starts.
+        f.writeText(f.readText().replace(Regex("boot.attempts=\\d+"), "boot.attempts=2"))
         val o = startup().run()
         assertTrue("expected SafeMode, got $o", o is Startup.Outcome.SafeMode)
     }
 
-    @Test fun interruptedOperationIsReportedByDoctor() {
+    @Test fun interruptedOperationIsClosedAtStartupAndDoesNotWarnForever() {
         val s = startup()
         s.run()
         s.journal.begin("op1", "install gui")
+        assertEquals(1, s.journal.incomplete().size)
         val o = startup().run() as Startup.Outcome.Ready
-        assertEquals(Status.WARN, o.report.results.first { it.name == "journal" }.status)
+        assertEquals(Status.OK, o.report.results.first { it.name == "journal" }.status)
+        assertTrue("interrupted operation still open", s.journal.incomplete().isEmpty())
     }
 
     @Test fun shippedNativeLibrariesWork() {
