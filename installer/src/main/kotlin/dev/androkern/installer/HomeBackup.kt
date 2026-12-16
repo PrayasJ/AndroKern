@@ -75,12 +75,7 @@ class HomeBackup(private val layout: Layout, private val journal: Journal, priva
             if (x.first != 0) { staging.deleteRecursively(); throw BackupException("Extraction failed (the backup may be truncated).") }
 
             journal.step(op, "swap")
-            previousHome.deleteRecursively()
-            if (layout.home.exists() && !layout.home.renameTo(previousHome)) throw BackupException("Could not move the current home aside.")
-            if (!staging.renameTo(layout.home)) {
-                previousHome.renameTo(layout.home) // put it back
-                throw BackupException("Could not put the restored home in place; your current home was kept.")
-            }
+            try { StagedSwap().swap(SwapStep(staging, layout.home)) } catch (e: SwapException) { throw BackupException(e.message ?: "swap failed") }
             incoming.delete()
             journal.commit(op)
         } catch (e: Throwable) {

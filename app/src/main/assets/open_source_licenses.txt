@@ -221,6 +221,7 @@ androidx.window:window	1.5.0	Apache-2.0	The Android Open Source Project	Kotlin a
 androidx.window:window-core	1.5.0	Apache-2.0	The Android Open Source Project	Kotlin and AndroidX libraries
 androidx.window:window-core-android	1.5.0	Apache-2.0	The Android Open Source Project	Kotlin and AndroidX libraries
 com.google.guava:listenablefuture	1.0	Apache-2.0	Kevin Bourrillion	Kotlin and AndroidX libraries
+com.google.zxing:core	3.5.3	Apache-2.0	ZXing Authors	Kotlin and AndroidX libraries
 dev.rikka.shizuku:aidl	13.1.5	MIT	Rikka	Kotlin and AndroidX libraries
 dev.rikka.shizuku:api	13.1.5	MIT	Rikka	Kotlin and AndroidX libraries
 dev.rikka.shizuku:provider	13.1.5	MIT	Rikka	Kotlin and AndroidX libraries

@@ -79,6 +79,8 @@ dependencies {
     // Shizuku API (MIT) for the optional "Fix it for me" path; see docs/PHASE7-SHIZUKU.md
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // QR code generation for device-to-device pairing (Apache-2.0, pure Java, no Android dependencies).
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 val stageCatalog = tasks.register<Sync>("stageCatalog") {

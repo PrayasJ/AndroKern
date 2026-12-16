@@ -27,6 +27,7 @@ fun SettingsTab(report: Report, onShareReport: () -> Unit, layout: dev.androkern
         if (layout != null) DesktopSettingsCard(layout)
         if (layout != null) FilesCard(layout)
         if (layout != null) UpdatesCard(layout)
+        if (layout != null) dev.androkern.app.migrate.MigrateCard(layout)
         KeepRunningCard()
         AkCard {
             Text("Report", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)

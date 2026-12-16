@@ -47,7 +47,10 @@ fun HomeShell(
                 when (dest) {
                     Dest.Home -> HomeScreen(account, debianVersion, report, tabs, addon, layout, wide, onOpenTerminal, onOpenTab, onOpenSessions = { dest = Dest.Sessions }, desktop = desktop)
                     Dest.Sessions -> SessionsTab(tabs, account, onOpenTab, onCloseTab, onNewSession, desktop)
-                    Dest.Backups -> BackupCard(backup, sessionsOpen = tabs.isNotEmpty(), onBackup = onBackup, onRestore = onRestore)
+                    Dest.Backups -> Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+                        BackupCard(backup, sessionsOpen = tabs.isNotEmpty(), onBackup = onBackup, onRestore = onRestore)
+                        dev.androkern.app.migrate.MigrateCard(layout)
+                    }
                     Dest.Settings -> SettingsTab(report, onShareReport, layout)
                 }
             }
