@@ -124,7 +124,7 @@ not occur. Source offer for proot, talloc and Mesa build scripts: in `THIRD_PART
 `runtime/proot/build.sh`, `runtime/mesa/Dockerfile`, the Mesa patch and `compositor/src/android/egl.rs`, and the README.
 Gaps found: no notice file listed them at the repo root (now in `THIRD_PARTY_NOTICES.md`), and the Mesa patch license question L1.
 `pacing.rs` and the buffer path credit ideas, not code; if code was copied from Local Desktop's `frame_clock.rs` or
-`hardware_buffer.rs` it needs the same header treatment (reviewed: no copied code found, a human should confirm).
+`hardware_buffer.rs` it needs the same header treatment (not diffed line by line in this review: open item for a human).
 Guest components cloned at install (Oh My Zsh etc.) are downloaded by the user's device, not redistributed in the APK.
 
 ## Tests added
