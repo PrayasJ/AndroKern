@@ -1,37 +1,62 @@
 # Handoff (2026-12-16)
 
-State of AndroKern after v0.1.0. Read with `docs/RELEASING.md` and `CHANGELOG.md`.
+State of AndroKern after v0.1.1, with Look Studio and the debug screen gallery now on `main` and not yet tagged. Read with `docs/RELEASING.md` and `CHANGELOG.md`.
 
 ## Released
 
-- `v0.1.0` (signed APK, `.sha256`, `androkern-update.json`) and `gpu-mesa-26.2.8` are published and the assets were checked.
+- `v0.1.1` is the current public release (signed APK, `.sha256`, `androkern-update.json`). `v0.1.0` and `gpu-mesa-26.2.8` are still published.
+- v0.1.1 assets were checked after the workflow: APK SHA-256 `f0cfe0c3adfcd032640d9179f7869d524f41be09a222084cb59537fe83f56b20`, certificate SHA-256 `6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`, version code 101.
 - GitHub Actions runs only on tag pushes (`release.yml`); `mesa.yml` is manual. Nothing runs on commits to main, so run `scripts/ci.sh all` locally before tagging.
-- The release keystore and its password are in `~/androkern-release/` and nowhere else. Back them up in at least two places. The phone runs a debug-signed build: the release APK cannot update it in place, and uninstalling wipes its data.
+- The release keystore and its password are in `~/androkern-release/` and nowhere else. Back them up in at least two places.
+- Debug builds and release builds use different signers. A release APK cannot update a debug install in place, and uninstalling wipes app data.
+- `main` still has `versionName` 0.1.1 / `versionCode` 101. The next public release needs a version bump, changelog section, and `scripts/ci.sh all` on the release commit before the tag.
 
-## Unreleased on main (candidates for v0.1.1)
+## On main, not in v0.1.1
 
-- Rounded display corners: the surface view is padded by `ceil(r * (1 - 1/sqrt 2))` (`DesktopEnvironment.cornerPad`, `DesktopScreen`). Unit-tested; looks right on the tablet (small corners), not yet checked on the phone.
-- Desktop menu redesigned: a thin handle on the right edge opens a compact sheet (Keyboard, Back to home, Stop desktop). Notifications for the desktop and terminal restyled; the desktop one used to show raw compositor JSON, now `StatsSummary` ("60 fps · 2 windows").
-- zsh setup sets `POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true`, so Powerlevel10k no longer starts its wizard in every new shell (`p10k configure` still works). Existing installs need that line added to `~/.zshrc` by hand (done on the tablet, not on the phone).
-- Add-on v12: the session script turns the bottom dock's autohide off once per user (marker `~/.androkern/dock-reserve.done`) so maximized windows stop above the dock. Verified by hand-editing the config on the tablet; the script path itself was not run on a device.
-- `DesktopSurfaceView` grabs focus on attach, window focus and touch, and disables stylus handwriting. Not shown to fix the problems below.
+- **Look Studio** (engine, catalog, guest `androkern-look`, Compose UI, adapter). After the desktop add-on is installed, Settings and a one-time offer after setup can open it. Options download on select, progress is shown, cache is cleaned after apply, and options tried but not kept are removed on Done unless "Keep for later". Skip writes `look.skipped` and does not restyle an existing desktop. Spec: `docs/LOOK-STUDIO-SPEC.md`. Option list: `docs/LOOK-OPTIONS.md`. Host tests passed. **Not run on a device or under our Wayland compositor.**
+- Add-on **v14**: new packages `sassc`, `libglib2.0-bin`, `gsettings-desktop-schemas`, `adwaita-icon-theme-legacy`, `fonts-inter`, `fonts-jetbrains-mono`, `xfce4-whiskermenu-plugin`; `disk.mb` 650; script `androkern-look`. Repair of an existing desktop will offer this update. Until Look Studio is finished or skipped, the guest has no `look.conf` and keeps today's look.
+- Doctor check `look-cache` for leftover download files. Removing the desktop add-on waits for Look Studio cleanup first.
+- Licences: generated Adwaita GTK 3.24.49 sources (`catalog/looks/data/adwaita.scss`, LGPL-2.1-or-later) and the MIT colour palettes. Text in `licenses/LGPL-2.1.txt`.
+- Debug-only **screen gallery** (`GalleryActivity`, `scripts/gallery.sh`, `docs/SCREEN-INVENTORY.md`). Full matrix on the tablet: 2448 combinations, 0 crashes, 0 hangs, 0 slow first frames. Programmatic findings (clipped text, missing labels, small targets) are listed in the inventory. Visual review of the screenshots was not finished. Gallery dialogs use fake callbacks.
+- Inner window manager remains the default. Nested labwc is opt-in: put `nested` in `files/androkern-wm`.
 
-CHANGELOG.md has not been updated for these yet.
+## What v0.1.1 already shipped
 
-- Add-on v13 (not run on a device): browser (none/Firefox/Google Chrome/both) and editor (none/VS Code/Zed/Cursor) are choices at desktop setup and in the Desktop card; repair never installs unchosen apps. Details, verified download facts and the device checklist: `docs/PHASE9-APPS.md`.
+See `CHANGELOG.md`. In short: inner mode as default, browser and editor choice (add-on v13), desktop input and clipboard fixes, Firefox scroll, design pass, logo loaders, one-time Powerlevel10k offer, API 35 guard on stylus handwriting (unguarded call would crash Android 13/14).
+
+The 0.1.1 changelog still says the new screens, loaders and app installs were not tried on a device. That remains true for most of that list. Device checklists are in `docs/`.
 
 ## Open problems
 
-- Typing over adb (`input text`, `keyevent`) does not reach the desktop until the window is tapped once. Android-side focus changes did not fix it. The compositor does give keyboard focus to new windows, so look at key dispatch in `DesktopInput.onKey` and the `evdevFor` mapping next.
-- A floating bar (keyboard, emoji, menu icons) appears on the left edge after a tap. Probably Gboard's own bar; may not be controllable.
-- Not tested: two-finger scroll, pinch, Gboard composition (need real fingers), clipboard in this session (earlier tests say it works in inner mode), Firefox scrolling.
-- The Powerlevel10k wizard is offered once, in a dialog when the terminal first opens for a zsh account without `~/.p10k.zsh` (`setup/P10kOffer.kt`; accepting types `GuestScripts.P10K_WIZARD` into the tab). The board's preview panel is not built; see `docs/DESIGN-GAPS-SETUP.md`.
-- Inner window manager is the default (changed after v0.1.0). Nested labwc is opt-in: put `nested` in `files/androkern-wm` (or set `ANDROKERN_WM=nested`).
-- Deferred: turning "Install unknown apps" off for AndroKern. Also open: device-to-device transfer (needs two devices), rate-limiting and low-storage handling (host-tested only).
+- Look Studio has not applied a real option on the tablet. Needs a device pass: fetch and cancel, live GTK/panel/wallpaper/chrome, `xfsettingsd` on Xwayland, keyfile inotify under proot, Papirus/Bibata/Nordic end to end, doctor leftover check, desktop restart from the "Restart apps" banner.
+- Exact size quotes (`apt-get -s` per card) are off; cards show catalog sizes.
+- libadwaita accent, touch CSS for installed skins, and non-GTK apps need an app restart. The banner restarts the whole desktop session.
+- CI-built themes from the research doc (Colloid, WhiteSur, Fluent, Tela, Phinger) are not in the catalog; they need a pinned archive first.
+- Screen gallery visual review is unfinished. Programmatic `text-clipped` / `no-label` hits are not yet confirmed against screenshots. Fix confirmed layout bugs before the next release if they show on real screens.
+- Powerlevel10k: new zsh installs disable the wizard in every new shell (`POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD`). The one-time dialog (`setup/P10kOffer.kt`) types `p10k configure` into a running terminal. On the tablet that path was checked on 2026-12-16. The offer flag `shell.p10k_offered` is already set, so the dialog will not show again; `p10k configure` still works. If "Run the wizard" is tapped in the **gallery**, it does nothing: that screen uses empty callbacks.
+- Tablet apps state currently includes Zed (`addon.gui-xfce.apps=firefox,zed`). Cause of that choice is unclear.
+- v0.1.1 known-untested items: browser/editor installs, redesigned screens, loaders, chrome.v1, most of the design pass.
+- Deferred: turning "Install unknown apps" off for AndroKern. Device-to-device transfer needs two devices. Rate-limiting and low-storage handling are host-tested only. LXQt is a study only (`docs/PHASE9-LXQT.md`); KDE is dropped.
+
+## Open decisions
+
+- Which Look Studio options ship as the default look.
+- Whether to build LXQt, and in what order.
+- Editor multi-select.
+- Default of "Keep for later".
+- Whether to uninstall the tablet's debug app to install the real v0.1.1 release APK (wipes Debian and home unless backed up first).
+- F-Droid anti-feature labelling for Chrome, VS Code and Cursor (proprietary downloads).
 
 ## Test devices
 
-- Tablet `0a5de4d3` (Brave Ark, 1840x2880): fresh Debian (user `prayas`), XFCE and GPU installed, inner mode.
-- Phone `b44c7748`: older debug build, probably still holds its Debian; inner mode file present. Not connected at the time of writing. Always pass `-s` / `ANDROID_SERIAL` and check `adb devices` first.
+- Tablet `0a5de4d3` (Brave Ark, 1840x2880): Debian user `prayas`, XFCE and GPU installed, inner mode, debug-signed app. After this handoff the debug build of current `main` is the one to install over it (data kept). Do not install the release APK over it.
+- Phone `b44c7748`: older debug build, separate device. Always pass `-s` / `ANDROID_SERIAL` and check `adb devices` first.
 - Never run Gradle connected tests on a device with real data (they wipe app data).
 - `adb exec-out screencap` lags by about 10 s on the tablet and sometimes returns stale frames. Wait before judging, and use `uiautomator dump` for truth. Long-press drag over adb: `adb shell input motionevent DOWN/MOVE/UP` with a pause after DOWN.
+
+## Next
+
+1. Device-test Look Studio and add-on v14 on the tablet with the debug build of this `main`.
+2. Finish the gallery visual review and fix confirmed screen bugs.
+3. Run the v0.1.1 device checklists that are still open.
+4. When ready to publish: bump version, write the changelog section, `scripts/ci.sh all`, then tag.

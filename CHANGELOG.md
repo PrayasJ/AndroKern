@@ -8,6 +8,11 @@ that may update directly to that release; see docs/RELEASING.md.
 
 ## [Unreleased]
 
+Not in a published release yet. The version on `main` is still 0.1.1 until the next tag.
+
+- Look Studio: after the desktop is installed you can make it yours, option by option, and see each change on the real desktop. Light or dark, accent colour, widget theme, icons, cursor, fonts, panel layout, window title bars, wallpaper and terminal colours. Everything except the AndroKern default is downloaded only when you pick it, with its size shown first and the cache cleaned afterwards; options you only tried are removed again unless you keep them. Settings and a one-time offer after desktop setup open it. Skip leaves today's desktop unchanged. Not yet tried on a device.
+- Desktop add-on v14: Look Studio guest script and the packages it needs (theme compiler, settings tools, default fonts, whisker menu). The desktop alone is now about 650 MB. An existing desktop is not restyled until you finish or skip Look Studio.
+
 ## [0.1.1] - 2026-12-16
 
 Desktop input fixes, a new default desktop mode, a choice of browser and code editor, and a redesigned setup, Home and Settings.
