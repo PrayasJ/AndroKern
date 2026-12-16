@@ -178,11 +178,14 @@ pub fn plan(edit: &Edit, use_keys: bool, serial: u32) -> Plan {
     let mut delete = edit.delete.filter(|d| d.before_bytes + d.after_bytes > 0);
     if use_keys {
         if let Some(d) = delete.take() {
-            p.keys.extend(
-                std::iter::repeat(KEY_BACKSPACE).take(d.before_chars.min(MAX_KEYS) as usize),
-            );
-            p.keys
-                .extend(std::iter::repeat(KEY_DELETE).take(d.after_chars.min(MAX_KEYS) as usize));
+            p.keys.extend(std::iter::repeat_n(
+                KEY_BACKSPACE,
+                d.before_chars.min(MAX_KEYS) as usize,
+            ));
+            p.keys.extend(std::iter::repeat_n(
+                KEY_DELETE,
+                d.after_chars.min(MAX_KEYS) as usize,
+            ));
         }
     }
     // Protocol order inside one `done`: preedit (replacing the old one), delete, commit, new preedit. The spec sends

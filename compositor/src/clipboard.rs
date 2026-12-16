@@ -306,6 +306,7 @@ pub struct Clipboard {
     pub poster: Option<Poster>,
     pending: Option<PendingRead>,
     /// Receives text copied in the guest, for Android: (text, sensitive). The JNI bridge on Android.
+    #[allow(clippy::type_complexity)]
     pub sink: Option<Box<dyn FnMut(&str, bool)>>,
 }
 

@@ -158,7 +158,10 @@ fn spawn_x_probe(path: PathBuf, out: Arc<std::sync::atomic::AtomicU8>) {
             s.read_exact(&mut head)?;
             Ok(())
         })();
-        out.store(if r.is_ok() { PROBE_READY } else { PROBE_FAILED }, Ordering::Release);
+        out.store(
+            if r.is_ok() { PROBE_READY } else { PROBE_FAILED },
+            Ordering::Release,
+        );
     });
 }
 
