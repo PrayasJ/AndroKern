@@ -77,10 +77,10 @@ interface UpdateHttp {
 }
 
 /** Real implementation over HttpURLConnection. Not unit tested (no network in tests); exercised on devices. */
-class HttpUrlUpdateHttp(private val userAgent: String = "AndroKern-updater") : UpdateHttp {
+class HttpUrlUpdateHttp(private val userAgent: String = "AndroKern-updater", private val rewrite: (String) -> String = { it }) : UpdateHttp {
     override fun get(url: String, etag: String?, maxBytes: Long): HttpReply {
         if (!url.startsWith("https://")) throw IOException("refusing non-https URL")
-        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        val c = java.net.URL(rewrite(url)).openConnection() as java.net.HttpURLConnection
         try {
             c.connectTimeout = 15_000; c.readTimeout = 20_000; c.instanceFollowRedirects = true
             c.setRequestProperty("User-Agent", userAgent)

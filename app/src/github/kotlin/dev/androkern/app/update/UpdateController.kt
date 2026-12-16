@@ -1,6 +1,7 @@
 package dev.androkern.app.update
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.StatFs
@@ -11,6 +12,8 @@ import androidx.compose.runtime.setValue
 import dev.androkern.app.BuildConfig
 import dev.androkern.installer.Journal
 import dev.androkern.installer.Layout
+import dev.androkern.installer.net.Downloader
+import dev.androkern.installer.update.ApkFetcher
 import dev.androkern.installer.update.Channel
 import dev.androkern.installer.update.DownloaderApkFetcher
 import dev.androkern.installer.update.FileResponseCache
@@ -32,7 +35,18 @@ class UpdateController private constructor(context: Context, layout: Layout) {
     private val app = context.applicationContext
     private val journal = Journal(layout.journalFile)
     val prefs = UpdatePrefs(layout)
-    val source: UpdateSource? = UpdateSource.parse(BuildConfig.UPDATE_REPO)
+    /**
+     * Developer override (debuggable builds only): a base URL such as `http://127.0.0.1:8099` in `<data root>/state/update-base.override`
+     * serves the GitHub API and release assets from a local test server (use `adb reverse`). The URLs the updater builds and
+     * validates stay the real GitHub ones; only the connection is redirected, so every trust check still runs.
+     */
+    private val testBase: String? =
+        if (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) null
+        else File(layout.state, "update-base.override").takeIf { it.isFile }?.readText()?.trim()?.trimEnd('/')?.takeIf { it.startsWith("http://127.0.0.1") || it.startsWith("http://localhost") }
+    private fun rewrite(url: String): String =
+        if (testBase == null) url else url.replaceFirst("https://api.github.com", testBase).replaceFirst("https://github.com", testBase)
+    val overridden: Boolean get() = testBase != null
+    val source: UpdateSource? = UpdateSource.parse(BuildConfig.UPDATE_REPO) ?: if (testBase != null) UpdateSource("test", "test") else null
     private val installer = PackageInstallerUpdater(app)
 
     var state: UpdateState by mutableStateOf(UpdateState.Idle); private set
@@ -46,8 +60,8 @@ class UpdateController private constructor(context: Context, layout: Layout) {
     fun busy(): Boolean = try { journal.incomplete().isNotEmpty() } catch (_: Exception) { true }
 
     private val engine = UpdateEngine(
-        source, app.packageName, { PackageInstallerUpdater.installedFacts(app) }, prefs, HttpUrlUpdateHttp(),
-        FileResponseCache(File(layout.state, "update-cache").also { it.mkdirs() }), DownloaderApkFetcher(),
+        source, app.packageName, { PackageInstallerUpdater.installedFacts(app) }, prefs, HttpUrlUpdateHttp(rewrite = ::rewrite),
+        FileResponseCache(File(layout.state, "update-cache").also { it.mkdirs() }), if (testBase == null) DownloaderApkFetcher() else ApkFetcher { u, d, h, z, p, c -> Downloader(allowInsecureForTests = true).download(rewrite(u), d, h, z, p, c) },
         { PackageInstallerUpdater.inspectApk(app, it) }, installer, File(layout.downloads, "update"),
         { StatFs(it.also { d -> d.mkdirs() }.path).availableBytes }, ::busy, ::network, System::currentTimeMillis,
         onState = { state = it },
