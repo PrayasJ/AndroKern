@@ -21,7 +21,7 @@ object Desktop {
         if (!dev.androkern.installer.guest.DesktopSession.isInstalled(layout))
             throw IllegalStateException("The desktop add-on is not installed (or needs a repair).")
         CommandGuestDesktop(dev.androkern.installer.guest.DesktopSession.command(
-            dev.androkern.installer.guest.ProotConfig(java.io.File(context.applicationInfo.nativeLibraryDir), layout), user,
+            dev.androkern.app.files.FilesAccess.prootConfig(context, layout, user), user,
             mapOf("ANDROKERN_SCALE" to dev.androkern.app.setup.DesktopScale.env(dev.androkern.app.setup.DesktopScale.resolve(
                     dev.androkern.app.setup.DesktopSettings(layout).scale, context.resources.displayMetrics.densityDpi)),
                 "ANDROKERN_WM" to wm.key,

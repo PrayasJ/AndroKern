@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional "All files access" (Settings > Files): the user must grant it in Android's settings; off by default. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <application
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -40,5 +42,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Graphical Linux desktop session (compositor and guest processes) the user started" />
         </service>
+        <!-- Linux home and the shared folder in Android's Files app. Only the system document UI (MANAGE_DOCUMENTS) can call it;
+             other apps reach single documents or folders through the user's picker grants. See docs/PHASE6-FILES.md. -->
+        <provider
+            android:name=".files.GuestDocumentsProvider"
+            android:authorities="dev.androkern.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
 </manifest>

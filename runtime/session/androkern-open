@@ -1,0 +1,43 @@
+#!/bin/bash
+# AndroKern: xdg-open / BROWSER shim that hands http(s) links to Android's browser.
+#
+# Installed as /usr/local/bin/xdg-open by the app ONLY when the user turned on Settings > Files > "Open links in Android".
+# Anything that is not a plain http(s) URL (files, mailto:, ...) goes to the real xdg-open untouched, and so does
+# every URL when the app is not listening, so turning the setting on can never make links stop working.
+# Protocol (one request per connection): "OPEN <url>\n" -> "OK\n" | "ERR <reason>\n". The app validates again; this is only a first filter.
+set -u
+
+REAL=/usr/bin/xdg-open
+SOCK="${XDG_RUNTIME_DIR:-/tmp/xdg}/androkern-open.sock"
+[ -S "$SOCK" ] || SOCK=/tmp/xdg/androkern-open.sock
+
+fallback() { [ -x "$REAL" ] && exec "$REAL" "$@"; echo "androkern-open: $1" >&2; exit 3; }
+
+[ "$#" -eq 1 ] || fallback "$@"
+url="$1"
+case "$url" in
+    http://*|https://*|HTTP://*|HTTPS://*) ;;
+    *) fallback "$@" ;;
+esac
+case "$url" in *[[:space:][:cntrl:]]*) fallback "$@" ;; esac
+[ "${#url}" -le 2048 ] || fallback "$@"
+[ -S "$SOCK" ] || fallback "$@"
+
+reply=""
+if command -v socat >/dev/null 2>&1; then
+    reply="$(printf 'OPEN %s\n' "$url" | socat -t3 - "UNIX-CONNECT:$SOCK" 2>/dev/null | head -n1)"
+elif command -v nc >/dev/null 2>&1; then
+    reply="$(printf 'OPEN %s\n' "$url" | nc -U -w3 "$SOCK" 2>/dev/null | head -n1)"
+elif command -v python3 >/dev/null 2>&1; then
+    reply="$(python3 - "$SOCK" "$url" 2>/dev/null <<'PY'
+import socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(3)
+s.connect(sys.argv[1]); s.sendall(("OPEN %s\n" % sys.argv[2]).encode())
+print(s.makefile().readline().strip())
+PY
+)"
+fi
+case "$reply" in
+    OK) exit 0 ;;
+    *) echo "androkern-open: Android did not take the link (${reply:-no answer}); using the desktop browser" >&2; fallback "$@" ;;
+esac

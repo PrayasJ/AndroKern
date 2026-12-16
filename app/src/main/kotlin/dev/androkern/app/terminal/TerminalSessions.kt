@@ -28,7 +28,7 @@ object TerminalSessions {
 
     /** proot's argv and environment for [user]'s login shell. The native library dir is resolved here, at every launch. */
     fun loginCommand(context: Context, layout: Layout, user: String): Command =
-        Proot.loginShell(ProotConfig(File(context.applicationInfo.nativeLibraryDir), layout), user)
+        Proot.loginShell(dev.androkern.app.files.FilesAccess.prootConfig(context, layout, user), user)
 
     /**
      * Starts a PTY running [cmd]. The emulator itself starts when the view reports its size (TerminalSession.updateSize),
