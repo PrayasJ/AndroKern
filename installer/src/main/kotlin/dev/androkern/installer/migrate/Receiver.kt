@@ -61,6 +61,8 @@ class ReceiverSession(
     fun discardPartial() { TreeOps.deleteTree(dir) }
     fun hasPartial(): Boolean = part.isFile && meta.isFile
 
+    override fun tick(ch: Channel) { if (accepted && localPaused != lastSentPause) { send(ch, Msg.Pause(localPaused)); lastSentPause = localPaused; events.paused(localPaused, peerPaused) } }
+
     override fun onPauseChanged() = events.paused(localPaused, peerPaused)
 
     fun run(ch: Channel): Outcome = try {
@@ -167,7 +169,6 @@ class ReceiverSession(
             if (!finished) raf.setLength(resumeFrom)
             var pos = resumeFrom
             while (true) {
-                if (localPaused != lastSentPause) { send(ch, Msg.Pause(localPaused)); lastSentPause = localPaused; events.paused(localPaused, peerPaused) }
                 when (val m = next(ch)) {
                     is Msg.Chunk -> {
                         if (finished) continue

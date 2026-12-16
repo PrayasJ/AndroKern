@@ -152,6 +152,8 @@ class SenderSession(
         }
     }
 
+    override fun tick(ch: Channel) { if (started) syncPause(ch) }
+
     private fun syncPause(ch: Channel) {
         if (localPaused != lastSentPause) { send(ch, Msg.Pause(localPaused)); lastSentPause = localPaused; events.paused(localPaused, peerPaused) }
     }

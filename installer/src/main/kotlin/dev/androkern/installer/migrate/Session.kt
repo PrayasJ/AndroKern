@@ -73,7 +73,7 @@ abstract class Peer(
     protected fun next(ch: Channel, timeoutMs: Long = idleTimeoutMs): Msg {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
-            checkCancel(ch)
+            checkCancel(ch); tick(ch)
             val f = ch.receive(pollMs)
             if (f != null) {
                 val m = try { Wire.decode(f) } catch (e: WireException) { throw Stop(Outcome.Failed(FailCode.PROTOCOL, e.message ?: "bad message")) }
@@ -89,7 +89,7 @@ abstract class Peer(
 
     /** Like [next] but returns null instead of waiting when nothing is queued. */
     protected fun poll(ch: Channel): Msg? {
-        checkCancel(ch)
+        checkCancel(ch); tick(ch)
         val f = ch.receive(1) ?: return null
         val m = try { Wire.decode(f) } catch (e: WireException) { throw Stop(Outcome.Failed(FailCode.PROTOCOL, e.message ?: "bad message")) }
         return when (m) {
@@ -101,6 +101,8 @@ abstract class Peer(
     }
 
     protected open fun onPauseChanged() {}
+    /** Called on every poll tick while waiting, so local state changes (pause) reach the peer even when nothing arrives. */
+    protected open fun tick(ch: Channel) {}
 
     protected fun checkCancel(ch: Channel) {
         if (cancelled) { runCatching { send(ch, Msg.Abort("cancelled by the user")) }; throw Stop(Outcome.Cancelled(false)) }
