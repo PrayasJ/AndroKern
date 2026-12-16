@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +58,8 @@ fun LookStudioHost(layout: Layout, addon: AddonController, onClose: () -> Unit, 
     val backend = remember { LookBackends.factory?.invoke(context, layout) }
     if (backend == null) { LaunchedEffect(Unit) { onClose() }; return }
     val model = remember { LookStudioModel(backend) }
+    // The compositor-only chrome scene needs the layout (socket directory) even before any session exists.
+    SideEffect { Desktop.layout = layout }
     val session by Desktop.state.collectAsState()
     var requested by remember { mutableStateOf(false) }
     val wasRunning = remember { Desktop.state.value is DesktopState.Starting || Desktop.state.value is DesktopState.Running }
@@ -67,8 +70,10 @@ fun LookStudioHost(layout: Layout, addon: AddonController, onClose: () -> Unit, 
     }
     // A session that was already running (the user opened the studio from Settings) needs no button.
     DisposableEffect(Unit) { onDispose { if (requested && !wasRunning) DesktopService.stop(context) } }
+    // The demo scene goes off and the committed look's title bars stay on the compositor for the real session.
+    val finish = { model.leave(); onClose() }
     LookStudioScreen(
-        model, previewStateFor(session, Desktop.available, requested), start, onClose, modifier, stepLabel = stepLabel,
+        model, previewStateFor(session, Desktop.available, requested), start, finish, modifier, stepLabel = stepLabel,
         appsContent = { AppsPanel(addon) },
     )
 }

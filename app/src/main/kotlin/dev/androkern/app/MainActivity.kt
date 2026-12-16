@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         val sub = dev.androkern.installer.DebugRoot.resolve(debuggable, intent.getStringExtra("root"))
         startup = if (sub != null) Startup(this, java.io.File(filesDir, sub)) else Startup(this)
         val themeCtl = dev.androkern.app.ui.ThemeController(startup.layout)
+        dev.androkern.app.setup.look.LookAdapter.register()
         // Apply the (off by default) link hand-off setting to the guest and start/stop its listener.
         Thread({ runCatching { dev.androkern.app.files.FilesAccess.syncUrlHandoff(this, startup.layout) } }, "files-sync").start()
         setContent {

@@ -2,7 +2,9 @@
 
 For the designer. Same design language as the rest of the app (`design/README.md`, tokens in `app/.../ui/Theme.kt`: `Ak.colors`, Inter, JetBrains Mono, 56 dp buttons radius 20, cards radius 18, pills, `AkBar`). Boards to add, dark and light each: `TabletLookStudio`, `PhoneLookStudio`, `TabletLookStates`, `PhoneLookStates`, plus a `SettingsLookCard` row on `TabletSettingsTheme*` / `PhoneSettingsTheme*`.
 The preview is **never a mock-up**: it is the real compositor and the real guest XFCE session. Where no session runs, the board shows a still of a real render (`docs/themes/screens/*-panel-desktop.png`, bundled as small WebP in `res/drawable-nodpi/look_still_*.webp`, 182 kB in total).
-Engine contract: `docs/LOOK-STUDIO-SPEC.md`. Code: `app/.../setup/look/`.
+Engine contract: `docs/LOOK-STUDIO-SPEC.md`. Option data: `docs/LOOK-OPTIONS.md` and the engine catalog `catalog/looks/` (the UI builds its cards from it). Code: `app/.../setup/look/`.
+
+**Revision 2 (read section 8 first):** nothing is bundled; options are fetched at the moment they are chosen, and the screen shows that fetch, its size before choosing, the running total, the cleanup and the review of what was only tried. The per-area option lists in section 3 are examples of the catalog at the time of writing; the cards always show whatever `catalog/looks/` lists, with Popular on rank 1 to 3.
 
 ## 1. Where it appears
 
@@ -137,3 +139,61 @@ The still is chosen from the real renders: the preset that matches the current c
 ## 7. Settings card
 
 Title *Desktop look*; text "Pick widgets, icons, fonts, panel, windows and more, and see each change on your real desktop."; tonal button **Open Look Studio**. Shown in Settings > Appearance and Settings > Desktop once the desktop add-on is installed and the engine is present.
+
+## 8. Fetching at runtime (revision 2)
+
+Nothing of an option except the AndroKern defaults is on the phone. Choosing an option that is not installed asks the engine to fetch it (Debian packages and pinned downloads, verified, unpacked in the guest, applied), then deletes the download cache. **Icon sets are the big ones** (Papirus is about 22 MB to download and 183 MB on disk; elementary 35, others up to 100+): they say so before the tap.
+
+### 8.1 Size before choosing
+
+Every card that needs a fetch carries one line under the character text, before it is chosen: **+22 MB download, 183 MB on disk** (green **Already installed** once fetched, **Built in** for options that ship with the app and work offline). When the engine can ask apt for the exact figure (`quote`), that number replaces the catalog's. The bottom bar adds up the choices: **Added by your choices: +25 MB download, 196 MB on disk. 3100 MB free.** (red when it does not fit with the 200 MB margin; an upper bound, packages two options share count twice). The line disappears when nothing is left to fetch.
+
+### 8.2 The card while it is fetched
+
+Blue border, in this order:
+1. **Stage line** (labelMedium, blue): *Working out what to fetch* / *Downloading 3 of 7 'orchis-gtk-theme'* / *Verifying* / *Unpacking* / *Installing orchis-gtk-theme and 1 more* / *Applying* / *Cleaning up*.
+2. The work bar (`WorkBar`): the hex mark with the percent and the thin bar when the size is known (downloading), the hex FILL loop and an unfilled bar for every other stage.
+3. **4.1 of 21.6 MB at 3.2 MB/s** (labelSmall, muted; only while downloading), and the text button **Cancel** (48 dp) on the same row.
+The old choice stays active until the fetch has finished; the new one is applied to the live desktop at once after.
+
+### 8.3 The preview header
+
+A strip above the preview shows the same fetch from anywhere (the user may be on another tab): *Installing Orchis · Downloading 3 of 7 'orchis-gtk-theme'*, a thin bar and the MB/speed line. After a cleanup it turns into a green strip with the done mark: *Cleaned up 22 MB of downloads*.
+
+### 8.4 Errors (red, failed hex mark, plain words, 48 dp action)
+
+| Cause | Text | Action |
+|---|---|---|
+| No network | No network. Check your connection, then retry. | Retry |
+| Not enough space (found before starting) | Not enough space: needs 387 MB, 150 MB free. | Check again |
+| Not enough space (during the fetch) | Not enough space: needs N MB, M MB free. | Retry |
+| Checksum failed | The download did not match its checksum and was thrown away. Retry fetches it again. | Retry |
+| Cancelled by the user | (no error: the card goes back to its size line) | |
+| Anything else | the engine's sentence | Retry when it can work |
+The previous choice always stays; the area chip shows a blue dot while a fetch waits.
+
+### 8.5 After applying: cleanup
+
+The card of an applied option gets a muted line **Cleaned up 22 MB** (the engine's cleanup result for that option); the preview header and the bottom bar sum them with the done mark.
+
+### 8.6 Done: keep what you only tried
+
+If options were fetched during the step but are not part of the final choices, **Done** first shows a card instead of the options: **Keep what you only tried?** "You fetched these to look at them, but did not choose them. They are removed to free the space, unless you keep them for later." One row per option: name, *Removed, frees 183 MB* (green) or *Kept, 183 MB on disk*, a **Keep for later** switch (off by default, 48 dp row). Then *Frees 183 MB* (and *, keeps N MB*), the primary button **Finish** and a tonal **Back to the options**. Skip never shows it: it removes previewed options without asking.
+
+## 9. The window chrome preview (revision 2)
+
+The compositor can draw demo windows with real title bars (`docs/PHASE9-CHROME.md`). On the **Windows** tab the preview shows that scene:
+* with no guest session (not started): the compositor alone starts (inner window manager), the scene is on, no "Start preview" detour; a small tonal **Start preview** button in the corner starts the real desktop;
+* with the live session: the scene is switched on while the tab is open and off when it is left;
+* when the session failed (any tab): the same scene replaces the picture, with the red strip and **Try again**.
+Every change of any choice sends a new `chrome.v1` text (colours from the widget palette, geometry from the window style, the user's touch size) so the frames update at once, before the engine adapter exists. Caption whenever the scene is on: *Window frames only: titles are not drawn yet (a placeholder bar), corners round only the top of the bar, shadows are stepped boxes and the snap area is colour only.* Window cards show their geometry line, for example *Buttons left · circle buttons · corners 10 · shadow 24*.
+
+## 10. Loaders
+
+* Preview *Starting the desktop*: `HexLoader` Pulse (static mark with animations off).
+* Option fetch: `WorkBar` (determinate mark with percent, else FILL).
+* Failure (card, preview): the failed hex mark. Cleanup and done: the done hex mark.
+
+## 11. Fonts, text and cursor sizes
+
+The Fonts tab has two groups, **Interface font** and **Monospace font** (two engine areas), and a **Text size** control (Normal 11 / Large 13). The Cursor tab has **Cursor size** (Normal 32 / Large 48). Panel keeps **Touch size** S 48 / M 56 / L 64. High contrast and Tablet XL set the large sizes.

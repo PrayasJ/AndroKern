@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,46 +28,51 @@ import dev.androkern.app.ui.Ak
 import dev.androkern.app.ui.AkButton
 import dev.androkern.app.ui.BtnKind
 import dev.androkern.app.ui.FlowNotice
+import dev.androkern.app.ui.HexState
+import dev.androkern.app.ui.HexStateMark
 import dev.androkern.app.ui.Pill
 import dev.androkern.app.ui.PillKind
 
 /**
- * Make it yours: the optional step after the desktop is installed (and the page behind Settings > Appearance / Desktop). The
- * real desktop is the preview; every choice applies to it at once. Skip is at the top and always works; Back is Skip too.
- * [onFinish] is called after Skip or Done (the model has already told the engine).
+ * Make it yours: the optional step after the desktop is installed (and the page behind Settings > Appearance / Desktop). The real desktop is the
+ * preview; every choice applies to it at once. Skip is at the top and always works; Back is Skip too. [onFinish] is called after Skip or Done
+ * (the model has already told the engine). Done first shows the review of options that were only tried, when there are any.
  *
- * Tablet and landscape: preview left, choices right. Phone: preview on top (about 40 % of the height, collapsible), chips and
- * options below.
+ * Tablet and landscape: preview left, choices right. Phone: preview on top (about 40 % of the height, collapsible), chips and options below.
  */
 @Composable
 fun LookStudioScreen(
     model: LookStudioModel, preview: PreviewState, onStartPreview: () -> Unit, onFinish: () -> Unit,
-    modifier: Modifier = Modifier, appsContent: (@Composable () -> Unit)? = null, chromePreview: (@Composable (Modifier) -> Unit)? = null,
+    modifier: Modifier = Modifier, appsContent: (@Composable () -> Unit)? = null,
     /** Shown in the title area: "Step 5 of 5" in the setup flow, nothing in Settings. */
     stepLabel: String? = null,
 ) {
-    val c = Ak.colors
     val cfg = LocalConfiguration.current
     val layout = LookLayout.kind(cfg.screenWidthDp, cfg.screenHeightDp)
     var areaName by rememberSaveable { mutableStateOf(LookArea.APPEARANCE.name) }
     val area = LookArea.valueOf(areaName)
     var previewOpen by rememberSaveable { mutableStateOf(true) }
-    val skip = { model.skip(); onFinish() }
-    BackHandler(onBack = skip)
+    // `auto` follows the app's own light or dark (spec section 1), which is what the theme shows now.
+    val systemDark = Ak.colors.dark
+    LaunchedEffect(systemDark) { model.updateSystemDark(systemDark) }
+    LaunchedEffect(model.finished) { if (model.finished) onFinish() }
+    val skip = { model.skip() }
+    BackHandler(onBack = if (model.reviewing) model::backFromReview else skip)
+    val windowsTab = area == LookArea.WINDOWS
 
     Column(modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TopBar(stepLabel, skip)
         Box(Modifier.weight(1f)) {
             if (layout == LookLayoutKind.SideBySide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(1.25f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LookPreview(model, preview, onStartPreview, Modifier.fillMaxWidth(), chromePreview)
+                    LookPreview(model, preview, windowsTab, onStartPreview, Modifier.fillMaxWidth())
                     PreviewCaption(model, preview)
                 }
                 Controls(model, area, { areaName = it.name }, 2, appsContent, Modifier.weight(1f))
             } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (previewOpen) Box(Modifier.fillMaxWidth().height(LookLayout.previewHeightDp(cfg.screenHeightDp).dp), contentAlignment = Alignment.Center) {
-                    LookPreview(model, preview, onStartPreview, Modifier.fillMaxSize(), chromePreview)
-                }
+                if (previewOpen) Box(Modifier.fillMaxWidth().height(LookLayout.previewHeightDp(cfg.screenHeightDp).dp), contentAlignment = Alignment.TopCenter) {
+                    LookPreview(model, preview, windowsTab, onStartPreview, Modifier.fillMaxSize())
+                } else PreviewHeader(model)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { PreviewCaption(model, preview) }
                     TextAction(if (previewOpen) "Hide preview" else "Show preview", if (previewOpen) "Hide the preview" else "Show the preview") { previewOpen = !previewOpen }
@@ -74,7 +80,7 @@ fun LookStudioScreen(
                 Controls(model, area, { areaName = it.name }, 2, appsContent, Modifier.weight(1f))
             }
         }
-        BottomBar(model, onReset = model::reset, onDone = { model.done(); onFinish() })
+        if (!model.reviewing) BottomBar(model, onReset = model::reset, onDone = { model.done() })
     }
 }
 
@@ -104,27 +110,40 @@ private fun PreviewCaption(model: LookStudioModel, preview: PreviewState) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = c.muted)
 }
 
-/** Presets, area chips and the options of the current area, in one scroll. */
+/** Presets, area chips and the options of the current area, in one scroll. During the Done review it shows the review instead. */
 @Composable
-private fun Controls(model: LookStudioModel, area: LookArea, onArea: (LookArea) -> Unit, columns: Int, appsContent: (@Composable () -> Unit)?, modifier: Modifier) {
+private fun Controls(model: LookStudioModel, tab: LookArea, onArea: (LookArea) -> Unit, columns: Int, appsContent: (@Composable () -> Unit)?, modifier: Modifier) {
     val c = Ak.colors
-    val next = LookArea.values().getOrNull(area.ordinal + 1)
+    if (model.reviewing) {
+        Column(modifier.verticalScroll(rememberScrollState())) { KeepReview(model, onFinish = { model.confirmDone() }) }
+        return
+    }
+    val tabs = LookArea.tabs.filter { it == LookArea.APPS || model.data.has(it) }
+    val next = tabs.getOrNull(tabs.indexOf(tab) + 1)
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         PresetRow(model)
-        AreaChips(model, area, onArea)
+        AreaChips(model, tab, onArea)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(area.label, style = MaterialTheme.typography.titleMedium)
-            Text(area.blurb, style = MaterialTheme.typography.bodySmall, color = c.muted)
+            Text(tab.label, style = MaterialTheme.typography.titleMedium)
+            Text(tab.blurb, style = MaterialTheme.typography.bodySmall, color = c.muted)
         }
         RestartBanner(model)
-        NotesStrip(model, area)
-        when (area) {
-            LookArea.APPEARANCE -> { OptionGrid(model, LookCatalog.options(area), columns); AccentRow(model) }
-            LookArea.PANEL -> { OptionGrid(model, LookCatalog.options(area), columns); PanelSizeRow(model) }
+        NotesStrip(model, tab)
+        when (tab) {
+            LookArea.APPEARANCE -> { OptionGrid(model, model.data.options(tab), columns); AccentRow(model) }
+            LookArea.PANEL -> { OptionGrid(model, model.data.options(tab), columns); TouchSizeRow(model) }
+            LookArea.CURSOR -> { OptionGrid(model, model.data.options(tab), columns); CursorSizeRow(model) }
+            LookArea.FONTS -> {
+                Text("Interface font", style = MaterialTheme.typography.titleSmall)
+                OptionGrid(model, model.data.options(LookArea.FONTS), columns)
+                Text("Monospace font", style = MaterialTheme.typography.titleSmall)
+                OptionGrid(model, model.data.options(LookArea.MONO), columns)
+                TextSizeRow(model)
+            }
             LookArea.APPS -> if (appsContent != null) appsContent() else FlowNotice("Browser and editor choices appear here once the desktop is installed.")
-            else -> OptionGrid(model, LookCatalog.options(area), columns)
+            else -> OptionGrid(model, model.data.options(tab), columns)
         }
-        if (next != null) AkButton(if (model.customised(area)) "Next: ${next.label}" else "Skip ${area.label.lowercase()}, next: ${next.label}", { onArea(next) }, Modifier.fillMaxWidth(), BtnKind.Tonal)
+        if (next != null) AkButton(if (model.customised(tab)) "Next: ${next.label}" else "Skip ${tab.label.lowercase()}, next: ${next.label}", { onArea(next) }, Modifier.fillMaxWidth(), BtnKind.Tonal)
     }
 }
 
@@ -132,11 +151,16 @@ private fun Controls(model: LookStudioModel, area: LookArea, onArea: (LookArea) 
 private fun BottomBar(model: LookStudioModel, onReset: () -> Unit, onDone: () -> Unit) {
     val c = Ak.colors
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val total = model.totalMb()
-        if (total > 0 || model.busy) Text(
-            (if (model.busy) "Installing\u2026 " else "") + if (total > 0) "Downloads for your choices: +$total MB, ${model.freeMb} MB free." else "",
-            style = MaterialTheme.typography.bodySmall, color = if (model.freeMb < total + LOOK_SPACE_MARGIN_MB) c.red else c.muted,
+        val line = model.totalLine()
+        val over = model.freeMb < model.totalAdded().diskMb + LOOK_SPACE_MARGIN_MB
+        if (line != null || model.busy) Text(
+            (if (model.busy) "Installing\u2026 " else "") + (line?.let { "$it. ${model.freeMb} MB free." } ?: ""),
+            style = MaterialTheme.typography.bodySmall, color = if (over && line != null) c.red else c.muted,
         )
+        if (model.cleanedTotalMb > 0 && line == null && !model.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HexStateMark(HexState.Done, 20.dp)
+            Text("Cleaned up ${model.cleanedTotalMb} MB of downloads.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AkButton("Reset to defaults", onReset, Modifier.weight(1f), BtnKind.Tonal)
             AkButton(if (model.busy) "Done, skip pending" else "Done", onDone, Modifier.weight(1f))

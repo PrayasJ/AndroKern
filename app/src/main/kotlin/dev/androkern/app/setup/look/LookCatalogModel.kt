@@ -1,206 +1,117 @@
 package dev.androkern.app.setup.look
 
 import dev.androkern.app.setup.look.LookArea.*
+import dev.androkern.installer.catalog.AccentMode
+import dev.androkern.installer.catalog.LiveMode
+import dev.androkern.installer.catalog.LookCatalog
+import dev.androkern.installer.look.LookChrome
+import dev.androkern.installer.look.LookSelection
+
+/** The ranks that get the Popular pill (the engine catalog's `rank`, 1 = most popular; docs/LOOK-STUDIO-SPEC.md section 2). */
+const val POPULAR_MAX_RANK = 3
 
 /**
- * The options per area, the presets and the dependency rules of the Look Studio, from docs/XFCE-THEMES.md (sections 2, 6, 10).
- * Sizes are installed MB from packages.debian.org. Option ids are `area.key` (unique across areas). Everything here is data and
- * pure functions, so it is covered by host tests; when docs/LOOK-STUDIO-SPEC.md fixes other ids the table below is the one place to map.
+ * Everything the UI knows about options, built from the engine's catalog ([LookCatalog], `Catalog.looks`): titles, notes, swatches, ranks, sizes,
+ * live mode, forced appearance. The UI keeps no copy of it, so a new option in `catalog/looks/` shows up here without a code change.
+ * Option ids are `area.key` (`gtk.orchis`, `font.inter`).
  */
-object LookCatalog {
-    /** Packs the desktop add-on (v14, docs/LOOK-STUDIO-SPEC.md section 9) already installs: Noto, DejaVu, Inter, JetBrains Mono, Tango and Adwaita icons; overlays ship inside the app. */
-    val BASE_PACKS = setOf("noto", "dejavu", "tango", "adwaita", "inter", "jetbrains", "legacy")
-
-    val packs: Map<String, Pack> = listOf(
-        Pack("noto", "Noto Sans", 0), Pack("dejavu", "DejaVu", 0), Pack("tango", "Tango icons", 0), Pack("adwaita", "Adwaita", 0),
-        Pack("inter", "Inter", 21), Pack("jetbrains", "JetBrains Mono", 8), Pack("legacy", "Adwaita legacy icons", 3),
-        Pack("gtk-extra", "GTK theme engines", 2), Pack("orchis", "Orchis", 13), Pack("arc", "Arc", 8), Pack("greybird", "Greybird", 5),
-        Pack("elementary", "elementary icons", 35), Pack("papirus", "Papirus icons", 187), Pack("dmz", "DMZ cursors", 4),
-        Pack("roboto", "Roboto", 6), Pack("open-sans", "Open Sans", 3),
-    ).associateBy { it.id }
-
-    fun id(area: LookArea, key: String) = "${area.spec}.$key"
-
-    private fun o(area: LookArea, key: String, name: String, character: String, swatch: List<Long>, packs: List<String> = emptyList(),
-                  popular: Boolean = false, live: Boolean = area.restartNote.not(), chrome: String? = null) =
-        LookOption(id(area, key), area, name, character, swatch, packs, popular, live, chrome)
-
-    val options: Map<LookArea, List<LookOption>> = mapOf(
-        APPEARANCE to listOf(
-            o(APPEARANCE, "dark", "Dark", "Easy on the eyes. The default.", listOf(0xFF151A21, 0xFF1C232C, 0xFFE6EDF3, 0xFF3DDC97), popular = true),
-            o(APPEARANCE, "light", "Light", "Bright and crisp for daytime.", listOf(0xFFF4F6F8, 0xFFFFFFFF, 0xFF14202B, 0xFF0B7A52), popular = true),
-            o(APPEARANCE, "auto", "Automatic", "Follows the app and the time of day.", listOf(0xFF151A21, 0xFFF4F6F8, 0xFF3DDC97)),
-        ),
-        WIDGETS to listOf(
-            o(WIDGETS, "androkern", "AndroKern", "Our own palette: calm, green accent.", listOf(0xFF151A21, 0xFF1C232C, 0xFFE6EDF3, 0xFF3DDC97), popular = true),
-            o(WIDGETS, "orchis", "Orchis", "Material Design: rounded and airy.", listOf(0xFFFAFAFA, 0xFFFFFFFF, 0xFF202124, 0xFF1A73E8), listOf("orchis", "gtk-extra"), popular = true),
-            o(WIDGETS, "arc", "Arc", "Flat and familiar, Windows-like.", listOf(0xFFF3F3F3, 0xFFFFFFFF, 0xFF1A1A1A, 0xFF0067C0), listOf("arc", "gtk-extra")),
-            o(WIDGETS, "greybird", "Greybird", "The classic Xfce look.", listOf(0xFFEDECEB, 0xFF3A3A3A, 0xFF3C3C3C, 0xFF3498DB), listOf("greybird")),
-            o(WIDGETS, "nord", "Nord", "Cool blues for long coding nights.", listOf(0xFF2E3440, 0xFF3B4252, 0xFFD8DEE9, 0xFF88C0D0), popular = true),
-            o(WIDGETS, "catppuccin", "Catppuccin", "Mocha: soft purples on warm dark.", listOf(0xFF1E1E2E, 0xFF181825, 0xFFCDD6F4, 0xFFCBA6F7), popular = true),
-            o(WIDGETS, "dracula", "Dracula", "Vivid purple and pink on charcoal.", listOf(0xFF282A36, 0xFF44475A, 0xFFF8F8F2, 0xFFBD93F9)),
-            o(WIDGETS, "gruvbox", "Gruvbox", "Warm retro browns and ambers.", listOf(0xFF282828, 0xFF3C3836, 0xFFEBDBB2, 0xFFFABD2F)),
-            o(WIDGETS, "adwaita", "Adwaita", "Stock GNOME look, no extras.", listOf(0xFFFAFAFA, 0xFFFFFFFF, 0xFF2E3436, 0xFF3584E4)),
-            o(WIDGETS, "high-contrast", "High contrast", "Black, white and yellow. Easiest to read.", listOf(0xFF000000, 0xFFFFFFFF, 0xFFFFD600)),
-        ),
-        ICONS to listOf(
-            o(ICONS, "adwaita", "Adwaita", "Clean line icons from GNOME.", listOf(0xFF3584E4, 0xFF33D17A, 0xFFF6D32D, 0xFFE01B24), popular = true),
-            o(ICONS, "adwaita-full", "Adwaita + colour", "Adwaita with the older full-colour icons as a fallback.", listOf(0xFF3584E4, 0xFF33D17A, 0xFFF6D32D, 0xFFFF7800), listOf("legacy")),
-            o(ICONS, "elementary", "elementary", "Soft, modern and Mac-like.", listOf(0xFF64BAFF, 0xFF9BDB4D, 0xFFF9C440, 0xFFED5353), listOf("elementary"), popular = true),
-            o(ICONS, "tango", "Tango", "The classic Xfce set. Already installed.", listOf(0xFF3465A4, 0xFF73D216, 0xFFEDD400, 0xFFCC0000)),
-            o(ICONS, "papirus", "Papirus", "Beautiful and complete, but large.", listOf(0xFF4285F4, 0xFF0F9D58, 0xFFF4B400, 0xFFDB4437), listOf("papirus")),
-        ),
-        CURSOR to listOf(
-            o(CURSOR, "adwaita", "Adwaita", "The standard pointer.", listOf(0xFFFFFFFF, 0xFF000000), popular = true),
-            o(CURSOR, "adwaita-xl", "Adwaita, large", "The same pointer, bigger for touch and low vision.", listOf(0xFFFFFFFF, 0xFF000000, 0xFF3DDC97)),
-            o(CURSOR, "dmz-white", "DMZ white", "A slim white pointer.", listOf(0xFFFFFFFF, 0xFF444444), listOf("dmz")),
-            o(CURSOR, "dmz-black", "DMZ black", "A slim black pointer.", listOf(0xFF000000, 0xFFDDDDDD), listOf("dmz")),
-        ),
-        FONTS to listOf(
-            o(FONTS, "inter", "Inter + JetBrains Mono", "Our own pair: sharp UI text, coder-friendly mono.", listOf(0xFFE6EDF3, 0xFF98A4B3, 0xFF3DDC97), listOf("inter", "jetbrains"), popular = true),
-            o(FONTS, "noto", "Noto Sans", "Wide language coverage. Already installed.", listOf(0xFFE6EDF3, 0xFF98A4B3)),
-            o(FONTS, "roboto", "Roboto", "Material Design text.", listOf(0xFFE6EDF3, 0xFF98A4B3, 0xFF1A73E8), listOf("roboto", "jetbrains")),
-            o(FONTS, "open-sans", "Open Sans", "Friendly, Windows-like text.", listOf(0xFFE6EDF3, 0xFF98A4B3, 0xFF0067C0), listOf("open-sans", "jetbrains")),
-            o(FONTS, "dejavu", "DejaVu", "The classic Xfce font. Already installed.", listOf(0xFFE6EDF3, 0xFF98A4B3)),
-            o(FONTS, "inter-xl", "Inter, large", "Inter at 13 pt: easier to read on a phone.", listOf(0xFFE6EDF3, 0xFF98A4B3, 0xFFFFD600), listOf("inter", "jetbrains")),
-        ),
-        PANEL to listOf(
-            o(PANEL, "bar", "Bar", "One bar along the bottom.", listOf(0xFF151A21, 0xFF3DDC97, 0xFFE6EDF3), popular = true),
-            o(PANEL, "dock", "Dock", "Top bar and a centred dock, Mac-like.", listOf(0xFFF5F5F7, 0xFF0A84FF, 0xFF1D1D1F), popular = true),
-            o(PANEL, "taskbar", "Taskbar", "Start button, tray and clock, Windows-like.", listOf(0xFFF3F3F3, 0xFF0067C0, 0xFF1A1A1A), popular = true),
-            o(PANEL, "classic", "Classic top", "A bar along the top, old-school Xfce.", listOf(0xFF3A3A3A, 0xFF3498DB, 0xFFEDECEB)),
-        ),
-        WINDOWS to listOf(
-            o(WINDOWS, "rounded", "Rounded", "Soft corners, buttons on the right.", listOf(0xFF1C232C, 0xFF3DDC97, 0xFFFFB454, 0xFFFF8A80), popular = true, chrome = "Buttons right · corners 12 · soft shadow"),
-            o(WINDOWS, "mac", "Mac-like", "Round buttons on the left.", listOf(0xFFF5F5F7, 0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840), popular = true, chrome = "Buttons left · corners 10 · soft shadow"),
-            o(WINDOWS, "flat", "Flat", "Square-ish and light, Material-like.", listOf(0xFFFFFFFF, 0xFF1A73E8, 0xFF202124), chrome = "Buttons right · corners 4 · thin shadow"),
-            o(WINDOWS, "windows", "Windows-like", "Square buttons on the right.", listOf(0xFFFFFFFF, 0xFF0067C0, 0xFF1A1A1A), chrome = "Buttons right \u00b7 corners 6 \u00b7 thin shadow"),
-            o(WINDOWS, "classic", "Classic", "Sharp corners, no shadow.", listOf(0xFFEDECEB, 0xFF3498DB, 0xFF3C3C3C), chrome = "Buttons right · corners 0 · no shadow"),
-            o(WINDOWS, "sharp", "Bold outline", "Thick borders and big buttons.", listOf(0xFF000000, 0xFFFFFFFF, 0xFFFFD600), chrome = "Buttons right · corners 0 · thick border"),
-        ),
-        WALLPAPER to listOf(
-            o(WALLPAPER, "androkern-hex", "AndroKern", "Quiet hexagons in green.", listOf(0xFF0E1116, 0xFF13241F, 0xFF3DDC97), popular = true),
-            o(WALLPAPER, "aurora", "Aurora", "Nord-blue glow.", listOf(0xFF2E3440, 0xFF5E81AC, 0xFF88C0D0), popular = true),
-            o(WALLPAPER, "mocha-dusk", "Dusk", "Mocha purples fading to dark.", listOf(0xFF1E1E2E, 0xFF45475A, 0xFFCBA6F7)),
-            o(WALLPAPER, "material-blue", "Material blue", "Light and cheerful.", listOf(0xFFFAFAFA, 0xFF8AB4F8, 0xFF1A73E8)),
-            o(WALLPAPER, "dock-wave", "Wave", "Soft light waves.", listOf(0xFFF5F5F7, 0xFFBFD7FF, 0xFF0A84FF)),
-            o(WALLPAPER, "classic-blue", "Xfce blue", "The classic blue.", listOf(0xFF3498DB, 0xFF2C6E9E)),
-            o(WALLPAPER, "plain-dark", "Plain dark", "One calm colour.", listOf(0xFF151A21)),
-            o(WALLPAPER, "plain-light", "Plain light", "One calm colour.", listOf(0xFFF3F3F3)),
-        ),
-        TERMINAL to listOf(
-            o(TERMINAL, "androkern", "AndroKern", "Our dark scheme.", listOf(0xFF151A21, 0xFFE6EDF3, 0xFF3DDC97, 0xFFFFB454, 0xFF6CB6FF), popular = true),
-            o(TERMINAL, "nord", "Nord", "Cool blues.", listOf(0xFF2E3440, 0xFFD8DEE9, 0xFF88C0D0, 0xFFEBCB8B, 0xFF81A1C1), popular = true),
-            o(TERMINAL, "catppuccin-mocha", "Catppuccin Mocha", "Soft pastel on dark.", listOf(0xFF1E1E2E, 0xFFCDD6F4, 0xFFCBA6F7, 0xFFF9E2AF, 0xFF89B4FA), popular = true),
-            o(TERMINAL, "catppuccin-latte", "Catppuccin Latte", "Soft pastel on light.", listOf(0xFFEFF1F5, 0xFF4C4F69, 0xFF8839EF, 0xFFDF8E1D, 0xFF1E66F5)),
-            o(TERMINAL, "dracula", "Dracula", "Vivid colours on charcoal.", listOf(0xFF282A36, 0xFFF8F8F2, 0xFFBD93F9, 0xFFF1FA8C, 0xFF8BE9FD)),
-            o(TERMINAL, "gruvbox-dark", "Gruvbox", "Warm retro colours.", listOf(0xFF282828, 0xFFEBDBB2, 0xFFFABD2F, 0xFFB8BB26, 0xFF83A598)),
-            o(TERMINAL, "solarized-dark", "Solarized dark", "Low-contrast classic.", listOf(0xFF002B36, 0xFF839496, 0xFFB58900, 0xFF268BD2)),
-            o(TERMINAL, "solarized-light", "Solarized light", "Low-contrast classic, light.", listOf(0xFFFDF6E3, 0xFF657B83, 0xFFB58900, 0xFF268BD2)),
-        ),
-        APPS to emptyList(),
-    )
-
+class LookData(val catalog: LookCatalog) {
+    val options: Map<LookArea, List<LookOption>> = LookArea.values().associateWith { a ->
+        val ca = catalog.area(a.spec) ?: return@associateWith emptyList<LookOption>()
+        ca.options.map { o ->
+            LookOption(
+                id(a, o.id), a, o.title, o.note, o.swatch.map { 0xFF000000L or it.removePrefix("#").toLong(16) },
+                o.rank, o.rank <= POPULAR_MAX_RANK, ca.live == LiveMode.LIVE, chromeLine(o.recipe), Size(o.downloadMb, o.diskMb), o.needsInstall,
+                o.forcesAppearance, o.accentMode == AccentMode.FIXED, o.licence,
+            )
+        }
+    }
     private val byId: Map<String, LookOption> = options.values.flatten().associateBy { it.id }
+
+    val accents: List<AccentChoice> = catalog.accents.map { AccentChoice(it.id, it.name, it.hex) }
+    val defaultAccent: String get() = catalog.defaultAccent
+
+    /** Area defaults (spec section 8): the AndroKern look. Only areas the catalog has. */
+    val defaults: Map<LookArea, String> = LookArea.values().mapNotNull { a -> catalog.area(a.spec)?.let { a to id(a, it.default) } }.toMap()
+
     fun option(id: String): LookOption? = byId[id]
     fun options(area: LookArea): List<LookOption> = options[area].orEmpty()
+    fun has(area: LookArea): Boolean = options(area).isNotEmpty()
 
-    val accents = listOf(
-        Accent("green", "Green", 0xFF3DDC97), Accent("blue", "Blue", 0xFF6CB6FF), Accent("purple", "Purple", 0xFFD2A8FF),
-        Accent("amber", "Amber", 0xFFFFB454), Accent("pink", "Pink", 0xFFFF8FB8), Accent("teal", "Teal", 0xFF56D4DD),
-    )
+    val presets: List<LookPreset> = LookPresets.all
 
-    private fun c(a: LookArea, k: String) = id(a, k)
-
-    /** What "Reset to defaults" and "Skip" mean: the AndroKern look of the spec (section 8). Needs only the add-on core, so it works offline. */
-    val defaults: Map<LookArea, String> = mapOf(
-        APPEARANCE to c(APPEARANCE, "dark"), WIDGETS to c(WIDGETS, "androkern"), ICONS to c(ICONS, "adwaita"), CURSOR to c(CURSOR, "adwaita"),
-        FONTS to c(FONTS, "inter"), PANEL to c(PANEL, "bar"), WINDOWS to c(WINDOWS, "rounded"), WALLPAPER to c(WALLPAPER, "androkern-hex"),
-        TERMINAL to c(TERMINAL, "androkern"),
-    )
-    const val DEFAULT_ACCENT = "green"
-    val DEFAULT_PANEL_SIZE = PanelSize.M
-
-    private fun preset(id: String, name: String, tag: String, look: String, accent: String = "green", size: PanelSize = PanelSize.M,
-                       app: String, w: String, i: String, cu: String, f: String, p: String, win: String, wp: String, t: String) =
-        LookPreset(id, name, tag, look, mapOf(
-            APPEARANCE to c(APPEARANCE, app), WIDGETS to c(WIDGETS, w), ICONS to c(ICONS, i), CURSOR to c(CURSOR, cu), FONTS to c(FONTS, f),
-            PANEL to c(PANEL, p), WINDOWS to c(WINDOWS, win), WALLPAPER to c(WALLPAPER, wp), TERMINAL to c(TERMINAL, t),
-        ), accent, size)
-
-    /** The ten looks of docs/XFCE-THEMES.md section 6, as shortcuts. */
-    val presets = listOf(
-        preset("androkern-dark", "AndroKern Dark", "Our palette, dark", "androkern-dark", app = "dark", w = "androkern", i = "adwaita", cu = "adwaita", f = "inter", p = "bar", win = "rounded", wp = "androkern-hex", t = "androkern"),
-        preset("androkern-light", "AndroKern Light", "Our palette, light", "androkern-light", app = "light", w = "androkern", i = "adwaita", cu = "adwaita", f = "inter", p = "bar", win = "rounded", wp = "plain-light", t = "catppuccin-latte"),
-        preset("material", "Material", "Orchis, light", "material", app = "light", w = "orchis", i = "adwaita-full", cu = "adwaita", f = "roboto", p = "bar", win = "flat", wp = "material-blue", t = "catppuccin-latte"),
-        preset("dock", "Dock", "Top bar and dock", "dock", app = "light", w = "orchis", i = "elementary", cu = "adwaita", f = "inter", p = "dock", win = "mac", wp = "dock-wave", t = "catppuccin-latte"),
-        preset("taskbar", "Taskbar", "Start button and tray", "taskbar", size = PanelSize.S, app = "light", w = "arc", i = "adwaita-full", cu = "adwaita", f = "open-sans", p = "taskbar", win = "windows", wp = "plain-light", t = "solarized-light"),
-        preset("nord", "Nord", "Cool developer blues", "nord", app = "dark", w = "nord", i = "adwaita-full", cu = "adwaita", f = "inter", p = "bar", win = "rounded", wp = "aurora", t = "nord"),
-        preset("mocha", "Mocha", "Catppuccin Mocha", "mocha", app = "dark", w = "catppuccin", i = "adwaita-full", cu = "adwaita", f = "inter", p = "bar", win = "rounded", wp = "mocha-dusk", t = "catppuccin-mocha"),
-        preset("classic", "Classic", "Greybird and Tango", "classic", app = "light", w = "greybird", i = "tango", cu = "adwaita", f = "dejavu", p = "classic", win = "classic", wp = "classic-blue", t = "solarized-light"),
-        preset("high-contrast", "High contrast", "Black, white, yellow", "high-contrast", size = PanelSize.L, app = "dark", w = "high-contrast", i = "adwaita", cu = "adwaita-xl", f = "inter-xl", p = "bar", win = "sharp", wp = "plain-dark", t = "androkern"),
-        preset("tablet-xl", "Tablet XL", "Big touch targets", "tablet-xl", size = PanelSize.L, app = "dark", w = "androkern", i = "adwaita", cu = "adwaita-xl", f = "inter-xl", p = "bar", win = "rounded", wp = "androkern-hex", t = "androkern"),
-    )
+    /** The preset's choices with the options that exist in this catalog, alternatives resolved, everything missing left out. */
+    fun resolve(p: LookPreset): Map<LookArea, String> = p.choices.mapNotNull { (a, v) ->
+        v.split('|').map { id(a, it) }.firstOrNull { byId.containsKey(it) }?.let { a to it }
+    }.toMap()
     fun preset(id: String): LookPreset? = presets.firstOrNull { it.id == id }
 
     // ---------- rules ----------
 
-    /** Widget themes with one fixed (dark) palette: they ignore Light and Automatic. */
-    val FIXED_DARK_WIDGETS = setOf(c(WIDGETS, "nord"), c(WIDGETS, "catppuccin"), c(WIDGETS, "dracula"), c(WIDGETS, "gruvbox"), c(WIDGETS, "high-contrast"))
-    /** Widget themes that take the accent colour. */
-    val ACCENT_WIDGETS = setOf(c(WIDGETS, "androkern"))
+    /** Widget themes that exist in one variant only: they pull Appearance with them. */
+    fun forcedAppearance(widgetsId: String?): String? = widgetsId?.let { byId[it]?.forcesAppearance }
+    fun accentEnabled(widgetsId: String?): Boolean = widgetsId?.let { byId[it]?.accentFixed } != true
 
-    fun accentEnabled(widgets: String?) = widgets in ACCENT_WIDGETS
-    fun lightAllowed(widgets: String?) = widgets !in FIXED_DARK_WIDGETS
-
-    /** Soft advice (never blocks): shown under the card or panel when the combination is unusual. */
+    /** Soft advice (never blocks), shown under the area when the combination is unusual. */
     fun hint(area: LookArea, optionId: String, choices: Map<LookArea, String>): String? = when {
-        area == PANEL && optionId == c(PANEL, "dock") && choices[ICONS] != c(ICONS, "elementary") -> "The dock looks best with elementary icons."
-        area == PANEL && optionId == c(PANEL, "taskbar") && choices[WINDOWS] == c(WINDOWS, "mac") -> "The taskbar fits windows with buttons on the right better."
-        area == WIDGETS && optionId == c(WIDGETS, "high-contrast") && choices[FONTS]?.let { it != c(FONTS, "inter-xl") } == true -> "Large Inter text suits high contrast."
+        area == PANEL && optionId == id(PANEL, "top-bar-dock") && choices[ICONS] != id(ICONS, "elementary") && has(ICONS) && byId.containsKey(id(ICONS, "elementary")) -> "The dock looks best with elementary icons."
+        area == PANEL && optionId == id(PANEL, "taskbar-centered") && choices[WINDOWS] == id(WINDOWS, "mac") -> "The taskbar fits windows with buttons on the right better."
+        area == WIDGETS && optionId == id(WIDGETS, "high-contrast") -> "Large text and a large cursor suit high contrast."
         else -> null
     }
 
+    // ---------- chrome ----------
+
+    /** The selection as the engine's own type (spec section 3), used for the chrome text. */
+    fun selection(choices: Map<LookArea, String>, accentHex: String, touch: PanelSize, textSize: Int, cursorSize: Int): LookSelection =
+        LookSelection(
+            options = choices.mapNotNull { (a, id) -> byId[id]?.let { a.spec to it.key } }.toMap(),
+            accent = accentHex, touch = touch.name,
+            fontSize = textSize.takeIf { it != 11 }, monoSize = textSize.takeIf { it != 11 }, cursorSize = cursorSize.takeIf { it != 32 },
+        )
+
+    /** The `chrome.v1` text (docs/PHASE9-CHROME.md) for the choices: what `DesktopHost.setChromeTheme` is given for the live preview. */
+    fun chromeText(choices: Map<LookArea, String>, accentHex: String, touch: PanelSize, textSize: Int, cursorSize: Int, systemDark: Boolean): String =
+        LookChrome.text(catalog, selection(choices, accentHex, touch, textSize, cursorSize), systemDark)
+
+    companion object {
+        fun id(area: LookArea, key: String) = "${area.spec}.$key"
+
+        /** "Buttons left \u00b7 corners 10 \u00b7 shadow 24" from the preset's `chrome.*` recipe keys; null when it has none. */
+        fun chromeLine(recipe: Map<String, String>): String? {
+            if (recipe.keys.none { it.startsWith("chrome.") }) return null
+            val side = recipe["chrome.button.side"] ?: "right"
+            val radius = recipe["chrome.radius"] ?: "0"
+            val shadow = recipe["chrome.shadow"] ?: "0"
+            val style = recipe["chrome.button.style"]?.let { " \u00b7 $it buttons" } ?: ""
+            return "Buttons $side$style \u00b7 corners $radius \u00b7 " + if (shadow == "0") "no shadow" else "shadow $shadow"
+        }
+    }
 }
 
-/** One value for the engine: an area id and an option id of docs/LOOK-STUDIO-SPEC.md, or a size key (`font.size`) with a number. */
-data class SpecChoice(val area: String, val option: String)
-
 /**
- * Maps UI option ids to the engine's (spec section 1 and 5). One UI choice can be several engine values (Fonts = `font` + `mono`)
- * and some carry sizes (`cursor.size`). The engine catalog stays the authority on which ids exist; an adapter in LookController
- * uses this table so the UI keeps its own copy and sizes can be replaced from `LookEngine.areas()` later.
+ * The ten looks of docs/XFCE-THEMES.md section 6 and docs/LOOK-OPTIONS.md section 12 as shortcuts, written with engine ids. A value may list
+ * alternatives with `|` for options the catalog may not have yet; the first that exists is used and an area with none is left alone.
  */
-object LookSpecMap {
-    private val fonts = mapOf(
-        "inter" to ("inter" to "jetbrains-mono"), "noto" to ("noto-sans" to "dejavu-sans-mono"), "roboto" to ("roboto" to "jetbrains-mono"),
-        "open-sans" to ("open-sans" to "jetbrains-mono"), "dejavu" to ("dejavu-sans" to "dejavu-sans-mono"), "inter-xl" to ("inter" to "jetbrains-mono"),
+object LookPresets {
+    private fun p(id: String, name: String, tag: String, look: String, accent: String = "#3DDC97", touch: PanelSize = PanelSize.M, text: Int = 11, cursor: Int = 32,
+                 app: String, gtk: String, icons: String = "adwaita", font: String = "inter", mono: String = "jetbrains-mono", panel: String,
+                 chrome: String, wall: String, term: String) =
+        LookPreset(id, name, tag, look, mapOf(
+            APPEARANCE to app, WIDGETS to gtk, ICONS to icons, CURSOR to "adwaita", FONTS to font, MONO to mono, PANEL to panel, WINDOWS to chrome,
+            WALLPAPER to wall, TERMINAL to term,
+        ), accent, touch, text, cursor)
+
+    val all = listOf(
+        p("androkern-dark", "AndroKern Dark", "Our palette, dark", "androkern-dark", app = "dark", gtk = "androkern", panel = "bottom-bar", chrome = "androkern", wall = "androkern", term = "androkern"),
+        p("androkern-light", "AndroKern Light", "Our palette, light", "androkern-light", accent = "#0B7A52", app = "light", gtk = "androkern", panel = "bottom-bar", chrome = "androkern", wall = "androkern-light|androkern", term = "androkern-light|androkern"),
+        p("material", "Material", "Orchis, light", "material", accent = "#116DD7", app = "light", gtk = "orchis", font = "roboto", panel = "bottom-bar", chrome = "material|flat", wall = "material-wave|aurora", term = "github-light|solarized-light"),
+        p("dock", "Dock", "Top bar and dock", "dock", accent = "#116DD7", app = "light", gtk = "orchis", icons = "elementary", panel = "top-bar-dock", chrome = "mac", wall = "sunrise|mint", term = "github-light|solarized-light"),
+        p("taskbar", "Taskbar", "Start button and tray", "taskbar", accent = "#116DD7", app = "light", gtk = "arc", font = "open-sans", panel = "taskbar-centered", chrome = "windows", wall = "ocean|nord", term = "campbell|androkern"),
+        p("nord", "Nord", "Cool developer blues", "nord", accent = "#88C0D0", app = "dark", gtk = "nord", panel = "bottom-bar", chrome = "androkern", wall = "nord", term = "nord"),
+        p("mocha", "Mocha", "Catppuccin Mocha", "mocha", accent = "#CBA6F7", app = "dark", gtk = "catppuccin", panel = "bottom-bar", chrome = "androkern", wall = "mocha", term = "catppuccin-mocha"),
+        p("classic", "Classic", "Greybird and Tango", "classic", accent = "#116DD7", app = "light", gtk = "greybird", icons = "tango", font = "dejavu-sans", mono = "dejavu-sans-mono", panel = "classic-top", chrome = "classic", wall = "slate|plain", term = "tango|solarized-light"),
+        p("high-contrast", "High contrast", "Black, white, yellow", "high-contrast", accent = "#FFD600", touch = PanelSize.L, text = 13, cursor = 48, app = "dark", gtk = "high-contrast", panel = "bottom-bar", chrome = "high-contrast", wall = "solid-dark|plain", term = "androkern"),
+        p("tablet-xl", "Tablet XL", "Big touch targets", "tablet-xl", touch = PanelSize.L, text = 13, cursor = 48, app = "dark", gtk = "androkern", panel = "tablet-xl|bottom-bar", chrome = "tablet-xl|large-touch", wall = "slate|androkern", term = "androkern"),
     )
-    private val panel = mapOf("bar" to "bottom-bar", "dock" to "top-bar-dock", "taskbar" to "taskbar-centered", "classic" to "classic-top")
-
-    fun choices(optionId: String): List<SpecChoice> {
-        val o = LookCatalog.option(optionId) ?: return emptyList()
-        val key = optionId.substringAfter('.')
-        return when (o.area) {
-            LookArea.FONTS -> fonts[key]?.let { (ui, mono) -> listOf(SpecChoice("font", ui), SpecChoice("mono", mono)) } ?: emptyList()
-            LookArea.PANEL -> listOf(SpecChoice("panel", panel[key] ?: key))
-            LookArea.WINDOWS -> listOf(SpecChoice("chrome", when (key) { "rounded" -> "androkern"; "sharp" -> "high-contrast"; else -> key }))
-            LookArea.WALLPAPER -> listOf(SpecChoice("wallpaper", if (key == "androkern-hex") "androkern" else key))
-            LookArea.ICONS -> listOf(SpecChoice("icons", if (key == "adwaita-full") "adwaita" else key))
-            LookArea.CURSOR -> listOf(SpecChoice("cursor", key.removeSuffix("-xl")))
-            LookArea.APPS -> emptyList()
-            else -> listOf(SpecChoice(o.area.spec, key))
-        }
-    }
-
-    /** Size values that go with a choice (`font.size`, `mono.size`, `cursor.size`), always set so switching back resets them. */
-    fun sizes(optionId: String): Map<String, Int> {
-        val o = LookCatalog.option(optionId) ?: return emptyMap()
-        val key = optionId.substringAfter('.')
-        return when (o.area) {
-            LookArea.FONTS -> if (key == "inter-xl") mapOf("font.size" to 13, "mono.size" to 13) else mapOf("font.size" to 11, "mono.size" to 11)
-            LookArea.CURSOR -> mapOf("cursor.size" to if (key.endsWith("-xl")) 48 else 32)
-            else -> emptyMap()
-        }
-    }
 }

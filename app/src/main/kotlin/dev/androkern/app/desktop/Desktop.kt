@@ -28,8 +28,21 @@ object Desktop {
             mapOf("ANDROKERN_SCALE" to dev.androkern.app.setup.DesktopScale.env(dev.androkern.app.setup.DesktopScale.resolve(
                     dev.androkern.app.setup.DesktopSettings(layout).scale, context.resources.displayMetrics.densityDpi)),
                 "ANDROKERN_WM" to wm.key,
-                "ANDROKERN_SIZE" to context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds.let { "${it.width()}x${it.height()}" })))
+                "ANDROKERN_SIZE" to context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds.let { "${it.width()}x${it.height()}" }) + lookEnv(context, layout)))
     }
+
+    /**
+     * Look Studio: the engine's session environment (`ANDROKERN_SCHEME` when appearance is `auto`, so the first frame already has the right colours).
+     * `auto` follows the app's own light or dark, so the engine is told what that is right now. Never fails a start: no look, no variables.
+     */
+    private fun lookEnv(context: android.content.Context, layout: Layout): Map<String, String> = runCatching {
+        val engine = dev.androkern.app.setup.look.LookControllers.get(context, layout).engine
+        if (engine.selection().options["appearance"] == "auto") {
+            val system = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            engine.setSystemDark(dev.androkern.app.ui.ThemeController(layout).setting.isDark(system))
+        }
+        engine.sessionEnv()
+    }.getOrDefault(emptyMap())
 
     /** Window manager of the current/next run (see [WmChoice]); set by [DesktopService.start]. */
     @Volatile var wm: WmChoice = WmChoice.INNER

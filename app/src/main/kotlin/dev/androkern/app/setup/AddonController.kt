@@ -98,7 +98,13 @@ class AddonController(context: Context, private val layout: Layout) {
 
     /** Sets up the desktop with [chosen] apps (default: Firefox, as before the choice existed). */
     fun install(chosen: Set<String> = AddonRunner.DEFAULT_APPS) = launch(false, download = AppChoices.hasDownload(apps, chosen)) { it.install(chosen) }
-    fun remove() = launch(true) { it.remove() }
+    /** Releases the Look Studio packages and downloads first (the home directory is never touched), then removes the add-on. */
+    fun remove() = launch(true) { r ->
+        val latch = java.util.concurrent.CountDownLatch(1)
+        runCatching { dev.androkern.app.setup.look.LookControllers.get(app, layout).removeAllForAddonRemoval { latch.countDown() } }.onFailure { latch.countDown() }
+        latch.await(20, java.util.concurrent.TimeUnit.MINUTES)
+        r.remove()
+    }
     /** Installs the packages a newer app version added to the desktop (only those, and only for the chosen apps), then refreshes the scripts. */
     fun repair() = launch(false, isRepair = true) { it.repair() }
     /** Makes the installed apps exactly [desired]: installs the new ones, removes the dropped ones. The user's home is never touched. */

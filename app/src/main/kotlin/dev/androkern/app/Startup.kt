@@ -51,7 +51,7 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
     private val registry = ProcessRegistry(layout)
     private val procs = ProcFsTable()
     private val core = StartupCore(layout, store, journal,
-        extraChecks = { androidChecks() + filesChecks() + SafetyChecks.all(layout, store, registry, procs, android.os.Process.myPid(), sessionActive = ::sessionActive) },
+        extraChecks = { androidChecks() + filesChecks() + lookChecks() + SafetyChecks.all(layout, store, registry, procs, android.os.Process.myPid(), sessionActive = ::sessionActive) },
         log = { level, tag, msg -> when (level) { 'E' -> log.e(tag, msg); 'W' -> log.w(tag, msg); else -> log.i(tag, msg) } },
         recover = {
             // A guest that outlived the app (killed, crashed) keeps its sockets and audio pipe busy: stop what is ours and
@@ -94,6 +94,12 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
     }
 
     fun leaveSafeMode() = core.leaveSafeMode()
+
+    /** `look-cache`: leftovers of Look Studio downloads. Quietly fine before there is a desktop (the engine needs an account). */
+    private fun lookChecks(): List<Check> = listOf(Check {
+        runCatching { dev.androkern.app.setup.look.LookControllers.get(appContext, layout).doctorChecks().single().run() }
+            .getOrElse { CheckResult("look-cache", Status.OK, "no desktop look yet") }
+    })
 
     private fun filesChecks(): List<Check> = dev.androkern.installer.files.FilesChecks.checks(
         { dev.androkern.app.files.FilesAccess.sharedDir(appContext) },
