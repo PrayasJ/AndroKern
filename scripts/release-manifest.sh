@@ -29,9 +29,10 @@ case "$cmd" in
     (cd "$out" && sha256sum "$name" > "$name.sha256")
     sha=$(sha256sum "$out/$name" | cut -d' ' -f1)
     size=$(stat -c %s "$out/$name")
-    apksigner=$(ls "${ANDROID_HOME:?}"/build-tools/*/apksigner | sort -V | tail -1)
+    apksigner="${ANDROID_HOME:?}/build-tools/36.0.0/apksigner"
+    [ -x "$apksigner" ] || apksigner=$(ls "${ANDROID_HOME:?}"/build-tools/*/apksigner | sort -V | tail -1)
     sigout=$("$apksigner" verify --print-certs "$out/$name" 2>&1 || true)
-    cert=$(printf '%s\n' "$sigout" | tr -d '\r' | sed -n 's/^Signer #1 certificate SHA-256 digest: *//p' | head -1)
+    cert=$(printf '%s\n' "$sigout" | tr -d '\r' | sed -n 's/^\(Signer #1\|V[0-9]* Signer\):* certificate SHA-256 digest: *//p' | head -1)
     [ ${#cert} -eq 64 ] || { echo "could not read the signing certificate digest (apksigner: $apksigner)" >&2; printf '%s\n' "$sigout" >&2; exit 1; }
     channel=stable; [[ "$tag" == *-beta.* ]] && channel=beta
     notes=$("$0" notes "$tag")
