@@ -42,7 +42,14 @@ class ManifestSecurityTest {
 
     @Test fun permissionsStayTheKnownSet() {
         val perms = elements("uses-permission").map { it.attr("name")!!.removePrefix("android.permission.") }.toSet()
-        assertEquals(setOf("INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS", "MANAGE_EXTERNAL_STORAGE"), perms)
+        assertEquals(
+            setOf(
+                "INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "WAKE_LOCK",
+                "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_DATA_SYNC",
+                "POST_NOTIFICATIONS", "MANAGE_EXTERNAL_STORAGE",
+            ),
+            perms,
+        )
     }
 
     @Test fun backupCleartextAndDebugFlagsAreLockedDown() {
