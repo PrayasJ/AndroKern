@@ -213,6 +213,8 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                 Cmd::SetEnv(u) => state.inner_set_env(u),
                 Cmd::WmAction(a) => state.wm_action(a),
                 Cmd::SetWmInner(on) => state.set_wm_inner(on),
+                Cmd::SetChromeTheme(kv) => state.set_chrome_theme(&kv),
+                Cmd::ChromePreview(on) => state.set_chrome_preview(on),
                 Cmd::Touch {
                     action,
                     id,

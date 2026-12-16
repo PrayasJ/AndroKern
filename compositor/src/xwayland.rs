@@ -28,30 +28,6 @@ use crate::winsurface::WinSurface;
 use crate::wm::{Edges, PlaceState, Placement};
 use crate::xwm::{self, Action, Kind, Link, Pairing, Role};
 
-/// The clipboard fork plugs in here: the X11 selection bridge. The default refuses every access, so X11 apps and
-/// Wayland apps do not share a clipboard until an implementation is installed in `Xwl::clipboard`.
-pub trait XClipboard {
-    /// May X clients use this selection at all?
-    fn allow(&mut self, _target: SelectionTarget) -> bool {
-        false
-    }
-    /// An X client owns a new selection with these MIME types.
-    fn x_selection_set(&mut self, _target: SelectionTarget, _mime_types: Vec<String>) {}
-    /// An X client's selection was cleared.
-    fn x_selection_cleared(&mut self, _target: SelectionTarget) {}
-    /// An X client wants the Wayland-side selection written to `fd`. Only called if [`Self::allow`] said yes.
-    fn x_selection_read(
-        &mut self,
-        _target: SelectionTarget,
-        _mime: String,
-        _fd: std::os::fd::OwnedFd,
-    ) {
-    }
-}
-
-pub struct NoClipboard;
-impl XClipboard for NoClipboard {}
-
 /// Xwayland state inside [`State`].
 pub struct Xwl {
     pub shell: XWaylandShellState,
@@ -71,7 +47,6 @@ pub struct Xwl {
     pub ready_marker: Option<PathBuf>,
     /// Readiness probe of the X server (see `xwl_tick`): `PROBE_PENDING`, `PROBE_READY` or `PROBE_FAILED`.
     probe: Option<Arc<std::sync::atomic::AtomicU8>>,
-    pub clipboard: Box<dyn XClipboard>,
 }
 
 /// A stopped compositor must not leave the marker behind: the doctor reports leftovers of a stopped session.
@@ -98,7 +73,6 @@ impl Xwl {
             x_socket: None,
             ready_marker: None,
             probe: None,
-            clipboard: Box::new(NoClipboard),
         }
     }
     pub fn running(&self) -> bool {
@@ -172,6 +146,57 @@ fn spawn_x_probe(path: PathBuf, out: Arc<std::sync::atomic::AtomicU8>) {
             Ordering::Release,
         );
     });
+}
+
+impl State {
+    /// Offers the clipboard text (`clipboard.offered`) to X11 clients: the compositor owns the X CLIPBOARD selection.
+    pub fn xwl_offer_text(&mut self) {
+        if let Some(wm) = self.xwl.wm.as_mut() {
+            let mimes = crate::clipboard::X_TEXT_OFFER
+                .iter()
+                .map(|m| m.to_string())
+                .collect();
+            if let Err(e) = wm.new_selection(SelectionTarget::Clipboard, Some(mimes)) {
+                warn!("xwayland: cannot offer the clipboard: {e}");
+            }
+        }
+    }
+
+    /// Starts reading the X11 client's selection into `fd` (the write end of a pipe the caller reads).
+    pub fn xwl_request_selection(
+        &mut self,
+        ty: SelectionTarget,
+        mime: String,
+        fd: std::os::fd::OwnedFd,
+    ) -> Result<(), String> {
+        let handle = self.xwl.handle.clone().ok_or("no event loop")?;
+        let wm = self.xwl.wm.as_mut().ok_or("no X window manager")?;
+        wm.send_selection::<State>(ty, mime, fd, handle)
+            .map_err(|e| e.to_string())
+    }
+
+    /// An X11 client pastes: writes the clipboard text we own (`Latin-1` for the `STRING` target).
+    pub fn xwl_serve_selection(
+        &mut self,
+        ty: SelectionTarget,
+        mime: &str,
+        fd: std::os::fd::OwnedFd,
+    ) {
+        if ty != SelectionTarget::Clipboard {
+            return; // dropping the fd: an empty transfer
+        }
+        let text = self.clipboard.offered.clone();
+        let bytes = if mime == "STRING" {
+            crate::clipboard::latin1_bytes(&text)
+        } else if crate::clipboard::pick_mime(&[mime.to_owned()], false).is_some() {
+            text.as_bytes().to_vec()
+        } else {
+            return;
+        };
+        std::thread::spawn(move || {
+            crate::clipboard::write_all_timeout(fd, &bytes, crate::clipboard::TRANSFER_TIMEOUT)
+        });
+    }
 }
 
 impl State {
@@ -602,7 +627,8 @@ impl XwmHandler for State {
     }
 
     fn allow_selection_access(&mut self, _xwm: XwmId, selection: SelectionTarget) -> bool {
-        self.xwl.clipboard.allow(selection)
+        // Only CLIPBOARD is bridged (the primary selection stays inside X11, see clipboard.rs).
+        selection == SelectionTarget::Clipboard
     }
     fn send_selection(
         &mut self,
@@ -611,15 +637,13 @@ impl XwmHandler for State {
         mime_type: String,
         fd: std::os::fd::OwnedFd,
     ) {
-        self.xwl
-            .clipboard
-            .x_selection_read(selection, mime_type, fd);
+        self.xwl_serve_selection(selection, &mime_type, fd);
     }
     fn new_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_types: Vec<String>) {
-        self.xwl.clipboard.x_selection_set(selection, mime_types);
+        self.clipboard_x_selection(selection, Some(mime_types));
     }
     fn cleared_selection(&mut self, _xwm: XwmId, selection: SelectionTarget) {
-        self.xwl.clipboard.x_selection_cleared(selection);
+        self.clipboard_x_selection(selection, None);
     }
 
     fn disconnected(&mut self, _xwm: XwmId) {

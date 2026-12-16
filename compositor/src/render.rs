@@ -65,9 +65,6 @@ render_elements! {
     Solid=SolidColorRenderElement,
 }
 
-/// Background behind the windows.
-const CLEAR: [f32; 4] = [0.055, 0.063, 0.086, 1.0];
-
 pub struct SceneRenderer {
     pub gles: GlesRenderer,
     tracker: OutputDamageTracker,
@@ -156,17 +153,20 @@ impl SceneRenderer {
         target: &mut EGLSurface,
         age: usize,
         elements: &[E],
+        clear: Color,
     ) -> Result<Option<Vec<Rectangle<i32, Physical>>>, String> {
         let mut fb = self.gles.bind(target).map_err(|e| format!("bind: {e}"))?;
         let res = self
             .tracker
-            .render_output(&mut self.gles, &mut fb, age, elements, CLEAR)
+            .render_output(&mut self.gles, &mut fb, age, elements, clear)
             .map_err(|e| format!("render: {e:?}"))?;
         Ok(res.damage.cloned())
     }
 
     fn solid(&mut self, key: u64, r: Rect, color: Color, scale: f64) -> SolidColorRenderElement {
         self.used.insert(key);
+        // The GL blend is premultiplied: translucent theme colours (hover, shadow, snap overlay) need rgb * alpha.
+        let color = [color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3]];
         let buf = self
             .solids
             .entry(key)
@@ -288,6 +288,35 @@ impl SceneRenderer {
         self.quads(out, CURSOR_KEY, crate::cursor::arrow_quads(tip), scale);
     }
 
+    /// The demo scene of `nativeChromePreview`: a snap overlay over an active window over an inactive one, built from
+    /// the same chrome code as real windows. Drawn behind real windows and in front of the bottom layers.
+    fn preview_elements(
+        &mut self,
+        out: &mut Vec<InnerElement>,
+        state: &State,
+        th: &crate::chrome_theme::ChromeTheme,
+        real: &crate::responsive::Layout,
+        scale: f64,
+    ) {
+        let sc = chrome::preview_scene(real);
+        let cx = chrome::ChromeCtx {
+            wm: &state.inner.wm,
+            layout: &sc.layout,
+            theme: th,
+            floating: true,
+            pointer: None,
+        };
+        let snap = chrome::snap_preview_quads(sc.snap, th.snap_preview);
+        self.quads(out, (chrome::PREVIEW_IDS.1 + 1) * chrome::KEYS_PER_WINDOW, snap, scale);
+        for (p, accent) in [(sc.front, [0.24, 0.86, 0.59, 1.0]), (sc.back, [0.30, 0.55, 0.95, 1.0])] {
+            let base = p.id * chrome::KEYS_PER_WINDOW;
+            let quads = chrome::preview_window(&cx, &p, accent);
+            self.quads(out, base, quads, scale);
+            let shadow = chrome::window_shadow(&sc.layout, &p, th);
+            self.quads(out, base + chrome::SHADOW_KEY, shadow, scale);
+        }
+    }
+
     /// Everything of the inner window manager, front to back: overlay and top layers, the task switcher, windows with
     /// their chrome, bottom and background layers.
     fn inner_elements(&mut self, state: &mut State) -> Vec<InnerElement> {
@@ -296,6 +325,7 @@ impl SceneRenderer {
         let now = MonotonicClock.now_ns();
         let mut out: Vec<InnerElement> = Vec::new();
         let layout = *state.inner.wm.layout();
+        let theme = state.chrome;
         self.cursor_elements(&mut out, state, layout.input, scale);
         // Popups are above everything but the cursor, whatever they belong to.
         for (s, loc) in state.all_popups(now) {
@@ -327,9 +357,9 @@ impl SceneRenderer {
                 let close = Rect::new(r.right() - b, r.y, b, b);
                 let mut quads = vec![Quad {
                     rect: close,
-                    color: chrome::CLOSE_BG,
+                    color: theme.close_bg,
                 }];
-                quads.extend(chrome::close_glyph(close));
+                quads.extend(chrome::close_glyph_c(close, theme.close_fg));
                 quads.push(Quad {
                     rect: Rect::new(r.x, r.y, r.w - b, stripe),
                     color: accent,
@@ -362,14 +392,14 @@ impl SceneRenderer {
                     scale,
                 );
                 let bg = if Some(*id) == focused {
-                    chrome::CARD_ACTIVE
+                    theme.card_active
                 } else {
-                    chrome::CARD_BG
+                    theme.card
                 };
                 out.push(self.solid(key + 40, *r, bg, scale).into());
             }
             out.push(
-                self.solid(0x1_0000_0000 - 1, layout.usable, chrome::SCRIM, scale)
+                self.solid(0x1_0000_0000 - 1, layout.usable, theme.scrim, scale)
                     .into(),
             );
         }
@@ -399,8 +429,22 @@ impl SceneRenderer {
                 frame: v.frame,
                 ..*p
             };
-            let quads = chrome::window_chrome(&state.inner.wm, &layout, &shown, accent);
-            self.quads(&mut out, p.id * 64, quads, scale);
+            let cx = chrome::ChromeCtx {
+                wm: &state.inner.wm,
+                layout: &layout,
+                theme: &theme,
+                floating: layout.wm == crate::responsive::WmMode::Floating,
+                pointer: (layout.input == crate::responsive::InputMode::Pointer)
+                    .then_some((state.inner.pointer.x, state.inner.pointer.y)),
+            };
+            let quads = chrome::window_chrome_ctx(&cx, &shown, accent);
+            let base = p.id * chrome::KEYS_PER_WINDOW;
+            self.quads(&mut out, base, quads, scale);
+            let shadow = chrome::window_shadow(&layout, &shown, &theme);
+            self.quads(&mut out, base + chrome::SHADOW_KEY, shadow, scale);
+        }
+        if state.chrome_preview && state.windows.len() <= 1 {
+            self.preview_elements(&mut out, state, &theme, &layout, scale);
         }
         self.layers_front_to_back(&mut out, state, &[Layer::Bottom, Layer::Background], scale);
         let used = std::mem::take(&mut self.used);
@@ -427,10 +471,11 @@ impl SceneRenderer {
         let age = target.buffer_age().unwrap_or(0).max(0) as usize;
         let damage = if state.inner.active {
             let elements = self.inner_elements(state);
-            self.draw(target, age, &elements)?
+            let clear = state.chrome.clear;
+            self.draw(target, age, &elements, clear)?
         } else {
             let elements = self.elements(state);
-            self.draw(target, age, &elements)?
+            self.draw(target, age, &elements, crate::chrome_theme::CLEAR)?
         };
         match damage {
             Some(mut d) if !d.is_empty() => target.swap_buffers(Some(&mut d)),

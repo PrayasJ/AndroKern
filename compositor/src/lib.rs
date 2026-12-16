@@ -7,6 +7,7 @@
 //! the `android` module.
 
 pub mod chrome;
+pub mod chrome_theme;
 pub mod clipboard;
 pub mod cursor;
 pub mod handles;

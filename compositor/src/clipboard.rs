@@ -261,14 +261,30 @@ impl ClipboardCore {
     }
 
     /// A new text from `origin`. None when it must be ignored (empty, over the cap, or not a change).
+    ///
+    /// A value equal to the current one is only ignored when it comes from Android (what we wrote there is read back on
+    /// the next focus). When a guest client (Wayland or X11) sets it again it is a real copy: Android's clipboard may
+    /// have lost it meanwhile (Android 13+ auto-clear, another app), so it goes to Android again, and only there.
     pub fn route(&mut self, origin: Origin, text: &str, sensitive: bool) -> Option<Routing> {
         if text.is_empty() || text.len() > MAX_BYTES {
             return None;
         }
         if self.current.as_deref() == Some(text) {
-            return None;
+            if origin == Origin::Android {
+                return None;
+            }
+            return Some(Routing {
+                to_android: true,
+                to_wayland: false,
+                to_x11: false,
+                sensitive,
+            });
         }
         self.current = Some(text.to_owned());
+        if origin == Origin::Android {
+            // Android's text replaces the guest's selection: a guest read still in flight is stale.
+            self.cancel_reads();
+        }
         Some(Routing {
             to_android: origin != Origin::Android,
             to_wayland: origin != Origin::Wayland,
@@ -282,6 +298,8 @@ impl ClipboardCore {
 #[derive(Debug)]
 pub struct GuestRead {
     pub gen: u64,
+    /// Which guest selection was read (Wayland client, or an X11 client through Xwayland).
+    pub origin: Origin,
     pub text: Option<String>,
     pub sensitive: bool,
 }
@@ -290,6 +308,8 @@ pub struct GuestRead {
 pub type Poster = Arc<dyn Fn(GuestRead) + Send + Sync>;
 
 struct PendingRead {
+    /// An X11 client's selection (read through the X window manager), not a Wayland client's.
+    x11: bool,
     ty: SelectionTarget,
     mime: String,
     sensitive: bool,
@@ -371,6 +391,7 @@ impl State {
         let sensitive = is_sensitive(&offered);
         let gen = self.clipboard.core.begin_read();
         self.clipboard.pending = Some(PendingRead {
+            x11: false,
             ty,
             mime: pick.mime,
             sensitive,
@@ -396,13 +417,18 @@ impl State {
         }
         // SAFETY: freshly created fds we own.
         let (rd, wr) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
-        let r = match p.ty {
-            SelectionTarget::Clipboard => {
-                request_data_device_client_selection(&self.seat, p.mime, wr)
-                    .map_err(|e| format!("{e}"))
-            }
-            SelectionTarget::Primary => {
-                request_primary_client_selection(&self.seat, p.mime, wr).map_err(|e| format!("{e}"))
+        let r = if p.x11 {
+            self.clipboard_x_request(p.ty, p.mime, wr)
+        } else {
+            match p.ty {
+                SelectionTarget::Clipboard => {
+                    request_data_device_client_selection(&self.seat, p.mime, wr)
+                        .map_err(|e| format!("{e}"))
+                }
+                SelectionTarget::Primary => {
+                    request_primary_client_selection(&self.seat, p.mime, wr)
+                        .map_err(|e| format!("{e}"))
+                }
             }
         };
         if let Err(e) = r {
@@ -410,6 +436,7 @@ impl State {
             return;
         }
         let (gen, sensitive) = (p.gen, p.sensitive);
+        let origin = if p.x11 { Origin::X11 } else { Origin::Wayland };
         std::thread::spawn(move || {
             let text = match read_capped(rd, MAX_BYTES, TRANSFER_TIMEOUT) {
                 Ok(b) => decode_text(&b),
@@ -420,6 +447,7 @@ impl State {
             };
             poster(GuestRead {
                 gen,
+                origin,
                 text,
                 sensitive,
             });
@@ -432,7 +460,7 @@ impl State {
             return;
         }
         if let Some(text) = r.text {
-            self.clipboard_route(Origin::Wayland, &text, r.sensitive);
+            self.clipboard_route(r.origin, &text, r.sensitive);
         }
     }
 
@@ -443,20 +471,55 @@ impl State {
             return;
         };
         debug!("clipboard: new value, {} bytes from {origin:?}", text.len());
+        // What the compositor serves to X11 clients (and to Wayland clients while it owns their selection).
+        if self.clipboard.offered.as_str() != text {
+            self.clipboard.offered = Arc::new(text.to_owned());
+        }
         if r.to_android {
             if let Some(sink) = self.clipboard.sink.as_mut() {
                 sink(text, r.sensitive);
             }
         }
         if r.to_wayland {
-            self.offer_to_wayland(text);
+            self.offer_to_wayland();
+        }
+        if r.to_x11 {
+            self.offer_to_x11();
         }
     }
 
-    fn offer_to_wayland(&mut self, text: &str) {
-        self.clipboard.offered = Arc::new(text.to_owned());
+    fn offer_to_wayland(&mut self) {
         let mimes = TEXT_OFFER.iter().map(|s| s.to_string()).collect();
         set_data_device_selection(&self.dh, &self.seat, mimes, ());
+    }
+
+    /// An X11 client (Xwayland) set or cleared a selection. Only CLIPBOARD is bridged; the text is read in
+    /// `clipboard_poll` like a Wayland client's.
+    pub fn clipboard_x_selection(&mut self, ty: SelectionTarget, mimes: Option<Vec<String>>) {
+        if ty != SelectionTarget::Clipboard {
+            return;
+        }
+        let Some(mimes) = mimes else {
+            self.clipboard.core.cancel_reads();
+            return;
+        };
+        let Some(pick) = pick_mime(&mimes, false) else {
+            debug!(
+                "clipboard: no readable X11 type among {} offered",
+                mimes.len()
+            );
+            self.clipboard.core.cancel_reads();
+            return;
+        };
+        let sensitive = is_sensitive(&mimes);
+        let gen = self.clipboard.core.begin_read();
+        self.clipboard.pending = Some(PendingRead {
+            x11: true,
+            ty,
+            mime: pick.mime,
+            sensitive,
+            gen,
+        });
     }
 
     /// Android's clipboard text (pushed by the app while the desktop has focus).
@@ -471,6 +534,31 @@ impl State {
         self.clipboard_route(Origin::Android, text, false);
     }
 
+    #[cfg(feature = "xwayland")]
+    fn clipboard_x_request(
+        &mut self,
+        ty: SelectionTarget,
+        mime: String,
+        fd: OwnedFd,
+    ) -> Result<(), String> {
+        self.xwl_request_selection(ty, mime, fd)
+    }
+    #[cfg(not(feature = "xwayland"))]
+    fn clipboard_x_request(
+        &mut self,
+        _ty: SelectionTarget,
+        _mime: String,
+        _fd: OwnedFd,
+    ) -> Result<(), String> {
+        Err("built without xwayland".into())
+    }
+    #[cfg(feature = "xwayland")]
+    fn offer_to_x11(&mut self) {
+        self.xwl_offer_text();
+    }
+    #[cfg(not(feature = "xwayland"))]
+    fn offer_to_x11(&mut self) {}
+
     /// `SelectionHandler::send_selection`: a guest client reads the selection we own.
     pub fn clipboard_send_selection(&mut self, ty: SelectionTarget, mime: &str, fd: OwnedFd) {
         if ty != SelectionTarget::Clipboard || pick_mime(&[mime.to_owned()], false).is_none() {
@@ -480,6 +568,16 @@ impl State {
         std::thread::spawn(move || write_all_timeout(fd, text.as_bytes(), TRANSFER_TIMEOUT));
     }
 }
+
+/// The bytes served for the X11 target `STRING` (Latin-1): characters above U+00FF become `?`.
+pub fn latin1_bytes(text: &str) -> Vec<u8> {
+    text.chars()
+        .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+        .collect()
+}
+
+/// MIME types offered to X11 clients for Android's / a Wayland client's text (`STRING` is served as Latin-1).
+pub const X_TEXT_OFFER: [&str; 3] = ["text/plain;charset=utf-8", "text/plain", "STRING"];
 
 #[cfg(test)]
 mod tests {
@@ -568,11 +666,40 @@ mod tests {
         // Android reads its clipboard (which now holds "a") on the next focus: not news.
         assert!(c.route(Origin::Android, "a", false).is_none());
         assert!(c.route(Origin::Android, "b", false).is_some());
-        // A guest client re-asserts the text we offered.
-        assert!(c.route(Origin::Wayland, "b", false).is_none());
         // Copying the earlier value again is a real change.
         assert!(c.route(Origin::Wayland, "a", false).is_some());
         assert_eq!(c.current(), Some("a"));
+    }
+
+    #[test]
+    fn guest_recopy_of_the_current_text_goes_to_android_only() {
+        // Android may have cleared its clip (auto-clear) or another app replaced it: the guest copies the same text again.
+        let mut c = ClipboardCore::new();
+        c.route(Origin::Wayland, "a", false).unwrap();
+        let r = c.route(Origin::Wayland, "a", true).unwrap();
+        assert!(r.to_android && !r.to_wayland && !r.to_x11 && r.sensitive);
+        let r = c.route(Origin::X11, "a", false).unwrap();
+        assert!(r.to_android && !r.to_wayland && !r.to_x11);
+        c.route(Origin::Android, "b", false).unwrap();
+        // A client that re-asserts the text we offered is forwarded (harmless: Android ignores an equal read-back).
+        assert!(c.route(Origin::Wayland, "b", false).unwrap().to_android);
+    }
+
+    #[test]
+    fn android_text_makes_in_flight_guest_reads_stale() {
+        let mut c = ClipboardCore::new();
+        let g = c.begin_read();
+        c.route(Origin::Android, "from android", false).unwrap();
+        assert!(!c.is_latest(g));
+        let g = c.begin_read();
+        c.route(Origin::Wayland, "x", false).unwrap();
+        assert!(c.is_latest(g));
+    }
+
+    #[test]
+    fn latin1_for_the_string_target() {
+        assert_eq!(latin1_bytes("aé€"), vec![b'a', 0xe9, b'?']);
+        assert!(X_TEXT_OFFER.contains(&"STRING"));
     }
 
     #[test]

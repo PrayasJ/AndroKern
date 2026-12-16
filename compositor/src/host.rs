@@ -48,6 +48,10 @@ pub enum Cmd {
     WmAction(i32),
     /// Selects the window manager before any client connects: true = inner, false = nested labwc.
     SetWmInner(bool),
+    /// A `chrome.v1` key=value theme for the window chrome (Look Studio); empty text = the built-in look.
+    SetChromeTheme(String),
+    /// Demo windows with real chrome while no (or one) client window exists.
+    ChromePreview(bool),
     PointerMotion {
         x: f32,
         y: f32,

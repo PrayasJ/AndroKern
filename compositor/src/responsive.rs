@@ -59,6 +59,20 @@ pub struct InsetsPx {
     pub bottom: i32,
 }
 
+/// Per-theme overrides of the chrome metrics, in dp (`None` keeps the built-in value). The responsive logic stays: the
+/// touch / pointer class and the maximized shrink still decide which number applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct ChromeDp {
+    pub title_touch: Option<i32>,
+    pub title_pointer: Option<i32>,
+    /// Percentage of the title bar height kept in a phone-style maximized window (built-in 90).
+    pub maximized_pct: Option<i32>,
+    pub grab_touch: Option<i32>,
+    pub grab_pointer: Option<i32>,
+    pub button_touch: Option<i32>,
+    pub button_pointer: Option<i32>,
+}
+
 /// Everything the decision depends on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Env {
@@ -78,6 +92,8 @@ pub struct Env {
     pub hinge: Option<PxRect>,
     /// User override of the scale (Settings), applied before clamping.
     pub scale_override: Option<f64>,
+    /// Theme overrides of the chrome metrics (Look Studio); default = none.
+    pub chrome_dp: ChromeDp,
 }
 
 impl Default for Env {
@@ -95,6 +111,7 @@ impl Default for Env {
             posture: Posture::Flat,
             hinge: None,
             scale_override: None,
+            chrome_dp: ChromeDp::default(),
         }
     }
 }
@@ -236,15 +253,23 @@ pub fn size_class(width_dp: f64, prev: Option<SizeClass>) -> SizeClass {
     c
 }
 
-fn chrome_for(input: InputMode, wm: WmMode, window_mode: WindowMode) -> Chrome {
-    // dp values; the caller converts them with the scale. Touch: 40 dp title bar and 24 dp grab border; pointer 28/6.
+fn chrome_for(input: InputMode, wm: WmMode, window_mode: WindowMode, o: &ChromeDp) -> Chrome {
+    // dp values; the caller converts them with the scale. Touch: 52 dp title bar (design: PhoneGestures 03) and 24 dp grab border; pointer 30 dp (design 02) and 6.
     // A phone-style maximized window keeps the bar (close/minimize live there) but slimmer than a floating one.
     let (mut title, border, button) = match input {
-        InputMode::Touch => (40, 24, 40),
-        InputMode::Pointer => (28, 6, 28),
+        InputMode::Touch => (
+            o.title_touch.unwrap_or(52),
+            o.grab_touch.unwrap_or(24),
+            o.button_touch.unwrap_or(44),
+        ),
+        InputMode::Pointer => (
+            o.title_pointer.unwrap_or(30),
+            o.grab_pointer.unwrap_or(6),
+            o.button_pointer.unwrap_or(28),
+        ),
     };
     if wm == WmMode::Maximized {
-        title = title * 9 / 10;
+        title = title * o.maximized_pct.unwrap_or(90) / 100;
     }
     if window_mode == WindowMode::PictureInPicture {
         return Chrome {
@@ -318,7 +343,7 @@ pub fn decide(env: &Env, prev: Option<&Layout>) -> Layout {
             .round()
             .max(1.0) as i32
     };
-    let base = chrome_for(input, wm, env.window_mode);
+    let base = chrome_for(input, wm, env.window_mode, &env.chrome_dp);
     let chrome = Chrome {
         title_h: if base.title_h == 0 {
             0
@@ -668,8 +693,8 @@ mod tests {
 
     #[test]
     fn chrome_is_in_logical_pixels_and_follows_the_scale() {
-        let a = decide(&env(2880, 1840, 320), None); // scale 2 = 2 px per dp: 40 dp = 40 logical
-        assert_eq!(a.chrome.title_h, 40);
+        let a = decide(&env(2880, 1840, 320), None); // scale 2 = 2 px per dp: 52 dp title = 52 logical
+        assert_eq!(a.chrome.title_h, 52);
         let b = decide(
             &Env {
                 scale_override: Some(1.0),
@@ -677,8 +702,8 @@ mod tests {
             },
             None,
         );
-        // The override changes the logical size; the chrome stays 40 dp = 80 physical px = 80 logical px at scale 1.
-        assert_eq!(b.chrome.title_h, 80);
+        // The override changes the logical size; the chrome stays 52 dp = 104 physical px = 104 logical px at scale 1.
+        assert_eq!(b.chrome.title_h, 104);
     }
 
     #[test]

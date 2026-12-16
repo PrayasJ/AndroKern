@@ -123,6 +123,14 @@ pub struct State {
     pub pointer_emulation: bool,
     /// The inner window manager (`ANDROKERN_WM=inner`); inactive in the default nested-labwc mode.
     pub inner: Inner,
+    /// Window chrome theme (Look Studio); the built-in look until the app pushes one.
+    pub chrome: crate::chrome_theme::ChromeTheme,
+    /// Draw the demo windows of `nativeChromePreview`.
+    pub chrome_preview: bool,
+    /// Window manager to go back to when the preview switched to the inner one itself.
+    pub preview_restore_nested: bool,
+    /// Density of the last `set_output`, kept so the preview can start the inner window manager late.
+    pub last_dpi: i32,
     pub refresh_hz: f32,
     /// `zwp_text_input_v3` objects and the last state published to the Android side.
     pub text_inputs: crate::textinput::TextInputs,
@@ -209,6 +217,10 @@ impl State {
             stats: Arc::new(Mutex::new(FrameStats::new())),
             pointer_emulation: false,
             inner: Inner::new(),
+            chrome: Default::default(),
+            chrome_preview: false,
+            preview_restore_nested: false,
+            last_dpi: dpi,
             refresh_hz: 60.0,
             text_inputs: Default::default(),
             ime_sink: None,
@@ -232,6 +244,7 @@ impl State {
     /// New physical size, density or refresh rate: updates the output, tells clients their preferred scale and
     /// re-lays out the windows.
     pub fn set_output(&mut self, size_px: (i32, i32), dpi: i32, refresh_hz: f32) {
+        self.last_dpi = dpi;
         if self.inner.active {
             self.inner_set_display(size_px, dpi, refresh_hz);
             return;
@@ -409,7 +422,9 @@ impl SeatHandler for State {
 
     fn focus_changed(&mut self, seat: &Seat<State>, focused: Option<&WlSurface>) {
         let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
-        set_data_device_focus(&self.dh, seat, client);
+        set_data_device_focus(&self.dh, seat, client.clone());
+        // Without this, primary-selection devices never see a selection (middle-click / Shift+Insert paste).
+        smithay::wayland::selection::primary_selection::set_primary_focus(&self.dh, seat, client);
         self.text_input_focus(focused);
     }
 

@@ -270,6 +270,42 @@ pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeSetWi
     })
 }
 
+/// Look Studio: the window chrome theme as `chrome.v1` key=value text (see `chrome_theme`). Unknown keys are ignored and
+/// missing ones keep the built-in default, so an empty string resets the look. Applies on the next frame.
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeSetChromeTheme(
+    mut env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    kv: JString,
+) {
+    guard("nativeSetChromeTheme", (), || {
+        let text: String = if kv.as_raw().is_null() {
+            String::new()
+        } else {
+            match env.get_string(&kv) {
+                Ok(t) => t.into(),
+                Err(_) => return,
+            }
+        };
+        with_handle(h, |s| s.push(Cmd::SetChromeTheme(text)));
+    })
+}
+
+/// Look Studio: draws two demo windows (active and inactive) and a snap overlay with the real chrome code while no (or
+/// one) client window exists. Off by default. Starts the inner window manager itself if none is selected yet.
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeChromePreview(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    enabled: jboolean,
+) {
+    guard("nativeChromePreview", (), || {
+        with_handle(h, |s| s.push(Cmd::ChromePreview(enabled != 0)))
+    })
+}
+
 /// Inner window manager action: 0 toggle the switcher, 1 close, 2 minimize, 3 maximize/restore, 4 next window.
 #[no_mangle]
 pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeWmAction(

@@ -283,7 +283,55 @@ impl State {
             return;
         }
         self.inner.active = on;
+        self.preview_restore_nested = false; // an explicit choice wins over the preview's own switch
         info!("window manager: {}", if on { "inner" } else { "nested" });
+    }
+
+    // ------------------------------------------------------------------ chrome theme and preview
+
+    /// Applies a `chrome.v1` theme (see `chrome_theme`). Idempotent: an unchanged theme changes nothing and draws
+    /// nothing. Colours and shapes take effect on the next frame; metric overrides go through the responsive engine
+    /// (a normal layout change, windows get a configure); the button order and side apply at once.
+    pub fn set_chrome_theme(&mut self, kv: &str) {
+        let t = crate::chrome_theme::ChromeTheme::parse(kv);
+        if t == self.chrome {
+            return;
+        }
+        if t.dp != self.chrome.dp {
+            self.inner.env.chrome_dp = t.dp;
+            self.inner.env_dirty = true;
+        }
+        self.inner.wm.set_button_layout(t.buttons);
+        self.chrome = t;
+        self.dirty = true;
+        info!("chrome theme applied");
+    }
+
+    /// Shows or hides the demo windows (active + inactive window and a snap overlay, drawn behind any real window).
+    /// With no window and the nested window manager selected, it starts the inner one itself and puts the nested one
+    /// back when the preview ends and still no window exists.
+    pub fn set_chrome_preview(&mut self, on: bool) {
+        if on == self.chrome_preview {
+            return;
+        }
+        if on && !self.inner.active && self.windows.is_empty() {
+            self.set_wm_inner(true);
+            self.preview_restore_nested = true;
+            if self.size_px.0 > 0 {
+                let (px, dpi, hz) = (self.size_px, self.last_dpi, self.refresh_hz);
+                self.inner_set_display(px, dpi, hz);
+            }
+        }
+        if !on && self.preview_restore_nested {
+            self.preview_restore_nested = false;
+            if self.windows.is_empty() {
+                self.set_wm_inner(false);
+                let (px, dpi, hz) = (self.size_px, self.last_dpi, self.refresh_hz);
+                self.set_output(px, dpi, hz);
+            }
+        }
+        self.chrome_preview = on;
+        self.dirty = true;
     }
 
     // ------------------------------------------------------------------ display and environment
@@ -814,6 +862,10 @@ impl State {
             // The first commit must be answered with a configure (ensure_configured only checks and posts an error).
             layer.layer_surface().send_pending_configure();
             self.refresh_wm_layout();
+            // Its keyboard interactivity is only known now; take focus if nothing has it.
+            if self.seat.get_keyboard().is_some_and(|k| k.current_focus().is_none()) {
+                self.inner_refocus();
+            }
         }
         self.dirty = true;
     }
@@ -862,7 +914,10 @@ impl State {
                 .wm
                 .focused()
                 .and_then(|id| self.windows.iter().find(|w| w.id == id))
-                .map(|w| w.toplevel.wl_surface().clone()),
+                .map(|w| w.toplevel.wl_surface().clone())
+                // Nothing else to type into (no window, nothing touched yet): the newest layer surface that takes the
+                // keyboard, so keys work before the first tap (adb `input text`, a hardware keyboard).
+                .or_else(|| self.default_layer_focus()),
         };
         if let Some(kb) = self.seat.get_keyboard() {
             kb.set_focus(self, focus, SERIAL_COUNTER.next_serial());
@@ -1494,6 +1549,20 @@ impl State {
         self.inner.fingers.insert(id, Owner::Ignored);
     }
 
+    /// The newest live layer surface that accepts keyboard focus, if any.
+    fn default_layer_focus(&self) -> Option<WlSurface> {
+        use smithay::wayland::shell::wlr_layer::KeyboardInteractivity;
+        self.inner
+            .layers
+            .iter()
+            .rev()
+            .map(|l| l.wl_surface())
+            .find(|s| {
+                s.is_alive() && layer_cached(s).keyboard_interactivity != KeyboardInteractivity::None
+            })
+            .cloned()
+    }
+
     fn focus_layer(&mut self, ls: &LayerSurface) {
         use smithay::wayland::shell::wlr_layer::KeyboardInteractivity;
         if layer_cached(ls.wl_surface()).keyboard_interactivity != KeyboardInteractivity::None {
@@ -1605,6 +1674,73 @@ impl Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rig() -> (smithay::reexports::wayland_server::Display<State>, State) {
+        let display: smithay::reexports::wayland_server::Display<State> =
+            smithay::reexports::wayland_server::Display::new().unwrap();
+        let s = State::new(&display.handle(), (2880, 1840), 320, 60.0, None);
+        (display, s)
+    }
+
+    #[test]
+    fn chrome_theme_applies_live_is_idempotent_and_reaches_the_layout() {
+        use crate::chrome_theme::Side;
+        let (_d, mut s) = rig();
+        s.set_wm_inner(true);
+        s.set_output((2880, 1840), 320, 60.0);
+        let mut now = 0u64;
+        let mut settle = |s: &mut State| {
+            for _ in 0..6 {
+                now += 50_000_000;
+                s.inner_tick(now);
+            }
+        };
+        settle(&mut s);
+        let base = s.inner.wm.layout().chrome;
+        s.dirty = false;
+        s.set_chrome_theme("");
+        s.set_chrome_theme("future.key=1\nversion=1");
+        assert!(!s.dirty, "an unchanged theme draws nothing (idle stays idle)");
+        s.set_chrome_theme("title.height.touch=64\nbutton.side=left\ntitle.active=#102030");
+        assert!(s.dirty, "a changed theme redraws");
+        assert_eq!(s.inner.wm.button_layout().side, Side::Left, "order and side apply at once");
+        settle(&mut s);
+        let now_chrome = s.inner.wm.layout().chrome;
+        assert!(now_chrome.title_h > base.title_h, "{now_chrome:?} vs {base:?}");
+        assert_eq!(now_chrome.border, base.border);
+        s.dirty = false;
+        s.set_chrome_theme("title.height.touch=64\nbutton.side=left\ntitle.active=#102030");
+        assert!(!s.dirty);
+        // a colour-only change does not touch the layout
+        s.set_chrome_theme("title.height.touch=64\nbutton.side=left\ntitle.active=#001122");
+        assert!(s.dirty && !s.inner.env_dirty);
+        // empty text goes back to the built-in look and its metrics
+        s.set_chrome_theme("");
+        settle(&mut s);
+        assert_eq!(s.inner.wm.layout().chrome, base);
+        assert_eq!(s.inner.wm.button_layout().side, Side::Right);
+    }
+
+    #[test]
+    fn chrome_preview_is_off_by_default_and_switches_the_inner_wm_for_its_lifetime() {
+        let (_d, mut s) = rig();
+        assert!(!s.chrome_preview && !s.inner.active);
+        s.dirty = false;
+        s.set_chrome_preview(false);
+        assert!(!s.dirty);
+        s.set_chrome_preview(true);
+        assert!(s.chrome_preview && s.inner.active && s.dirty);
+        s.inner_tick(1_000_000);
+        assert!(s.inner.wm.layout().usable.w > 0);
+        s.set_chrome_preview(true); // idempotent
+        s.set_chrome_preview(false);
+        assert!(!s.chrome_preview && !s.inner.active, "nested window manager restored");
+        // an explicit window manager choice made while previewing is kept
+        s.set_chrome_preview(true);
+        s.set_wm_inner(true);
+        s.set_chrome_preview(false);
+        assert!(s.inner.active);
+    }
 
     #[test]
     fn wm_mode_parsing() {

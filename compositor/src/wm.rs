@@ -4,6 +4,7 @@
 //! It knows window ids and rectangles only (logical pixels), nothing about Wayland, so it is tested on the host.
 //! `state.rs` owns the Wayland objects and feeds this model; `render.rs` draws what `place` returns.
 
+use crate::chrome_theme::{Btn, ButtonLayout, Side};
 use crate::responsive::{Axis, Layout, Rect, WmMode};
 
 pub type WinId = u64;
@@ -123,6 +124,8 @@ pub struct Wm {
     layout: Layout,
     drag: Option<Drag>,
     cascade: i32,
+    /// Which chrome buttons exist, on which side and in which order (from the chrome theme).
+    buttons: ButtonLayout,
 }
 
 fn clamp_rect(mut r: Rect, area: Rect) -> Rect {
@@ -140,7 +143,16 @@ impl Wm {
             layout,
             drag: None,
             cascade: 0,
+            buttons: ButtonLayout::default(),
         }
+    }
+
+    pub fn button_layout(&self) -> ButtonLayout {
+        self.buttons
+    }
+
+    pub fn set_button_layout(&mut self, b: ButtonLayout) {
+        self.buttons = b;
     }
 
     pub fn layout(&self) -> &Layout {
@@ -497,29 +509,46 @@ impl Wm {
 
     // ------------------------------------------------------------------ hit testing
 
-    fn button_rects(&self, frame: Rect) -> (Rect, Rect, Rect) {
+    /// Rectangle of button slot `i` (0 = outermost: nearest to the frame edge on the theme's side).
+    fn slot_rect(&self, frame: Rect, i: i32) -> Rect {
         let b = self
             .layout
             .chrome
             .button
             .min(self.layout.chrome.title_h)
             .max(1);
-        let y = frame.y;
-        let close = Rect::new(frame.right() - b, y, b, b);
-        let max = Rect::new(close.x - b, y, b, b);
-        let min = Rect::new(max.x - b, y, b, b);
-        (close, max, min)
+        match self.buttons.side {
+            Side::Right => Rect::new(frame.right() - b * (i + 1), frame.y, b, b),
+            Side::Left => Rect::new(frame.x + b * i, frame.y, b, b),
+        }
     }
 
-    /// The snap button (left of minimize, floating windows only).
+    /// The buttons of a window and where they are. A floating layout reserves a slot for every configured button
+    /// (so nothing shifts when the snap button hides on a maximized window); the compact layouts show close and
+    /// minimize only, next to each other.
+    pub fn button_slots(&self, frame: Rect, floating: bool) -> Vec<(Btn, Rect)> {
+        self.buttons
+            .order()
+            .iter()
+            .filter(|b| floating || matches!(b, Btn::Close | Btn::Minimize))
+            .enumerate()
+            .map(|(i, b)| (*b, self.slot_rect(frame, i as i32)))
+            .collect()
+    }
+
+    /// The slot after the third (default theme: the snap button, left of minimize).
     pub fn snap_button(&self, frame: Rect) -> Rect {
-        let (_, _, min) = self.button_rects(frame);
-        Rect::new(min.x - min.w, min.y, min.w, min.h)
+        self.slot_rect(frame, 3)
     }
 
-    /// Rectangles of the chrome buttons for rendering: close, maximize, minimize.
+    /// Positional slots 0..3, outermost first (default theme: close, maximize, minimize). Rendering and hit-testing
+    /// use [`Wm::button_slots`], which knows what is in each slot.
     pub fn buttons(&self, frame: Rect) -> (Rect, Rect, Rect) {
-        self.button_rects(frame)
+        (
+            self.slot_rect(frame, 0),
+            self.slot_rect(frame, 1),
+            self.slot_rect(frame, 2),
+        )
     }
 
     /// Resize grips: a thin band outside the frame and a wide band (the touch border, at least 24 dp) inside it, so a
@@ -575,20 +604,19 @@ impl Wm {
             let floating = self.layout.wm == WmMode::Floating;
             if p.title > 0 && f.contains(x, y) && y < (f.y + p.title) as f64 {
                 // Buttons win over the resize corner they sit in.
-                let (c, m, n) = self.button_rects(f);
-                if c.contains(x, y) {
-                    return Hit::Close(p.id);
-                }
-                if floating && m.contains(x, y) {
-                    return Hit::Maximize(p.id);
-                }
-                let nrect = if floating { n } else { m };
-                if nrect.contains(x, y) {
-                    return Hit::Minimize(p.id);
-                }
-                if floating && p.state == PlaceState::Floating && self.snap_button(f).contains(x, y)
-                {
-                    return Hit::Snap(p.id);
+                for (b, r) in self.button_slots(f, floating) {
+                    if !r.contains(x, y) {
+                        continue;
+                    }
+                    match b {
+                        Btn::Close => return Hit::Close(p.id),
+                        Btn::Maximize => return Hit::Maximize(p.id),
+                        Btn::Minimize => return Hit::Minimize(p.id),
+                        Btn::Snap if p.state == PlaceState::Floating => {
+                            return Hit::Snap(p.id)
+                        }
+                        Btn::Snap => {}
+                    }
                 }
             }
             if floating && p.state == PlaceState::Floating {

@@ -23,6 +23,39 @@ pub const TOUCH_CANCEL: i32 = 3;
 /// Continuous scroll distance (logical pixels) of one wheel notch, the value GTK and others expect.
 const PX_PER_NOTCH: f64 = 15.0;
 
+/// True when the scroll is whole wheel notches (every non-zero axis a multiple of 120) and not a gesture end: a mouse
+/// wheel, as opposed to a finger pan whose steps are arbitrary fractions of a notch.
+pub fn is_wheel_scroll(v120x: i32, v120y: i32, stop: bool) -> bool {
+    !stop && (v120x != 0 || v120y != 0) && v120x % 120 == 0 && v120y % 120 == 0
+}
+
+/// The `wl_pointer` axis frame for a scroll.
+///
+/// * Wheel notches: source `wheel` with the pixel `value` and the `v120` step (clients that take discrete steps use it).
+/// * Finger pans and trackpad-like scrolling: source `finger` with the pixel `value` only, never `v120`/`axis_discrete`.
+///   The protocol reserves discrete steps for wheels, and GTK3 (Firefox ESR) turns every `axis_discrete` into an extra
+///   full wheel notch on top of the smooth delta, so a pan used to jump by a notch each time the accumulated v120 crossed
+///   120. `stop` sends `axis_stop` for the axes without movement, which ends the gesture (kinetic scrolling).
+pub fn axis_frame(v120x: i32, v120y: i32, stop: bool, time_ms: u32) -> AxisFrame {
+    let wheel = is_wheel_scroll(v120x, v120y, stop);
+    let mut frame = AxisFrame::new(time_ms).source(if wheel {
+        AxisSource::Wheel
+    } else {
+        AxisSource::Finger
+    });
+    for (axis, v) in [(Axis::Horizontal, v120x), (Axis::Vertical, v120y)] {
+        if v != 0 {
+            frame = frame.value(axis, v as f64 * PX_PER_NOTCH / 120.0);
+            if wheel {
+                frame = frame.v120(axis, v);
+            }
+        } else if stop {
+            frame = frame.stop(axis);
+        }
+    }
+    frame
+}
+
 impl State {
     /// The surface under a logical point, with the surface origin in compositor coordinates.
     fn surface_under(
@@ -164,23 +197,13 @@ impl State {
         self.dirty = true;
     }
 
-    /// Scroll by `v120x`, `v120y` high-resolution steps (120 = one wheel notch, positive = down/right), as a finger
-    /// source. `stop` ends the gesture (clients start kinetic scrolling on it).
+    /// Scroll by `v120x`, `v120y` high-resolution steps (120 = one wheel notch, positive = down/right). `stop` ends a
+    /// touch/trackpad gesture (clients start kinetic scrolling on it). See [`axis_frame`] for the source choice.
     pub fn pointer_scroll(&mut self, v120x: i32, v120y: i32, stop: bool, time_ms: u32) {
         let Some(ptr) = self.seat.get_pointer() else {
             return;
         };
-        let mut frame = AxisFrame::new(time_ms).source(AxisSource::Finger);
-        for (axis, v) in [(Axis::Horizontal, v120x), (Axis::Vertical, v120y)] {
-            if v != 0 {
-                frame = frame
-                    .value(axis, v as f64 * PX_PER_NOTCH / 120.0)
-                    .v120(axis, v);
-            } else if stop {
-                frame = frame.stop(axis);
-            }
-        }
-        ptr.axis(self, frame);
+        ptr.axis(self, axis_frame(v120x, v120y, stop, time_ms));
         ptr.frame(self);
         self.dirty = true;
     }
@@ -215,5 +238,42 @@ impl State {
             |_, _, _| FilterResult::Forward,
         );
         self.dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::*;
+
+    #[test]
+    fn a_finger_pan_has_pixel_values_and_no_discrete_steps() {
+        let f = axis_frame(0, 45, false, 7);
+        assert_eq!(f.source, Some(AxisSource::Finger));
+        assert_eq!(f.v120, None, "axis_discrete would add a full notch in GTK3");
+        assert_eq!(f.axis, (0.0, 45.0 * PX_PER_NOTCH / 120.0));
+        assert_eq!(f.stop, (false, false));
+    }
+
+    #[test]
+    fn whole_notches_are_a_wheel_with_v120() {
+        let f = axis_frame(0, 120, false, 1);
+        assert_eq!(f.source, Some(AxisSource::Wheel));
+        assert_eq!(f.v120, Some((0, 120)));
+        assert_eq!(f.axis.1, PX_PER_NOTCH);
+        let f = axis_frame(-240, 120, false, 1);
+        assert_eq!(f.v120, Some((-240, 120)));
+        assert!(
+            !is_wheel_scroll(120, 60, false),
+            "a partial notch on one axis is a pan"
+        );
+    }
+
+    #[test]
+    fn the_end_of_a_gesture_stops_the_idle_axes() {
+        let f = axis_frame(0, 0, true, 3);
+        assert_eq!(f.source, Some(AxisSource::Finger));
+        assert_eq!(f.stop, (true, true));
+        assert_eq!(f.axis, (0.0, 0.0));
+        assert!(!is_wheel_scroll(0, 0, false));
     }
 }

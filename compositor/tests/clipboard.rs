@@ -374,3 +374,28 @@ fn newer_copy_wins_over_a_slow_older_read() {
         "the stale read of the first copy is dropped"
     );
 }
+
+#[test]
+fn guest_copying_the_same_text_again_reaches_android_again() {
+    // Android's clip may have been auto-cleared (Android 13+) or replaced by another app in the meantime.
+    let mut r = rig();
+    r.guest_copy(&["text/plain"], b"same");
+    r.settle(true);
+    r.guest_copy(&["text/plain"], b"same");
+    r.settle(true);
+    let sunk: Vec<String> = r.sunk.borrow().iter().map(|x| x.0.clone()).collect();
+    assert_eq!(sunk, ["same", "same"]);
+}
+
+#[test]
+fn android_text_arriving_during_a_guest_read_wins() {
+    let mut r = rig();
+    r.guest_copy(&["text/plain"], b"guest");
+    r.state.clipboard_android_text("android");
+    r.settle(true);
+    assert!(
+        r.sunk.borrow().is_empty(),
+        "the older guest copy is stale once Android's text replaced the selection"
+    );
+    assert_eq!(r.state.clipboard.core.current(), Some("android"));
+}
