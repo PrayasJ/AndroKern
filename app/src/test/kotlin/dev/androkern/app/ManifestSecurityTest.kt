@@ -17,16 +17,22 @@ class ManifestSecurityTest {
     private fun elements(tag: String) = (0 until doc.getElementsByTagName(tag).length).map { doc.getElementsByTagName(tag).item(it) as Element }
     private fun Element.attr(n: String): String? = getAttributeNS(ns, n).takeIf { it.isNotEmpty() }
 
-    @Test fun onlyTheLauncherActivityAndTheProtectedDocumentsProviderAreExported() {
+    @Test fun onlyTheLauncherActivityAndTheProtectedProvidersAreExported() {
         val exported = (elements("activity") + elements("service") + elements("receiver") + elements("provider"))
             .filter { it.attr("exported") == "true" }.map { it.attr("name")!! }.sorted()
-        assertEquals(listOf(".MainActivity", ".files.GuestDocumentsProvider"), exported)
+        assertEquals(listOf(".MainActivity", ".files.GuestDocumentsProvider", "rikka.shizuku.ShizukuProvider"), exported)
         assertTrue(elements("receiver").isEmpty(), "no broadcast receivers expected")
     }
 
     @Test fun theDocumentsProviderIsGuardedByManageDocuments() {
-        val p = elements("provider").single()
+        val p = elements("provider").single { it.attr("name") == ".files.GuestDocumentsProvider" }
         assertEquals("android.permission.MANAGE_DOCUMENTS", p.attr("permission"))
+    }
+
+    /** Shizuku hands its binder to the app through this exported provider; only the system-level permission lets a caller in. */
+    @Test fun theShizukuProviderIsGuardedBySystemPermission() {
+        val p = elements("provider").single { it.attr("name") == "rikka.shizuku.ShizukuProvider" }
+        assertEquals("android.permission.INTERACT_ACROSS_USERS_FULL", p.attr("permission"))
     }
 
     @Test fun everyComponentWithAFilterIsExplicitlyExported() {

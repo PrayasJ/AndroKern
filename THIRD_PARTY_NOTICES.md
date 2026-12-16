@@ -205,7 +205,7 @@ Normal and build dependencies from `Cargo.lock` for the Android target; test-onl
 | xml-rs | 0.8.29 | MIT | Vladimir Matveev |
 | zerocopy | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | zerocopy authors |
 
-## Kotlin, AndroidX and Compose libraries (105)
+## Kotlin, AndroidX and Compose libraries (109)
 
 Resolved `releaseRuntimeClasspath` of the app; licenses are read from each artifact's POM.
 
@@ -306,6 +306,10 @@ Resolved `releaseRuntimeClasspath` of the app; licenses are read from each artif
 | androidx.window:window-core | 1.5.0 | Apache-2.0 | The Android Open Source Project |
 | androidx.window:window-core-android | 1.5.0 | Apache-2.0 | The Android Open Source Project |
 | com.google.guava:listenablefuture | 1.0 | Apache-2.0 | Kevin Bourrillion |
+| dev.rikka.shizuku:aidl | 13.1.5 | MIT | Rikka |
+| dev.rikka.shizuku:api | 13.1.5 | MIT | Rikka |
+| dev.rikka.shizuku:provider | 13.1.5 | MIT | Rikka |
+| dev.rikka.shizuku:shared | 13.1.5 | MIT | Rikka |
 | org.jetbrains:annotations | 23.0.0 | Apache-2.0 | JetBrains Team |
 | org.jetbrains.kotlin:kotlin-stdlib | 2.5.0 | Apache-2.0 | Kotlin Team |
 | org.jetbrains.kotlinx:kotlinx-coroutines-android | 1.9.0 | Apache-2.0 | JetBrains Team |
