@@ -10,5 +10,5 @@ XKB="${XKBCOMMON_LIB_DIR:-$ROOT/build/xkbcommon/android-arm64/lib}"
 compositor/prepare-deps.sh
 mkdir -p "$OUT"
 RUSTFLAGS="${RUSTFLAGS:-} -L native=$XKB" cargo ndk -t arm64-v8a -P 33 build --release -p androkern_compositor
-cp target/aarch64-linux-android/release/libandrokern_compositor.so "$OUT/"
+cp "${CARGO_TARGET_DIR:-target}/aarch64-linux-android/release/libandrokern_compositor.so" "$OUT/"
 ls -l "$OUT"
