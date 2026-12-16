@@ -422,6 +422,18 @@ impl FractionalScaleHandler for State {
 
 // ---------------------------------------------------------------- xdg shell
 
+impl State {
+    /// Tracks a popup and answers its initial commit with a configure carrying the placed geometry.
+    fn track_and_configure_popup(&mut self, popup: PopupSurface) {
+        if let Err(e) = self.popups.track_popup(PopupKind::Xdg(popup.clone())) {
+            warn!("popup not tracked: {e}");
+        }
+        if !popup.is_initial_configure_sent() {
+            let _ = popup.send_configure();
+        }
+    }
+}
+
 impl XdgShellHandler for State {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell_state
@@ -528,6 +540,15 @@ impl XdgShellHandler for State {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        if self.inner.active {
+            // A popup of a layer surface has no parent yet; the layer-shell handler places it once it is known.
+            if let Some(parent) = surface.get_parent_surface() {
+                self.inner_place_popup(&surface, &parent, Some(positioner));
+                self.track_and_configure_popup(surface);
+            }
+            self.dirty = true;
+            return;
+        }
         surface.with_pending_state(|s| s.geometry = positioner.get_geometry());
         if let Err(e) = self.popups.track_popup(PopupKind::Xdg(surface)) {
             warn!("popup not tracked: {e}");
@@ -541,10 +562,16 @@ impl XdgShellHandler for State {
         positioner: PositionerState,
         token: u32,
     ) {
-        surface.with_pending_state(|s| {
-            s.geometry = positioner.get_geometry();
-            s.positioner = positioner;
-        });
+        if self.inner.active {
+            if let Some(parent) = surface.get_parent_surface() {
+                self.inner_place_popup(&surface, &parent, Some(positioner));
+            }
+        } else {
+            surface.with_pending_state(|s| {
+                s.geometry = positioner.get_geometry();
+                s.positioner = positioner;
+            });
+        }
         surface.send_repositioned(token);
         self.dirty = true;
     }
@@ -576,9 +603,9 @@ impl WlrLayerShellHandler for State {
         _parent: smithay::wayland::shell::wlr_layer::LayerSurface,
         popup: PopupSurface,
     ) {
-        if let Err(e) = self.popups.track_popup(PopupKind::Xdg(popup)) {
-            warn!("layer popup not tracked: {e}");
-        }
+        let parent = _parent.wl_surface().clone();
+        self.inner_place_popup(&popup, &parent, None);
+        self.track_and_configure_popup(popup);
         self.dirty = true;
     }
 

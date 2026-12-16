@@ -222,27 +222,6 @@ impl SceneRenderer {
         }
     }
 
-    fn popups_of(
-        &mut self,
-        out: &mut Vec<InnerElement>,
-        root: &WlSurface,
-        origin: Point<f64, smithay::utils::Logical>,
-        scale: f64,
-    ) {
-        for (popup, off) in PopupManager::popups_for_surface(root) {
-            let loc = origin + (off - popup.geometry().loc).to_f64();
-            let phys: Point<i32, Physical> = loc.to_physical_precise_round(scale);
-            out.extend(render_elements_from_surface_tree::<_, InnerElement>(
-                &mut self.gles,
-                popup.wl_surface(),
-                phys,
-                scale,
-                1.0,
-                Kind::Unspecified,
-            ));
-        }
-    }
-
     fn layers_front_to_back(
         &mut self,
         out: &mut Vec<InnerElement>,
@@ -253,7 +232,6 @@ impl SceneRenderer {
         for l in layers {
             for (ls, g) in state.layers_on(*l).into_iter().rev() {
                 let origin: Point<f64, smithay::utils::Logical> = (g.x as f64, g.y as f64).into();
-                self.popups_of(out, ls.wl_surface(), origin, scale);
                 let phys: Point<i32, Physical> = origin.to_physical_precise_round(scale);
                 out.extend(render_elements_from_surface_tree::<_, InnerElement>(
                     &mut self.gles,
@@ -319,6 +297,18 @@ impl SceneRenderer {
         let mut out: Vec<InnerElement> = Vec::new();
         let layout = *state.inner.wm.layout();
         self.cursor_elements(&mut out, state, layout.input, scale);
+        // Popups are above everything but the cursor, whatever they belong to.
+        for (s, loc) in state.all_popups(now) {
+            let phys: Point<i32, Physical> = loc.to_physical_precise_round(scale);
+            out.extend(render_elements_from_surface_tree::<_, InnerElement>(
+                &mut self.gles,
+                &s,
+                phys,
+                scale,
+                1.0,
+                Kind::Unspecified,
+            ));
+        }
         self.layers_front_to_back(&mut out, state, &[Layer::Overlay, Layer::Top], scale);
         let places = state.inner.wm.place();
 
@@ -395,7 +385,6 @@ impl SceneRenderer {
             let accent = chrome::accent_for(&crate::inner::app_id_of(&surface));
             let origin = State::origin_of(&v);
             let anchor = State::anchor_of(&v);
-            self.popups_of(&mut out, &surface, origin, scale);
             self.window_surface(
                 &mut out,
                 &surface,

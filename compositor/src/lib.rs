@@ -15,6 +15,7 @@ pub mod inner;
 pub mod input;
 pub mod layout;
 pub mod pacing;
+pub mod popup;
 pub mod render;
 pub mod resize;
 pub mod responsive;

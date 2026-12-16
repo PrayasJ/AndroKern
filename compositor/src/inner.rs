@@ -832,6 +832,84 @@ impl State {
             .collect()
     }
 
+    /// Surfaces that can own popups, front to back, with the screen position of their window geometry origin.
+    pub fn popup_roots(&self, now: u64) -> Vec<(WlSurface, Point<f64, Logical>)> {
+        let mut v = Vec::new();
+        fn layers(this: &State, v: &mut Vec<(WlSurface, Point<f64, Logical>)>, ls: &[Layer]) {
+            for l in ls {
+                for (s, g) in this.layers_on(*l).into_iter().rev() {
+                    v.push((s.wl_surface().clone(), (g.x as f64, g.y as f64).into()));
+                }
+            }
+        }
+        layers(self, &mut v, &[Layer::Overlay, Layer::Top]);
+        for pl in self.inner.wm.place().iter().rev().filter(|p| p.visible) {
+            let (Some(w), Some(vis)) = (
+                self.windows.iter().find(|w| w.id == pl.id),
+                self.visual_of(pl.id, pl, now),
+            ) else {
+                continue;
+            };
+            v.push((w.toplevel.wl_surface().clone(), Self::anchor_of(&vis)));
+        }
+        layers(self, &mut v, &[Layer::Bottom, Layer::Background]);
+        v
+    }
+
+    /// Every popup of every root, front-most first, with its on-screen draw origin (the popup surface's own (0,0)).
+    pub fn all_popups(&self, now: u64) -> Vec<(WlSurface, Point<f64, Logical>)> {
+        let mut out = Vec::new();
+        for (root, origin) in self.popup_roots(now) {
+            for (popup, off) in PopupManager::popups_for_surface(&root) {
+                let g = popup.geometry().loc;
+                let (x, y) =
+                    crate::popup::draw_origin((origin.x, origin.y), (off.x, off.y), (g.x, g.y));
+                out.push((popup.wl_surface().clone(), (x, y).into()));
+            }
+        }
+        out
+    }
+
+    /// Screen position of the window geometry origin of a popup parent (toplevel, layer surface or popup).
+    fn popup_parent_origin(&self, parent: &WlSurface) -> Option<(i32, i32)> {
+        let now = MonotonicClock.now_ns();
+        for (root, origin) in self.popup_roots(now) {
+            if &root == parent {
+                return Some((origin.x.round() as i32, origin.y.round() as i32));
+            }
+            for (popup, off) in PopupManager::popups_for_surface(&root) {
+                if popup.wl_surface() == parent {
+                    return Some((
+                        (origin.x.round() as i32) + off.x,
+                        (origin.y.round() as i32) + off.y,
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// Places a new or repositioned popup from its positioner, relative to where the parent really is, kept on screen.
+    pub(crate) fn inner_place_popup(
+        &mut self,
+        popup: &smithay::wayland::shell::xdg::PopupSurface,
+        parent: &WlSurface,
+        positioner: Option<smithay::wayland::shell::xdg::PositionerState>,
+    ) {
+        let origin = self.popup_parent_origin(parent).unwrap_or((0, 0));
+        let positioner = positioner.unwrap_or_else(|| popup.with_pending_state(|s| s.positioner));
+        let (lw, lh) = self.inner.wm.layout().logical;
+        let geo = crate::popup::constrain(positioner, Rect::new(0, 0, lw, lh), origin);
+        popup.with_pending_state(|s| {
+            s.geometry = geo;
+            s.positioner = positioner;
+        });
+        info!(
+            "inner: popup at {:?} (parent origin {origin:?}) size {:?}",
+            geo.loc, geo.size
+        );
+    }
+
     /// Layer surfaces and their popups, for frame callbacks and presentation feedback.
     pub fn inner_layer_surfaces(&self) -> Vec<WlSurface> {
         self.inner
@@ -952,6 +1030,18 @@ impl State {
             .map(|(s, o)| (s, origin + o.to_f64()))
     }
 
+    /// The popup under a point, whatever it belongs to: popups are above everything else.
+    fn pick_popups(
+        &self,
+        p: Point<f64, Logical>,
+        now: u64,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        self.all_popups(now).into_iter().find_map(|(s, loc)| {
+            under_from_surface_tree(&s, p - loc, (0, 0), WindowSurfaceType::ALL)
+                .map(|(hit, o)| (hit, loc + o.to_f64()))
+        })
+    }
+
     fn pick_layers(
         &self,
         layer: Layer,
@@ -971,6 +1061,9 @@ impl State {
         if self.inner.switcher {
             return None;
         }
+        if let Some((s, o)) = self.pick_popups(p, now) {
+            return Some((s, o, o, 1.0));
+        }
         if let Some((_, s, o)) = [Layer::Overlay, Layer::Top]
             .into_iter()
             .find_map(|l| self.pick_layers(l, p))
@@ -988,18 +1081,6 @@ impl State {
             let root = w.toplevel.wl_surface().clone();
             let origin = Self::origin_of(&v);
             let anchor = Self::anchor_of(&v);
-            for (popup, off) in PopupManager::popups_for_surface(&root) {
-                let loc = origin + (off - popup.geometry().loc).to_f64();
-                if let Some((s, o)) = under_from_surface_tree(
-                    popup.wl_surface(),
-                    p - loc,
-                    (0, 0),
-                    WindowSurfaceType::ALL,
-                ) {
-                    let at = loc + o.to_f64();
-                    return Some((s, at, at, 1.0));
-                }
-            }
             match self.inner.wm.hit(p.x, p.y) {
                 Hit::Content(win) if win == pl.id => {
                     let virt = anchor + (p - anchor).downscale(v.fit.scale);
@@ -1195,6 +1276,13 @@ impl State {
             self.inner_refocus();
             return;
         }
+        // Popups are above everything: a touch on one goes to it.
+        if let Some((s, o)) = self.pick_popups(p, now) {
+            self.inner.layer_focus = None;
+            self.dismiss_popups(Some(&s));
+            self.client_touch_down(id, s, o, o, 1.0, p, time_ms);
+            return;
+        }
         // Popups of any surface dismiss when the touch lands elsewhere.
         let over_layer = [Layer::Overlay, Layer::Top]
             .into_iter()
@@ -1217,29 +1305,6 @@ impl State {
             let root = w.toplevel.wl_surface().clone();
             let origin = Self::origin_of(&v);
             let anchor = Self::anchor_of(&v);
-            // popups first (unscaled)
-            for (popup, off) in PopupManager::popups_for_surface(&root) {
-                let loc = origin + (off - popup.geometry().loc).to_f64();
-                if let Some((s, o)) = under_from_surface_tree(
-                    popup.wl_surface(),
-                    p - loc,
-                    (0, 0),
-                    WindowSurfaceType::ALL,
-                ) {
-                    self.inner.layer_focus = None;
-                    self.dismiss_popups(Some(&s));
-                    self.client_touch_down(
-                        id,
-                        s,
-                        loc + o.to_f64(),
-                        loc + o.to_f64(),
-                        1.0,
-                        p,
-                        time_ms,
-                    );
-                    return;
-                }
-            }
             if !v.frame.contains(p.x, p.y)
                 && !matches!(self.inner.wm.hit(p.x, p.y), Hit::Resize(w2, _) if w2 == pl.id)
             {
