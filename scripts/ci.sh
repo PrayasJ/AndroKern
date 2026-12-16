@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One entry point for CI and for local checks: what runs on GitHub is exactly this.
-#   scripts/ci.sh [step ...]     steps: shell licenses kotlin rust native app lint all   (default: all)
+#   scripts/ci.sh [step ...]     steps: shell licenses kotlin rust native app manifests lint all   (default: all)
 # Needs: JDK 17+, Android SDK (platform 36, build-tools 36.0.0, NDK 27.3.13750724), Rust + cargo-ndk.
 # No step touches a device. On-device tests are run separately (scripts/device-tests.sh).
 set -euo pipefail
@@ -41,6 +41,11 @@ do_app() {
   local apk=app/build/outputs/apk/github/debug/app-github-debug.apk
   unzip -l "$apk" | grep -q 'lib/arm64-v8a/libproot.so' || { echo "libproot.so missing from the APK" >&2; exit 1; }
   unzip -l "$apk" | grep -q 'lib/arm64-v8a/libandrokern_compositor.so' || { echo "compositor lib missing from the APK" >&2; exit 1; }
+  do_manifests
+}
+do_manifests() {
+  step "manifests: the fdroid flavor has no updater, the github flavor keeps its install permission"
+  ./gradlew --no-daemon :app:processFdroidDebugManifest :app:processGithubDebugManifest
   # The fdroid flavor must not carry the updater: no install permission, no updater receiver.
   local m
   m=$(find app/build/intermediates -path '*fdroidDebug*' -name AndroidManifest.xml | head -1)
@@ -56,7 +61,7 @@ do_lint() {
 steps=("$@"); [ ${#steps[@]} -gt 0 ] || steps=(all)
 for s in "${steps[@]}"; do
   case "$s" in
-    shell) do_shell ;; licenses) do_licenses ;; kotlin) do_kotlin ;; rust) do_rust ;; native) do_native ;; app) do_app ;; lint) do_lint ;;
+    shell) do_shell ;; licenses) do_licenses ;; kotlin) do_kotlin ;; rust) do_rust ;; native) do_native ;; app) do_app ;; manifests) do_manifests ;; lint) do_lint ;;
     all) do_shell; do_licenses; do_rust; do_kotlin; do_native; do_app; do_lint ;;
     *) echo "unknown step $s" >&2; exit 2 ;;
   esac

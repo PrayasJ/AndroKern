@@ -1,6 +1,7 @@
 name: Release
 
-# Prepared, not active: runs only when a version tag is pushed or someone starts it by hand.
+# The only workflow that runs on commits/tags: a version tag runs all checks, builds the signed APK and publishes it.
+# Pushes to main and pull requests run nothing; run `scripts/ci.sh all` locally before pushing.
 # Requires repository secrets (the job fails with a clear message if any is missing):
 #   ANDROKERN_KEYSTORE_B64     base64 of the release keystore
 #   ANDROKERN_KEYSTORE_PASSWORD, ANDROKERN_KEY_ALIAS, ANDROKERN_KEY_PASSWORD
@@ -54,6 +55,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-linux-android
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Android SDK and NDK
         run: |
@@ -66,8 +68,8 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev pkg-config bison flex python3-venv
       - name: Verify the tag matches the app version
         run: scripts/release-manifest.sh check-version "$TAG"
-      - name: Native libraries, tests
-        run: scripts/ci.sh native kotlin
+      - name: Checks (shell, licenses, rust, installer tests, native libraries, manifests, lint)
+        run: scripts/ci.sh shell licenses rust kotlin native manifests lint
       - name: Build the signed release APK (github flavor)
         env:
           KS: ${{ secrets.ANDROKERN_KEYSTORE_B64 }}
@@ -81,6 +83,8 @@ jobs:
           export ANDROKERN_KEYSTORE_PATH="$ks"
           ./gradlew --no-daemon :app:assembleGithubRelease "-Pandrokern.updateRepo=${{ github.repository }}"
           shred -u "$ks" 2>/dev/null || rm -f "$ks"
+          apk=app/build/outputs/apk/github/release/app-github-release.apk
+          for l in libproot.so libandrokern_compositor.so; do unzip -l "$apk" | grep -q "lib/arm64-v8a/$l" || { echo "$l missing from the APK" >&2; exit 1; }; done
       - name: Collect assets, checksum, manifest
         env:
           ANDROKERN_KEYSTORE_PASSWORD: ${{ secrets.ANDROKERN_KEYSTORE_PASSWORD }}

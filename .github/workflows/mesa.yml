@@ -1,0 +1,24 @@
+name: Mesa GPU package
+
+# Manual only (about 10 minutes). Builds the Turnip + Zink package and uploads it as an artifact;
+# publishing it as a `gpu-mesa-*` release and pinning it in catalog/components/gpu-mesa.conf is a manual step (docs/RELEASING.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mesa:
+    name: Mesa (Turnip + Zink) build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build
+        run: runtime/mesa/build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mesa-turnip
+          path: build/gpu/
+          retention-days: 14
