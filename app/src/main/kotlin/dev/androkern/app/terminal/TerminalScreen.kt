@@ -67,7 +67,9 @@ fun TerminalScreen(session: TerminalSession, client: AkSessionClient, typeface: 
     }
     val ak = dev.androkern.app.ui.Ak.colors
     val fgArgb = ak.text.toArgb(); val bgArgb = ak.term.toArgb()
-    val startPx = (14 * density * 1.15f).toInt()
+    // Phones start smaller (about 11.5 dp, roughly 45 columns on a 360 dp screen); tablets keep 16 dp. Pinch still zooms.
+    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val startPx = ((if (widthDp < 600) 11.5f else 14 * 1.15f) * density).toInt()
 
     Column(modifier.fillMaxSize().background(ak.term).statusBarsPadding().imePadding().navigationBarsPadding()) {
         header()
