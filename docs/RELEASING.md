@@ -1,9 +1,10 @@
 # Releasing AndroKern
 
-Status: first release v0.1.0 published from CI. Release signing certificate SHA-256 (public):
+Status: v0.1.0 is prepared but not yet published (signing key and secrets are set up). Release signing certificate SHA-256 (public):
 `6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`. The applicationId
-`dev.androkern` is now permanent. Nothing in this repository contains a key, and `.github/workflows/release.yml` only runs when a version tag is
-pushed (or started by hand).
+`dev.androkern` is now permanent. Nothing in this repository contains a key, and `.github/workflows/release.yml` is the only workflow that runs automatically, and only when a version tag is
+pushed (or started by hand): it runs all checks, builds the signed APK and publishes it. Nothing runs on pushes to `main` or pull requests,
+so run `scripts/ci.sh all` locally first. `.github/workflows/mesa.yml` (manual) builds the GPU package.
 
 ## Placeholders the owner must settle before the first public release
 
@@ -57,7 +58,7 @@ own signer; the manifest's `certSha256` must equal it, and so must the downloade
 
 ## Procedure (once the owner is ready)
 
-1. Update `CHANGELOG.md`, bump `versionCode` and `versionName` (and `BuildInfo.kt`), merge to `main`, CI green.
+1. Update `CHANGELOG.md`, bump `versionCode` and `versionName` (and `BuildInfo.kt`), merge to `main`, and run `scripts/ci.sh all` locally (nothing runs on `main`).
 2. `git tag vX.Y.Z && git push origin vX.Y.Z` (the owner does this; nothing here does).
 3. Watch the Release workflow. It fails early and clearly when a signing secret is missing or the tag and version disagree.
 4. Install the published APK over the previous release on a real device and check the update path (docs/PHASE7B-UPDATE.md).

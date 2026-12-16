@@ -17,5 +17,6 @@ First public release.
   `gpu-mesa-26.2.8` release), with sound, shared folders, link hand-off and Firefox.
 - Doctor checks, backups, safe mode and a bug report that redacts secrets.
 - Update check and install from GitHub releases (Settings > Updates), verified by checksum and the app's own signing key.
+- The Home health pill no longer shows a false warning after the desktop is stopped.
 - Known limits: desktop touch gestures and the soft keyboard are still being worked on; the clipboard is not shared with the
   default desktop mode; the inner window manager is experimental (`files/androkern-wm`).
