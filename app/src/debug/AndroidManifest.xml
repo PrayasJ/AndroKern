@@ -3,5 +3,10 @@
     <application>
         <!-- Debug builds only (test helper, never in release). Runs in its own process so the test can SIGKILL it while it is writing. -->
         <service android:name="dev.androkern.app.WriterService" android:process=":writer" android:exported="false" />
+        <!-- Debug builds only: the screen gallery (docs/SCREEN-INVENTORY.md). Fake data only, own process, own cache sandbox.
+             Exported so `adb shell am start -n dev.androkern/dev.androkern.app.gallery.GalleryActivity` can launch it (a non-exported
+             activity refuses the shell user); it opens nothing of the real app and is absent from release builds. -->
+        <activity android:name="dev.androkern.app.gallery.GalleryActivity" android:exported="true" android:process=":gallery"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|uiMode" />
     </application>
 </manifest>
