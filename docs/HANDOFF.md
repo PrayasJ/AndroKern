@@ -4,9 +4,10 @@ State of AndroKern at the v0.1.2 tag: Look Studio, add-on v14, the debug screen 
 
 ## Released
 
-- `v0.1.2` is the version on this commit (`versionName` 0.1.2 / `versionCode` 102). The GitHub release is published by `.github/workflows/release.yml` when the `v0.1.2` tag is pushed. `v0.1.1`, `v0.1.0` and `gpu-mesa-26.2.8` stay published.
+- `v0.1.2` is the current public release (signed APK, `.sha256`, `androkern-update.json`). `v0.1.1`, `v0.1.0` and `gpu-mesa-26.2.8` stay published.
+- v0.1.2 assets were checked after the workflow: APK SHA-256 `5e05dfba4033923fef481b79330713e3dd4efb76996663ea5f96effa2d93080e`, certificate SHA-256 `6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`, version code 102. The tag points at `5ea4ccd`.
 - v0.1.1 assets, checked after that workflow: APK SHA-256 `f0cfe0c3adfcd032640d9179f7869d524f41be09a222084cb59537fe83f56b20`, certificate SHA-256 `6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`, version code 101.
-- After the v0.1.2 workflow finishes, record the new APK SHA-256 here and on the release page.
+- The first `v0.1.2` tag push failed shellcheck on an unused `ROOT` in `scripts/gallery.sh`. That line was removed, the tag was moved to `5ea4ccd`, and the second workflow run published the release.
 - GitHub Actions runs only on tag pushes (`release.yml`); `mesa.yml` is manual. Nothing runs on commits to main, so run `scripts/ci.sh all` locally before tagging.
 - The release keystore and its password are in `~/androkern-release/` and nowhere else. Back them up in at least two places.
 - Debug builds and release builds use different signers. A release APK cannot update a debug install in place, and uninstalling wipes app data.
@@ -61,4 +62,4 @@ The 0.1.1 changelog still says the new screens, loaders and app installs were no
 1. Confirm tablet package and data, then device-test Look Studio and add-on v14 on a debug build of this `main`.
 2. Finish the gallery visual review and fix confirmed screen bugs.
 3. Run the remaining device checklists.
-4. Watch the v0.1.2 release workflow, then record the published APK checksum.
+4. Install the published v0.1.2 APK only on a release-signed device. A debug install cannot be updated in place.
