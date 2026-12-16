@@ -235,7 +235,8 @@ fn parse_f32(s: &str, lo: f32, hi: f32) -> Option<f32> {
 fn parse_i32(s: &str, lo: i32, hi: i32) -> Option<i32> {
     // Accept "52" and "52.0"; reject text.
     let v: f64 = s.parse().ok()?;
-    v.is_finite().then(|| (v.round() as i64).clamp(lo as i64, hi as i64) as i32)
+    v.is_finite()
+        .then(|| (v.round() as i64).clamp(lo as i64, hi as i64) as i32)
 }
 
 fn parse_btn(t: &str) -> Option<Btn> {
@@ -451,7 +452,10 @@ mod tests {
     #[test]
     fn empty_text_is_the_built_in_look() {
         assert_eq!(ChromeTheme::parse(""), ChromeTheme::default());
-        assert_eq!(ChromeTheme::parse("\n\n# only comments\n; x\n"), ChromeTheme::default());
+        assert_eq!(
+            ChromeTheme::parse("\n\n# only comments\n; x\n"),
+            ChromeTheme::default()
+        );
     }
 
     #[test]
@@ -488,7 +492,10 @@ mod tests {
         assert!(!t.dark);
         assert_eq!(t.title_active, parse_color("#1C232C").unwrap());
         assert_eq!(t.buttons.side, Side::Left);
-        assert_eq!(t.buttons.order(), &[Btn::Close, Btn::Minimize, Btn::Maximize]);
+        assert_eq!(
+            t.buttons.order(),
+            &[Btn::Close, Btn::Minimize, Btn::Maximize]
+        );
         assert_eq!(t.style, ButtonStyle::Circle);
         assert_eq!((t.radius_dp, t.shadow_dp, t.border_width), (10.0, 16.0, 2));
         assert_eq!(t.stripe, Stripe::None);
@@ -501,7 +508,19 @@ mod tests {
         assert_eq!(parse_color("#fff"), Some([1.0, 1.0, 1.0, 1.0]));
         assert_eq!(parse_color("#000000"), Some([0.0, 0.0, 0.0, 1.0]));
         assert_eq!(parse_color("#00000000").unwrap()[3], 0.0);
-        for bad in ["", "#", "#12", "#1234", "#12345", "#1234567", "#123456789", "123456", "#gggggg", "#ünï", "red"] {
+        for bad in [
+            "",
+            "#",
+            "#12",
+            "#1234",
+            "#12345",
+            "#1234567",
+            "#123456789",
+            "123456",
+            "#gggggg",
+            "#ünï",
+            "red",
+        ] {
             assert_eq!(parse_color(bad), None, "{bad:?}");
         }
     }
@@ -527,7 +546,9 @@ mod tests {
 
     #[test]
     fn numbers_are_clamped() {
-        let t = ChromeTheme::parse("radius=1e9\nshadow=-4\ngrab.touch=2\nbutton.size.touch=9999\nborder.width=99\n");
+        let t = ChromeTheme::parse(
+            "radius=1e9\nshadow=-4\ngrab.touch=2\nbutton.size.touch=9999\nborder.width=99\n",
+        );
         assert_eq!(t.radius_dp, 24.0);
         assert_eq!(t.shadow_dp, 0.0);
         assert_eq!(t.dp.grab_touch, Some(24), "touch grab never below 24 dp");
@@ -540,26 +561,56 @@ mod tests {
         let t = ChromeTheme::parse(
             "future.key=1\ncsd.rule.org.gnome.*=never\nno equals sign\n=novalue\n====\nTitle.Active=#112233\n  clear = #010101  \n",
         );
-        assert_eq!(t.title_active, parse_color("#112233").unwrap(), "keys are case-insensitive");
-        assert_eq!(t.clear, parse_color("#010101").unwrap(), "whitespace trimmed");
+        assert_eq!(
+            t.title_active,
+            parse_color("#112233").unwrap(),
+            "keys are case-insensitive"
+        );
+        assert_eq!(
+            t.clear,
+            parse_color("#010101").unwrap(),
+            "whitespace trimmed"
+        );
     }
 
     #[test]
     fn button_order_is_sanitised() {
-        let o = |s: &str| ChromeTheme::parse(&format!("button.order={s}")).buttons.order().to_vec();
-        assert_eq!(o("min max close"), [Btn::Minimize, Btn::Maximize, Btn::Close]);
+        let o = |s: &str| {
+            ChromeTheme::parse(&format!("button.order={s}"))
+                .buttons
+                .order()
+                .to_vec()
+        };
+        assert_eq!(
+            o("min max close"),
+            [Btn::Minimize, Btn::Maximize, Btn::Close]
+        );
         assert_eq!(o("close,close,close"), [Btn::Close]);
-        assert_eq!(o("minimize,maximize"), [Btn::Minimize, Btn::Maximize, Btn::Close], "close is never lost");
+        assert_eq!(
+            o("minimize,maximize"),
+            [Btn::Minimize, Btn::Maximize, Btn::Close],
+            "close is never lost"
+        );
         assert_eq!(
             o("snap,maximize,minimize,close,close"),
             [Btn::Snap, Btn::Maximize, Btn::Minimize, Btn::Close]
         );
-        assert_eq!(o("nope,,"), ButtonLayout::default().order().to_vec(), "nothing valid: default");
+        assert_eq!(
+            o("nope,,"),
+            ButtonLayout::default().order().to_vec(),
+            "nothing valid: default"
+        );
         assert_eq!(o(""), ButtonLayout::default().order().to_vec());
         // four non-close tokens cannot happen (only three exist besides close), but from_order stays safe anyway
         let l = ButtonLayout::from_order(
             Side::Left,
-            &[Btn::Snap, Btn::Maximize, Btn::Minimize, Btn::Snap, Btn::Maximize],
+            &[
+                Btn::Snap,
+                Btn::Maximize,
+                Btn::Minimize,
+                Btn::Snap,
+                Btn::Maximize,
+            ],
         );
         assert!(l.order().contains(&Btn::Close) && l.order().len() <= 4);
     }
@@ -576,14 +627,25 @@ mod tests {
         let big = "title.active=#112233\n".repeat(5000);
         let _ = ChromeTheme::parse(&big);
         // a monster line is skipped; text past the size cap is ignored
-        let long = format!("clear=#010101\ntitle.active={}\nglyph=#fff", "x".repeat(100_000));
+        let long = format!(
+            "clear=#010101\ntitle.active={}\nglyph=#fff",
+            "x".repeat(100_000)
+        );
         let t = ChromeTheme::parse(&long);
         assert_eq!(t.clear, parse_color("#010101").unwrap());
         assert_eq!(t.title_active, ChromeTheme::default().title_active);
         // multibyte right at the cut
         let s = format!("{}{}", "a".repeat(MAX_INPUT - 1), "é".repeat(10));
         let _ = ChromeTheme::parse(&s);
-        for s in ["\0", "\r\n\r\n", "=", "#", "\u{feff}clear=#000", "clear=\u{0}", "\u{202e}"] {
+        for s in [
+            "\0",
+            "\r\n\r\n",
+            "=",
+            "#",
+            "\u{feff}clear=#000",
+            "clear=\u{0}",
+            "\u{202e}",
+        ] {
             let _ = ChromeTheme::parse(s);
         }
     }
@@ -599,9 +661,33 @@ mod tests {
             x
         };
         let words = [
-            "title.active", "clear", "radius", "shadow", "button.order", "button.side", "button.style", "=", "\n", " ",
-            "#", "#ff00ff", "close", ",", "min", "left", "-1", "1e400", "NaN", "ü", "9999999999999", "title.height.touch",
-            "grab.touch", "focus.ring", "circle", "\t", "\r",
+            "title.active",
+            "clear",
+            "radius",
+            "shadow",
+            "button.order",
+            "button.side",
+            "button.style",
+            "=",
+            "\n",
+            " ",
+            "#",
+            "#ff00ff",
+            "close",
+            ",",
+            "min",
+            "left",
+            "-1",
+            "1e400",
+            "NaN",
+            "ü",
+            "9999999999999",
+            "title.height.touch",
+            "grab.touch",
+            "focus.ring",
+            "circle",
+            "\t",
+            "\r",
         ];
         for _ in 0..3000 {
             let n = (next() % 40) as usize;

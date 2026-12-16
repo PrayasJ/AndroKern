@@ -353,7 +353,11 @@ pub fn window_chrome_ctx(cx: &ChromeCtx, p: &Placement, accent: Color) -> Vec<Qu
         button_quads(th, btn, rect, hover, restored, &mut v);
     }
     if p.state == PlaceState::Floating {
-        v.extend(resize_handle_c(f, cx.layout.chrome.border, th.handle_color()));
+        v.extend(resize_handle_c(
+            f,
+            cx.layout.chrome.border,
+            th.handle_color(),
+        ));
         // outline around the frame (below the title bar the content covers the inside)
         let bw = th.border_width.min(f.w / 4).min((f.h - t).max(0) / 2);
         if bw > 0 {
@@ -725,7 +729,8 @@ mod tests {
         assert_eq!(l.chrome.border, (24.0 * k).round() as i32);
         assert_eq!(l.chrome.button, (44.0 * k).round() as i32);
         let phone = layout_for(1080, 2400, 420, false);
-        let full = ((52.0 * phone.chrome.title_h as f64 / (phone.chrome.title_h as f64)) as i32).max(1);
+        let full =
+            ((52.0 * phone.chrome.title_h as f64 / (phone.chrome.title_h as f64)) as i32).max(1);
         assert_eq!(full, 52);
         let e = Env {
             width_px: 1080,
@@ -778,12 +783,19 @@ mod tests {
             },
             None,
         );
-        assert!(pointer.chrome.title_h < plain.chrome.title_h, "pointer class ignores the touch override");
+        assert!(
+            pointer.chrome.title_h < plain.chrome.title_h,
+            "pointer class ignores the touch override"
+        );
     }
 
     // ---- themed output -------------------------------------------------------------------------------------------
 
-    fn themed(text: &str, l: &Layout, mouse_at: Option<(f64, f64)>) -> (Wm, Vec<(Placement, Vec<Quad>)>) {
+    fn themed(
+        text: &str,
+        l: &Layout,
+        mouse_at: Option<(f64, f64)>,
+    ) -> (Wm, Vec<(Placement, Vec<Quad>)>) {
         let th = ChromeTheme::parse(text);
         let mut wm = Wm::new(*l);
         wm.set_button_layout(th.buttons);
@@ -825,7 +837,12 @@ mod tests {
                     for (p, quads) in out {
                         assert!(!quads.is_empty() && quads.len() < MAX_CHROME_QUADS);
                         for qd in quads {
-                            assert!(inside(qd.rect, p.frame), "{style} {side} {w}x{h}: {:?} not in {:?}", qd.rect, p.frame);
+                            assert!(
+                                inside(qd.rect, p.frame),
+                                "{style} {side} {w}x{h}: {:?} not in {:?}",
+                                qd.rect,
+                                p.frame
+                            );
                         }
                         let _ = &wm;
                     }
@@ -840,9 +857,18 @@ mod tests {
         let l = layout_for(2880, 1840, 320, false);
         assert_eq!(l.wm, WmMode::Floating);
         for (text, expect) in [
-            ("button.side=left\nbutton.order=close,minimize,maximize", [Btn::Close, Btn::Minimize, Btn::Maximize]),
-            ("button.side=right\nbutton.order=minimize,maximize,close", [Btn::Minimize, Btn::Maximize, Btn::Close]),
-            ("button.side=left\nbutton.order=maximize,minimize,close", [Btn::Maximize, Btn::Minimize, Btn::Close]),
+            (
+                "button.side=left\nbutton.order=close,minimize,maximize",
+                [Btn::Close, Btn::Minimize, Btn::Maximize],
+            ),
+            (
+                "button.side=right\nbutton.order=minimize,maximize,close",
+                [Btn::Minimize, Btn::Maximize, Btn::Close],
+            ),
+            (
+                "button.side=left\nbutton.order=maximize,minimize,close",
+                [Btn::Maximize, Btn::Minimize, Btn::Close],
+            ),
         ] {
             let th = ChromeTheme::parse(text);
             let mut wm = Wm::new(l);
@@ -871,7 +897,10 @@ mod tests {
             // an omitted snap button is not hittable: its old place is just title bar
             if !expect.contains(&Btn::Snap) {
                 let r = wm.snap_button(p.frame);
-                assert!(matches!(wm.hit((r.x + r.w / 2) as f64, (r.y + r.h / 2) as f64), Hit::Title(1) | Hit::Resize(..)));
+                assert!(matches!(
+                    wm.hit((r.x + r.w / 2) as f64, (r.y + r.h / 2) as f64),
+                    Hit::Title(1) | Hit::Resize(..)
+                ));
             }
         }
     }
@@ -887,10 +916,16 @@ mod tests {
         wm.add(1, None);
         let p = wm.place()[0];
         let s = wm.button_slots(p.frame, false);
-        assert_eq!(s.iter().map(|x| x.0).collect::<Vec<_>>(), [Btn::Minimize, Btn::Close]);
+        assert_eq!(
+            s.iter().map(|x| x.0).collect::<Vec<_>>(),
+            [Btn::Minimize, Btn::Close]
+        );
         assert_eq!(s[0].1.x, p.frame.x);
         let c = s[1].1;
-        assert_eq!(wm.hit((c.x + c.w / 2) as f64, (c.y + c.h / 2) as f64), Hit::Close(1));
+        assert_eq!(
+            wm.hit((c.x + c.w / 2) as f64, (c.y + c.h / 2) as f64),
+            Hit::Close(1)
+        );
     }
 
     #[test]
@@ -905,7 +940,11 @@ mod tests {
         let after = wm.button_slots(f1, true);
         assert_eq!(before.len(), 4);
         assert_eq!(before.len(), after.len());
-        let off = |s: &Vec<(Btn, Rect)>, f: Rect| s.iter().map(|x| f.right() - x.1.right()).collect::<Vec<_>>();
+        let off = |s: &Vec<(Btn, Rect)>, f: Rect| {
+            s.iter()
+                .map(|x| f.right() - x.1.right())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(off(&before, f0), off(&after, f1));
     }
 
@@ -926,7 +965,8 @@ mod tests {
         assert!(q1.iter().any(|x| x.color == parse_c("#FF0000")));
         let t = q1[0].rect.h;
         assert!(
-            !q1.iter().any(|x| x.rect.w == (t / 8).max(2) && x.rect.h == t),
+            !q1.iter()
+                .any(|x| x.rect.w == (t / 8).max(2) && x.rect.h == t),
             "stripe=none draws no stripe"
         );
     }
@@ -999,7 +1039,11 @@ mod tests {
             let quads = rounded_bar(10, 20, 200, 30, r, [1.0; 4]);
             assert!(quads.len() <= 8);
             for qd in &quads {
-                assert!(inside(qd.rect, Rect::new(10, 20, 200, 30)), "r={r} {:?}", qd.rect);
+                assert!(
+                    inside(qd.rect, Rect::new(10, 20, 200, 30)),
+                    "r={r} {:?}",
+                    qd.rect
+                );
             }
             // the corner strips narrow towards the top
             if r >= 4 {
@@ -1014,11 +1058,16 @@ mod tests {
             let area: i32 = v.iter().map(|q| q.rect.w * q.rect.h).sum();
             if d >= 8 {
                 let ideal = std::f32::consts::PI * (d as f32 / 2.0).powi(2);
-                assert!((area as f32 - ideal).abs() / ideal < 0.25, "d={d}: {area} vs {ideal}");
+                assert!(
+                    (area as f32 - ideal).abs() / ideal < 0.25,
+                    "d={d}: {area} vs {ideal}"
+                );
             }
         }
         let s = snap_preview_quads(Rect::new(10, 10, 300, 200), [0.2, 0.8, 0.5, 0.2]);
-        assert!(s.iter().all(|x| inside(x.rect, Rect::new(10, 10, 300, 200))));
+        assert!(s
+            .iter()
+            .all(|x| inside(x.rect, Rect::new(10, 10, 300, 200))));
     }
 
     #[test]
@@ -1033,10 +1082,15 @@ mod tests {
         assert!((2..=5).contains(&s.len()));
         // outermost first, growing inwards
         assert!(s.windows(2).all(|w| w[0].rect.w > w[1].rect.w));
-        assert!(s.iter().all(|x| x.rect.w >= p.frame.w && x.color[3] > 0.0 && x.color[3] < 0.8));
+        assert!(s
+            .iter()
+            .all(|x| x.rect.w >= p.frame.w && x.color[3] > 0.0 && x.color[3] < 0.8));
         let mut maxed = p;
         maxed.state = PlaceState::Maximized;
-        assert!(window_shadow(&l, &maxed, &th).is_empty(), "only floating windows cast a shadow");
+        assert!(
+            window_shadow(&l, &maxed, &th).is_empty(),
+            "only floating windows cast a shadow"
+        );
     }
 
     #[test]

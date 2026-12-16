@@ -166,7 +166,12 @@ impl SceneRenderer {
     fn solid(&mut self, key: u64, r: Rect, color: Color, scale: f64) -> SolidColorRenderElement {
         self.used.insert(key);
         // The GL blend is premultiplied: translucent theme colours (hover, shadow, snap overlay) need rgb * alpha.
-        let color = [color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3]];
+        let color = [
+            color[0] * color[3],
+            color[1] * color[3],
+            color[2] * color[3],
+            color[3],
+        ];
         let buf = self
             .solids
             .entry(key)
@@ -307,8 +312,16 @@ impl SceneRenderer {
             pointer: None,
         };
         let snap = chrome::snap_preview_quads(sc.snap, th.snap_preview);
-        self.quads(out, (chrome::PREVIEW_IDS.1 + 1) * chrome::KEYS_PER_WINDOW, snap, scale);
-        for (p, accent) in [(sc.front, [0.24, 0.86, 0.59, 1.0]), (sc.back, [0.30, 0.55, 0.95, 1.0])] {
+        self.quads(
+            out,
+            (chrome::PREVIEW_IDS.1 + 1) * chrome::KEYS_PER_WINDOW,
+            snap,
+            scale,
+        );
+        for (p, accent) in [
+            (sc.front, [0.24, 0.86, 0.59, 1.0]),
+            (sc.back, [0.30, 0.55, 0.95, 1.0]),
+        ] {
             let base = p.id * chrome::KEYS_PER_WINDOW;
             let quads = chrome::preview_window(&cx, &p, accent);
             self.quads(out, base, quads, scale);

@@ -863,7 +863,11 @@ impl State {
             layer.layer_surface().send_pending_configure();
             self.refresh_wm_layout();
             // Its keyboard interactivity is only known now; take focus if nothing has it.
-            if self.seat.get_keyboard().is_some_and(|k| k.current_focus().is_none()) {
+            if self
+                .seat
+                .get_keyboard()
+                .is_some_and(|k| k.current_focus().is_none())
+            {
                 self.inner_refocus();
             }
         }
@@ -1558,7 +1562,8 @@ impl State {
             .rev()
             .map(|l| l.wl_surface())
             .find(|s| {
-                s.is_alive() && layer_cached(s).keyboard_interactivity != KeyboardInteractivity::None
+                s.is_alive()
+                    && layer_cached(s).keyboard_interactivity != KeyboardInteractivity::None
             })
             .cloned()
     }
@@ -1700,13 +1705,23 @@ mod tests {
         s.dirty = false;
         s.set_chrome_theme("");
         s.set_chrome_theme("future.key=1\nversion=1");
-        assert!(!s.dirty, "an unchanged theme draws nothing (idle stays idle)");
+        assert!(
+            !s.dirty,
+            "an unchanged theme draws nothing (idle stays idle)"
+        );
         s.set_chrome_theme("title.height.touch=64\nbutton.side=left\ntitle.active=#102030");
         assert!(s.dirty, "a changed theme redraws");
-        assert_eq!(s.inner.wm.button_layout().side, Side::Left, "order and side apply at once");
+        assert_eq!(
+            s.inner.wm.button_layout().side,
+            Side::Left,
+            "order and side apply at once"
+        );
         settle(&mut s);
         let now_chrome = s.inner.wm.layout().chrome;
-        assert!(now_chrome.title_h > base.title_h, "{now_chrome:?} vs {base:?}");
+        assert!(
+            now_chrome.title_h > base.title_h,
+            "{now_chrome:?} vs {base:?}"
+        );
         assert_eq!(now_chrome.border, base.border);
         s.dirty = false;
         s.set_chrome_theme("title.height.touch=64\nbutton.side=left\ntitle.active=#102030");
@@ -1734,7 +1749,10 @@ mod tests {
         assert!(s.inner.wm.layout().usable.w > 0);
         s.set_chrome_preview(true); // idempotent
         s.set_chrome_preview(false);
-        assert!(!s.chrome_preview && !s.inner.active, "nested window manager restored");
+        assert!(
+            !s.chrome_preview && !s.inner.active,
+            "nested window manager restored"
+        );
         // an explicit window manager choice made while previewing is kept
         s.set_chrome_preview(true);
         s.set_wm_inner(true);

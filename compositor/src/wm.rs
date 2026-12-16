@@ -612,9 +612,7 @@ impl Wm {
                         Btn::Close => return Hit::Close(p.id),
                         Btn::Maximize => return Hit::Maximize(p.id),
                         Btn::Minimize => return Hit::Minimize(p.id),
-                        Btn::Snap if p.state == PlaceState::Floating => {
-                            return Hit::Snap(p.id)
-                        }
+                        Btn::Snap if p.state == PlaceState::Floating => return Hit::Snap(p.id),
                         Btn::Snap => {}
                     }
                 }
