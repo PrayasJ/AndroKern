@@ -71,7 +71,13 @@ impl ClientData for ClientState {
     fn initialized(&self, _id: ClientId) {
         self.count.fetch_add(1, Ordering::Relaxed);
     }
-    fn disconnected(&self, _id: ClientId, _reason: DisconnectReason) {
+    fn disconnected(&self, id: ClientId, reason: DisconnectReason) {
+        match &reason {
+            DisconnectReason::ConnectionClosed => info!("client {id:?} disconnected"),
+            DisconnectReason::ProtocolError(e) => {
+                warn!("client {id:?} killed for a protocol error: {e:?}")
+            }
+        }
         self.count.fetch_sub(1, Ordering::Relaxed);
     }
 }

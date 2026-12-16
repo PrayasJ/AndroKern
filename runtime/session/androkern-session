@@ -124,6 +124,8 @@ trap stop TERM INT HUP
 
 # The inner window manager has no Xwayland yet: make toolkits use Wayland (X11-only apps do not start in this mode).
 if [ "$WM_MODE" = inner ]; then
+    # Debug aid: `touch ~/.config/androkern/wayland-debug` traces every client's Wayland traffic into the inner log.
+    [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/androkern/wayland-debug" ] && export WAYLAND_DEBUG=1
     export GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland MOZ_ENABLE_WAYLAND=1 SDL_VIDEODRIVER=wayland
     # shellcheck disable=SC2016  # expanded by the inner bash, not here
     inner_cmd='trap "kill 0" TERM INT HUP; xfdesktop >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & xfce4-panel >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & wait'

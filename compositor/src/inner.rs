@@ -547,7 +547,8 @@ impl State {
         };
         if let Some(layer) = layer {
             layer_map_for_output(&self.output).arrange();
-            layer.layer_surface().ensure_configured();
+            // The first commit must be answered with a configure (ensure_configured only checks and posts an error).
+            layer.layer_surface().send_pending_configure();
             self.refresh_wm_layout();
         }
         self.dirty = true;
