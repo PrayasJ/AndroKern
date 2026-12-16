@@ -90,9 +90,11 @@ fun KeepRunningCard() {
         }, Modifier.fillMaxWidth(), BtnKind.Tonal)
         Text("Background process limit", color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
         Text("Android 12 and later stops background child processes once the whole device has more than 32. The desktop and big builds can hit this. " +
+            "Pick one way to lift the limit: Shizuku (one tap, no computer), the Developer options toggle, or the adb command. " +
             "On Android 14 and later you can turn on \"Disable child process restrictions\" in Developer options. " +
             "Otherwise run this once from a computer with USB or wireless debugging (it is not needed for a plain terminal):",
             color = c.muted, fontSize = 13.sp, lineHeight = 19.sp)
+        dev.androkern.app.keeprunning.ShizukuFixSection()
         Text(PHANTOM_FIX, color = c.text, fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 17.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.deep).padding(14.dp))
         AkButton("Copy command", { clipboard.setText(AnnotatedString(PHANTOM_FIX)) }, Modifier.fillMaxWidth(), BtnKind.Tonal)

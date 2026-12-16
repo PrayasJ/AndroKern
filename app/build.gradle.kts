@@ -25,7 +25,7 @@ android {
     sourceSets["main"].jniLibs.srcDir("../build/native")
     // catalog/ ships inside the APK (assets/catalog/...), staged by the task below.
     sourceSets["main"].assets.srcDir("../build/assets")
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; aidl = true }
     // proot and the compositor are executed from the native library directory, so they must be extracted.
     packaging { jniLibs { useLegacyPackaging = true } }
     testOptions { unitTests.isReturnDefaultValues = true }
@@ -46,6 +46,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // Shizuku API (MIT) for the optional "Fix it for me" path; see docs/PHASE7-SHIZUKU.md
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }
 
 val stageCatalog = tasks.register<Sync>("stageCatalog") {
