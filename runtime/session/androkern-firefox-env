@@ -1,0 +1,81 @@
+# shellcheck shell=sh
+# AndroKern: Firefox ESR as the default browser, plus its environment. SOURCE this file (". androkern-firefox-env") after
+# androkern-gpu-env. Needs ANDROKERN_WM ("inner" or "nested") and optionally ANDROKERN_SCALE and DISPLAY (Xwayland).
+# Every setting that is not verified on a device is listed under "to verify on device" in docs/PHASE6-FIREFOX.md.
+#
+# Per-user, written ONCE (marker ~/.config/androkern/firefox-defaults-v1): the default-browser association and a profile
+# with user.js. Delete the marker to have it written again; a browser the user chose later is never overwritten.
+
+_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+# --- environment (every session) ---------------------------------------------------------------------------------------
+# Wayland path (inner window manager and nested labwc): use the Wayland backend. Under Xwayland-only (ANDROKERN_FIREFOX_X11=1
+# or the file ~/.config/androkern/firefox-x11) Firefox runs as an X11 client instead.
+if [ -n "${ANDROKERN_FIREFOX_X11:-}" ] || [ -e "$_cfg/androkern/firefox-x11" ]; then
+    unset MOZ_ENABLE_WAYLAND
+    ANDROKERN_FIREFOX_BACKEND=x11
+else
+    export MOZ_ENABLE_WAYLAND=1
+    ANDROKERN_FIREFOX_BACKEND=wayland
+fi
+export ANDROKERN_FIREFOX_BACKEND
+# Real touch through XInput2 when Firefox runs under Xwayland (ignored on the Wayland backend).
+export MOZ_USE_XINPUT2=1
+# proot has no user namespaces and its ptrace/seccomp use conflicts with the content sandbox's seccomp-bpf filter:
+# switch the sandboxes off (security.sandbox.content.level=0 in user.js does the same for the content process).
+# Opt back in with the file ~/.config/androkern/firefox-sandbox.
+if [ ! -e "$_cfg/androkern/firefox-sandbox" ]; then
+    export MOZ_FAKE_NO_SANDBOX=1 MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_GMP_SANDBOX=1 \
+        MOZ_DISABLE_RDD_SANDBOX=1 MOZ_DISABLE_SOCKET_PROCESS_SANDBOX=1
+fi
+# Small shared-memory areas and no GPU process under proot are the usual crash causes; keep Firefox simple.
+export MOZ_DISABLE_RDD_SANDBOX="${MOZ_DISABLE_RDD_SANDBOX:-1}"
+export BROWSER=firefox-esr
+
+# --- once: default browser and profile -----------------------------------------------------------------------------------
+_marker="$_cfg/androkern/firefox-defaults-v1"
+if [ ! -e "$_marker" ] && command -v firefox-esr >/dev/null 2>&1; then
+    mkdir -p "$_cfg/androkern" "$_cfg/xfce4"
+    # xdg-settings writes ~/.config/mimeapps.list (default-web-browser plus the http/https/html associations).
+    xdg-settings set default-web-browser firefox-esr.desktop >/dev/null 2>&1 || true
+    for _t in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do
+        xdg-mime default firefox-esr.desktop "$_t" >/dev/null 2>&1 || true
+    done
+    # XFCE's preferred application ("Web Browser" in exo-preferred-applications).
+    [ -e "$_cfg/xfce4/helpers.rc" ] || printf 'WebBrowser=firefox\n' > "$_cfg/xfce4/helpers.rc"
+    # Profile with the proot defaults, only if the user has no profile yet.
+    _ff="$HOME/.mozilla/firefox"
+    if [ ! -e "$_ff/profiles.ini" ]; then
+        mkdir -p "$_ff/androkern.default"
+        printf '[Profile0]\nName=default\nIsRelative=1\nPath=androkern.default\nDefault=1\n\n[General]\nStartWithLastProfile=1\nVersion=2\n' > "$_ff/profiles.ini"
+        cat > "$_ff/androkern.default/user.js" <<'USERJS'
+// Written once by AndroKern; edit freely. Only the block between the androkern markers is rewritten each session.
+user_pref("security.sandbox.content.level", 0);
+user_pref("media.ffmpeg.vaapi.enabled", false);
+user_pref("media.hardware-video-decoding.enabled", false);
+user_pref("gfx.webrender.software", true);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("apz.allow_zooming", true);
+user_pref("apz.allow_double_tap_zooming", true);
+user_pref("dom.w3c_touch_events.enabled", 1);
+user_pref("browser.tabs.remote.autostart", true);
+// androkern-begin
+// androkern-end
+USERJS
+    fi
+    : > "$_marker"
+fi
+
+# The zoom block follows the desktop scale, but only where Firefox does not get the scale from the compositor (X11 backend).
+# A user.js without the markers is left alone.
+_uj="$HOME/.mozilla/firefox/androkern.default/user.js"
+if [ -w "$_uj" ] && grep -q '^// androkern-begin' "$_uj" 2>/dev/null; then
+    _px=-1.0
+    [ "$ANDROKERN_FIREFOX_BACKEND" = x11 ] && _px="${ANDROKERN_SCALE:-1}"
+    _tmp="$_uj.tmp"
+    sed -e '/^\/\/ androkern-begin/,/^\/\/ androkern-end/c\
+// androkern-begin\
+user_pref("layout.css.devPixelsPerPx", "'"$_px"'");\
+// androkern-end' "$_uj" > "$_tmp" && mv "$_tmp" "$_uj"
+fi
+unset _cfg _marker _ff _uj _px _tmp _t

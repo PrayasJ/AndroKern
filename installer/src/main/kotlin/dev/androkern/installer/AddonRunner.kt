@@ -102,7 +102,8 @@ class AddonRunner(
         journal.begin(op, "repair add-on ${addon.id}: ${missing.joinToString(" ")}")
         try {
             events.stageStarted(AddonStage.PREFLIGHT)
-            val needMb = 200L + minOf(addon.diskMb, missing.size * 40).toLong()
+            // Firefox ESR alone is about 250 MB installed; the generic 40 MB per package would let a nearly full disk start it.
+            val needMb = 200L + minOf(addon.diskMb, missing.size * 40 + (if ("firefox-esr" in missing) 250 else 0)).toLong()
             val haveMb = freeBytes() / (1024 * 1024)
             if (haveMb < needMb) throw InsufficientSpaceException(needMb, haveMb)
 
