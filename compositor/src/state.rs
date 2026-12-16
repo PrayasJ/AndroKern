@@ -84,7 +84,7 @@ impl ClientData for ClientState {
 
 /// A toplevel and where the layout policy put it (logical pixels).
 pub struct Win {
-    pub toplevel: ToplevelSurface,
+    pub toplevel: crate::winsurface::WinSurface,
     pub rect: Rect,
     /// Id in the inner window manager (`inner.rs`); unused in nested mode.
     pub id: u64,
@@ -134,6 +134,9 @@ pub struct State {
     pub grips: Arc<Mutex<Vec<[i32; 4]>>>,
     /// Clipboard sharing with Android (`clipboard.rs`).
     pub clipboard: crate::clipboard::Clipboard,
+    /// Xwayland: the X11 window manager role (inner window manager only), see xwayland.rs.
+    #[cfg(feature = "xwayland")]
+    pub xwl: crate::xwayland::Xwl,
 }
 
 /// 1/120 steps, the granularity wp_fractional_scale uses.
@@ -212,6 +215,8 @@ impl State {
             cursor: CursorImageStatus::default_named(),
             grips: Arc::new(Mutex::new(Vec::new())),
             clipboard: crate::clipboard::Clipboard::new(dh),
+            #[cfg(feature = "xwayland")]
+            xwl: crate::xwayland::Xwl::new(dh),
         };
         s.set_output(size_px, dpi, refresh_hz);
         s
@@ -269,7 +274,10 @@ impl State {
         for (i, (w, p)) in self.windows.iter_mut().zip(placements).enumerate() {
             w.rect = p.rect;
             let active = i == top;
-            w.toplevel.with_pending_state(|s| {
+            let Some(tl) = w.toplevel.xdg().cloned() else {
+                continue;
+            };
+            tl.with_pending_state(|s| {
                 s.size = Some((p.rect.w, p.rect.h).into());
                 if p.maximized {
                     s.states.set(xdg_toplevel::State::Maximized)
@@ -282,8 +290,8 @@ impl State {
                     s.states.unset(xdg_toplevel::State::Activated)
                 };
             });
-            if w.toplevel.is_initial_configure_sent() {
-                w.toplevel.send_pending_configure();
+            if tl.is_initial_configure_sent() {
+                tl.send_pending_configure();
             }
         }
         self.dirty = true;
@@ -350,6 +358,10 @@ impl CompositorHandler for State {
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        #[cfg(feature = "xwayland")]
+        if let Some(x) = client.get_data::<smithay::xwayland::XWaylandClientData>() {
+            return &x.compositor_state;
+        }
         match client.get_data::<ClientState>() {
             Some(c) => &c.compositor,
             // Every client is inserted with ClientState (see the accept loop); anything else is a bug, not a crash.
@@ -472,7 +484,7 @@ impl XdgShellHandler for State {
         }
         announce_scale(surface.wl_surface(), self.scale);
         self.windows.push(Win {
-            toplevel: surface.clone(),
+            toplevel: surface.clone().into(),
             rect: Rect {
                 x: 0,
                 y: 0,
@@ -496,7 +508,7 @@ impl XdgShellHandler for State {
             self.inner_toplevel_destroyed(&surface);
             return;
         }
-        self.windows.retain(|w| w.toplevel != surface);
+        self.windows.retain(|w| !w.toplevel.is_xdg(&surface));
         self.relayout();
         self.refocus();
         info!("toplevel destroyed ({} windows)", self.windows.len());

@@ -22,6 +22,8 @@ class CatalogTest {
         assertEquals(64, catalog.debian.rootfsSha256.length)
         assertEquals("gui-xfce", catalog.guiXfce.id)
         assertTrue("xwayland" in catalog.guiXfce.packages && "libvulkan1" in catalog.guiXfce.packages)
+        assertTrue("firefox-esr" in catalog.guiXfce.packages, "Firefox ESR is the default browser")
+        assertTrue(catalog.guiXfce.diskMb >= 800, "the size estimate includes Firefox (about 250 MB)")
         assertTrue(catalog.zsh.components.all { it.commit.length == 40 })
         assertTrue("zsh-autosuggestions" in catalog.zsh.plugins && "fzf" in catalog.zsh.plugins && "z" in catalog.zsh.plugins)
         assertEquals("powerlevel10k/powerlevel10k", catalog.zsh.theme)

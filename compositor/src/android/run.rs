@@ -3,7 +3,7 @@
 //! vsync tick. It sleeps indefinitely when nothing is pending (no timers, no polling), renders only on a vsync after
 //! something changed, and falls back to a timeout if a Choreographer callback is ever lost.
 
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, RawFd};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -53,6 +53,18 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         ListeningSocket::bind_absolute(sock_path.clone()).map_err(|e| format!("socket: {e}"))?;
     info!("listening on {}", sock_path.display());
 
+    // Xwayland (inner window manager): a second socket that only the guest's X server connects to, and a calloop loop
+    // that carries the X11 events of the window manager (docs/PHASE6-XWAYLAND.md).
+    #[cfg(feature = "xwayland")]
+    let xwl_listener = {
+        let p = PathBuf::from(socket_dir).join("wayland-xwl");
+        let _ = std::fs::remove_file(&p);
+        ListeningSocket::bind_absolute(p).map_err(|e| format!("xwayland socket: {e}"))?
+    };
+    #[cfg(feature = "xwayland")]
+    let mut xloop: smithay::reexports::calloop::EventLoop<'static, State> =
+        smithay::reexports::calloop::EventLoop::try_new().map_err(|e| format!("calloop: {e}"))?;
+
     // xkb data comes with the guest (xkb-data): <rootfs>/usr/share/X11/xkb, where socket_dir is <rootfs>/tmp/xdg.
     let xkb_root = PathBuf::from(socket_dir).join("../../usr/share/X11/xkb");
     let mut state = State::new(&dh, INITIAL_SIZE, 160, 60.0, xkb_root.to_str());
@@ -60,6 +72,8 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     state.grips = shared.grips.clone();
     let wm_inner = wm_inner_from_env();
     state.set_wm_inner(wm_inner);
+    #[cfg(feature = "xwayland")]
+    state.xwl_setup(xloop.handle(), std::path::Path::new(socket_dir));
     state.ime_sink = Some(Box::new(crate::jni_api::publish_ime));
     state.clipboard.sink = Some(Box::new(crate::jni_api::publish_clipboard));
     {
@@ -81,6 +95,8 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
         let wake_ns = [
             pacer.timeout_ns(now0),
             state.inner.deadline.map(|d| d.saturating_sub(now0)),
+            #[cfg(feature = "xwayland")]
+            state.xwl_deadline().map(|d| d.saturating_sub(now0)),
         ]
         .into_iter()
         .flatten()
@@ -89,7 +105,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
             None => -1,
             Some(ns) => ns.div_ceil(1_000_000).min(i32::MAX as u64) as i32,
         };
-        let mut fds = [
+        let mut fds = vec![
             libc::pollfd {
                 fd: display.backend().poll_fd().as_raw_fd(),
                 events: libc::POLLIN,
@@ -111,7 +127,20 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                 revents: 0,
             },
         ];
-        // SAFETY: fds is a valid array of 4 pollfd.
+        #[cfg(feature = "xwayland")]
+        {
+            fds.push(libc::pollfd {
+                fd: xwl_listener.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            });
+            fds.push(libc::pollfd {
+                fd: xloop.as_fd().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            });
+        }
+        // SAFETY: fds is a valid vector of pollfd.
         let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout_ms) };
         if n < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
             return Err(format!("poll: {}", std::io::Error::last_os_error()));
@@ -126,6 +155,18 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
                 Ok(_) => info!("client connected"),
                 Err(e) => warn!("client rejected: {e}"),
             }
+        }
+
+        #[cfg(feature = "xwayland")]
+        {
+            while let Some(stream) = xwl_listener.accept().map_err(|e| format!("accept: {e}"))? {
+                state.xwl_client_connected(stream);
+            }
+            // X11 events of the window manager (a channel fed by its reader thread).
+            if let Err(e) = xloop.dispatch(Some(std::time::Duration::ZERO), &mut state) {
+                warn!("xwayland event loop: {e}");
+            }
+            state.xwl_tick(clock.now_ns());
         }
 
         // Commands from the app.

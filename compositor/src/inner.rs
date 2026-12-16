@@ -149,7 +149,7 @@ pub struct Inner {
     osync: OutputSync,
     env_dirty: bool,
     pub wm: Wm,
-    next_id: WinId,
+    pub(crate) next_id: WinId,
     pub switcher: bool,
     fingers: HashMap<i32, Owner>,
     layers: Vec<LayerSurface>,
@@ -502,13 +502,25 @@ impl State {
             win.rect = p.frame.into_layout();
             win.sync.resolve(now, p.frame);
             win.sync.want((p.content.w.max(1), p.content.h.max(1)));
-            let size = if win.toplevel.is_initial_configure_sent() {
+            let resizing = dragging == Some(p.id) && inner.wm.layout().wm == WmMode::Floating;
+            #[cfg(feature = "xwayland")]
+            if let Some(x) = win.toplevel.x11().cloned() {
+                let size = win.sync.next_configure(now);
+                if let Some(sz) = size {
+                    win.sync.assume_settled(sz);
+                }
+                crate::xwayland::configure_x11(&x, p, resizing);
+                continue;
+            }
+            let Some(tl) = win.toplevel.xdg().cloned() else {
+                continue;
+            };
+            let size = if tl.is_initial_configure_sent() {
                 win.sync.next_configure(now)
             } else {
                 None
             };
-            let resizing = dragging == Some(p.id) && inner.wm.layout().wm == WmMode::Floating;
-            win.toplevel.with_pending_state(|s| {
+            tl.with_pending_state(|s| {
                 if let Some(sz) = size {
                     s.size = Some(sz.into());
                 }
@@ -530,10 +542,10 @@ impl State {
                 set(s, St::Fullscreen, p.fullscreen);
                 s.decoration_mode = Some(deco_mode(win.deco));
             });
-            if !win.toplevel.is_initial_configure_sent() {
+            if !tl.is_initial_configure_sent() {
                 continue;
             }
-            match (win.toplevel.send_pending_configure(), size) {
+            match (tl.send_pending_configure(), size) {
                 (Some(serial), Some(sz)) => win.sync.sent(serial.into(), sz, now),
                 (None, Some(sz)) => win.sync.assume_settled(sz),
                 _ => {}
@@ -544,12 +556,15 @@ impl State {
     // ------------------------------------------------------------------ windows
 
     fn win_id_of(&self, t: &ToplevelSurface) -> Option<WinId> {
-        self.windows.iter().find(|w| &w.toplevel == t).map(|w| w.id)
+        self.windows
+            .iter()
+            .find(|w| w.toplevel.is_xdg(t))
+            .map(|w| w.id)
     }
 
     /// The client bound xdg-decoration or changed its mode: answer, and show or hide the title bar to match.
     pub(crate) fn inner_negotiate_decoration(&mut self, t: &ToplevelSurface, deco: Deco) {
-        if let Some(w) = self.windows.iter_mut().find(|w| &w.toplevel == t) {
+        if let Some(w) = self.windows.iter_mut().find(|w| w.toplevel.is_xdg(t)) {
             w.deco = deco;
         }
         t.with_pending_state(|s| s.decoration_mode = Some(deco_mode(deco)));
@@ -565,7 +580,7 @@ impl State {
         let Some(w) = self
             .windows
             .iter()
-            .find(|w| w.toplevel.wl_surface() == surface)
+            .find(|w| w.toplevel.wl_surface() == surface && !w.toplevel.is_x11())
         else {
             return;
         };
@@ -602,7 +617,19 @@ impl State {
             w.csd_hint = true;
         }
         self.inner_sync_chrome(t.wl_surface());
-        let root = t.wl_surface().clone();
+        self.inner_client_drag_id(id, t.wl_surface().clone(), edges);
+    }
+
+    /// [`Self::inner_client_drag`] for any window kind (xdg toplevel or X11 `_NET_WM_MOVERESIZE`).
+    pub(crate) fn inner_client_drag_id(
+        &mut self,
+        id: WinId,
+        root: WlSurface,
+        edges: Option<Edges>,
+    ) {
+        if !self.inner.active {
+            return;
+        }
         let finger = self
             .inner
             .fingers
@@ -650,6 +677,10 @@ impl State {
     /// maximize, fullscreen and minimize requests of a client.
     pub(crate) fn inner_client_state(&mut self, t: &ToplevelSurface, r: ClientRequest) {
         let Some(id) = self.win_id_of(t) else { return };
+        self.inner_client_state_id(id, r);
+    }
+
+    pub(crate) fn inner_client_state_id(&mut self, id: WinId, r: ClientRequest) {
         match r {
             ClientRequest::Maximize(on) => self.inner.wm.set_maximized(id, on),
             ClientRequest::Fullscreen(on) => self.inner.wm.set_fullscreen(id, on),
@@ -678,7 +709,7 @@ impl State {
         self.inner.wm.focus(id);
         self.inner.switcher = false;
         self.windows.push(crate::state::Win {
-            toplevel: surface.clone(),
+            toplevel: surface.clone().into(),
             rect: crate::layout::Rect {
                 x: 0,
                 y: 0,
@@ -708,12 +739,33 @@ impl State {
         info!("inner: new toplevel {id} ({} windows)", self.windows.len());
     }
 
+    /// Removes a window by id (an X11 window that was unmapped or destroyed).
+    pub(crate) fn inner_remove_window(&mut self, id: WinId) {
+        let Some(gone) = self
+            .windows
+            .iter()
+            .find(|w| w.id == id)
+            .map(|w| w.toplevel.wl_surface().clone())
+        else {
+            return;
+        };
+        self.inner.wm.remove(id);
+        self.windows.retain(|w| w.id != id);
+        for o in self.inner.fingers.values_mut() {
+            if matches!(o, Owner::Client { surface: s, .. } if *s == gone) {
+                *o = Owner::Ignored;
+            }
+        }
+        self.inner_refocus();
+        self.dirty = true;
+    }
+
     pub(crate) fn inner_toplevel_destroyed(&mut self, surface: &ToplevelSurface) {
-        if let Some(w) = self.windows.iter().find(|w| &w.toplevel == surface) {
+        if let Some(w) = self.windows.iter().find(|w| w.toplevel.is_xdg(surface)) {
             let id = w.id;
             self.inner.wm.remove(id);
         }
-        self.windows.retain(|w| &w.toplevel != surface);
+        self.windows.retain(|w| !w.toplevel.is_xdg(surface));
         let gone = surface.wl_surface().clone();
         for o in self.inner.fingers.values_mut() {
             if matches!(o, Owner::Client { surface: s, .. } if *s == gone) {
@@ -731,7 +783,7 @@ impl State {
         if let Some(w) = self
             .windows
             .iter_mut()
-            .find(|w| w.toplevel.wl_surface() == surface)
+            .find(|w| w.toplevel.wl_surface() == surface && !w.toplevel.is_x11())
         {
             let serial = with_states(surface, |s| {
                 s.data_map
@@ -815,6 +867,8 @@ impl State {
         if let Some(kb) = self.seat.get_keyboard() {
             kb.set_focus(self, focus, SERIAL_COUNTER.next_serial());
         }
+        #[cfg(feature = "xwayland")]
+        self.xwl_sync_focus();
     }
 
     // ------------------------------------------------------------------ visuals
@@ -892,6 +946,8 @@ impl State {
     /// Every popup of every root, front-most first, with its on-screen draw origin (the popup surface's own (0,0)).
     pub fn all_popups(&self, now: u64) -> Vec<(WlSurface, Point<f64, Logical>)> {
         let mut out = Vec::new();
+        #[cfg(feature = "xwayland")]
+        out.extend(self.xwl_popups());
         for (root, origin) in self.popup_roots(now) {
             for (popup, off) in PopupManager::popups_for_surface(&root) {
                 let g = popup.geometry().loc;

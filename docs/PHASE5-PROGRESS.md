@@ -23,7 +23,7 @@ Session script: `ANDROKERN_WM=inner` starts xfdesktop and xfce4-panel directly u
 xfdesktop and xfce4-panel need wlr-layer-shell (done), xdg-shell, xdg-output (done), wl_data_device (present). Not done: wlr-foreign-toplevel-management (Smithay 0.7 has only ext-foreign-toplevel-list), so the panel's task list stays empty; our switcher replaces it. Primary selection, xdg-activation, cursor-shape are not implemented.
 
 ## Gaps
-- **Xwayland not done.** Smithay's `xwayland` feature needs an X11 window manager (`X11Wm`, x11rb) and a window mapping layer; too large for this pass. In inner mode X11-only apps do not start (toolkits are forced to Wayland). Use nested mode for them.
+- **Xwayland not done in Phase 5 (done in Phase 6, see `docs/PHASE6-XWAYLAND.md`).** Smithay's `xwayland` feature needs an X11 window manager (`X11Wm`, x11rb) and a window mapping layer; too large for this pass. In inner mode X11-only apps do not start (toolkits are forced to Wayland). Use nested mode for them.
 - Fold posture needs `androidx.window` (not a dependency): Kotlin always reports flat. The Rust side and tests handle tabletop/book.
 - Freeform window mode needs a hidden API; multi-window is reported as split-screen.
 - No title text, no window shadows, no snapping or tile divider drag.

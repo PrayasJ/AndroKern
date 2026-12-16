@@ -23,7 +23,11 @@ pub mod responsive;
 pub mod state;
 pub mod stats;
 pub mod textinput;
+pub mod winsurface;
 pub mod wm;
+#[cfg(feature = "xwayland")]
+pub mod xwayland;
+pub mod xwm;
 
 #[cfg(target_os = "android")]
 pub mod android;
