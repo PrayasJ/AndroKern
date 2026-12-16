@@ -29,12 +29,20 @@ Compositor (`compositor/src/clipboard.rs`, hooks in `state.rs`, `jni_api.rs`, `h
   must not overwrite Android's clipboard.
 * Nested labwc mode: labwc is the compositor's client and forwards selections like any client, so the same path applies.
 
+X11 (Xwayland, inner mode): `xwayland.rs` implements the X window manager's selection callbacks. An X client's CLIPBOARD
+text is read through `X11Wm::send_selection` (started from `clipboard_poll` like a Wayland read, `GuestRead.origin = X11`) and
+routed like any guest copy; any new text is offered to X as a compositor-owned selection (`text/plain;charset=utf-8`,
+`text/plain`, `STRING` served as Latin-1) and served from `Clipboard::offered`. X primary is not bridged. Nested labwc uses
+labwc's own bridge.
+
+Same-text rule: a value equal to the current one is ignored only when it comes from Android; a guest re-copy of the same text
+is sent to Android again (the Android clip may have been auto-cleared or replaced). An Android text also invalidates a guest
+read in flight. Primary-selection devices now get keyboard focus (`set_primary_focus`), so primary works between guest apps.
+
 Hooks prepared, not active:
 
 * Images: `pick_mime(.., images)` and `Kind::Png` behind `IMAGES_ENABLED = false`; nothing reads or offers images yet
   (needs a bytes path in the JNI, a `FileProvider`/`ClipData` URI on the Android side, a larger cap).
-* Xwayland / X11: `Origin::X11` and `Routing::to_x11`. The X11 selection bridge reads an X selection, calls
-  `State::clipboard_route(Origin::X11, text, sensitive)` and offers text to X when `to_x11` is set. Nothing else changes.
 
 ## Privacy
 
@@ -71,6 +79,8 @@ Hooks prepared, not active:
 * `setPrimaryClip` from the background may be rejected on some Android versions; the write is then lost (caught, no crash).
 * A guest client that never answers a transfer stalls only its worker thread (3 s timeout), not the compositor.
 * Rich content (HTML, files, `text/uri-list`) is ignored; apps offering only those copy nothing to Android.
-* Android 13+ auto-clears clips after a while on some OEMs; the next focus will not re-send the cleared value.
+* Android 13+ auto-clears clips after a while on some OEMs: the bridge forgets the remembered value when it reads an empty clip, so the same text can be copied again; the cleared value itself is not re-sent.
 * The guest's Wayland selection is replaced when Android text arrives (the former source is cancelled), which is the
   expected clipboard semantics.
+
+Device checks for the X11 bridge, the same-text rule and the primary fix: `docs/CLIPBOARD-FIREFOX-TEST-CHECKLIST.md`.

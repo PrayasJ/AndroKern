@@ -1,0 +1,1119 @@
+[
+ {
+  "slug": "androkern-dark",
+  "n": 1,
+  "title": "AndroKern Dark",
+  "tag": "Our palette, dark: the default",
+  "kind": "overlay",
+  "dark": true,
+  "palette": {
+   "win": "#151A21",
+   "view": "#0E1116",
+   "hdr": "#1C232C",
+   "side": "#12161C",
+   "card": "#1C232C",
+   "fg": "#E6EDF3",
+   "mut": "#98A4B3",
+   "line": "#2A3340",
+   "acc": "#3DDC97",
+   "accfg": "#06241A",
+   "ok": "#3DDC97",
+   "warn": "#FFB454",
+   "err": "#FF8A80",
+   "pan": "#151A21",
+   "panfg": "#E6EDF3",
+   "tint": "#13241F"
+  },
+  "term": {
+   "bg": "#151A21",
+   "fg": "#E6EDF3",
+   "cursor": "#3DDC97",
+   "ansi": [
+    "#1C232C",
+    "#FF8A80",
+    "#3DDC97",
+    "#FFB454",
+    "#6CB6FF",
+    "#D2A8FF",
+    "#56D4DD",
+    "#E6EDF3",
+    "#2A3340",
+    "#FFADA6",
+    "#6FEBB4",
+    "#FFCB85",
+    "#9ECBFF",
+    "#E2C5FF",
+    "#8CE8EF",
+    "#FFFFFF"
+   ]
+  },
+  "gtk": "Adwaita (built into GTK 3) + AndroKern-Dark overlay",
+  "icon": "Adwaita",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "Inter 11",
+  "mono": "JetBrains Mono 11",
+  "panel": {
+   "kind": "bar",
+   "pos": "bottom",
+   "px": 56,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#1C232C",
+   "ina": "#151A21",
+   "bor": "#2A3340",
+   "gly": "#E6EDF3",
+   "close": "#C7383D",
+   "side": "right",
+   "style": "square",
+   "rad": 0,
+   "stripe": true,
+   "title": "left"
+  },
+  "accent": "shell green #3DDC97",
+  "touch": 5,
+  "packages": [
+   {
+    "name": "fonts-inter",
+    "version": "4.1+ds-1",
+    "dl_kb": 4508.3,
+    "inst_kb": 21291,
+    "licence": "OFL-1.1 (+ Apache-2.0/GPL-2+ build files per Debian copyright)"
+   },
+   {
+    "name": "fonts-jetbrains-mono",
+    "version": "2.304+ds-5",
+    "dl_kb": 704.0,
+    "inst_kb": 7461,
+    "licence": "Debian copyright: Apache-2 ; GPL-3+ (upstream: OFL-1.1)"
+   },
+   {
+    "name": "adwaita-icon-theme-legacy",
+    "version": "46.2-2",
+    "dl_kb": 2053.6,
+    "inst_kb": 3129,
+    "licence": "CC-BY-SA-3.0 / LGPL-3 (as adwaita-icon-theme; not re-checked)"
+   }
+  ],
+  "total": {
+   "dl_mb": 7.1,
+   "inst_mb": 31.1
+  },
+  "trade": "Zero themes to download: everything is an overlay on the GTK 3 built-in Adwaita (+ ~32 MB of fonts and fallback icons). Exact brand colours. Adwaita widget shapes are tall and rounded, good for touch; the look is less distinctive than a full theme."
+ },
+ {
+  "slug": "androkern-light",
+  "n": 2,
+  "title": "AndroKern Light",
+  "tag": "Our palette, light",
+  "kind": "overlay",
+  "dark": false,
+  "palette": {
+   "win": "#F4F6F8",
+   "view": "#FFFFFF",
+   "hdr": "#FFFFFF",
+   "side": "#E9EDF1",
+   "card": "#FFFFFF",
+   "fg": "#14202B",
+   "mut": "#52606F",
+   "line": "#D5DDE5",
+   "acc": "#0B7A52",
+   "accfg": "#FFFFFF",
+   "ok": "#0B7A52",
+   "warn": "#9A5B00",
+   "err": "#B3261E",
+   "pan": "#FFFFFF",
+   "panfg": "#14202B",
+   "tint": "#E3F4EC"
+  },
+  "term": {
+   "bg": "#FFFFFF",
+   "fg": "#14202B",
+   "cursor": "#0B7A52",
+   "ansi": [
+    "#14202B",
+    "#B3261E",
+    "#0B7A52",
+    "#9A5B00",
+    "#1D5FA8",
+    "#7B3FA0",
+    "#0E7C86",
+    "#D5DDE5",
+    "#52606F",
+    "#D32F2F",
+    "#128A5C",
+    "#B87000",
+    "#2F78C4",
+    "#9254BA",
+    "#1696A2",
+    "#FFFFFF"
+   ]
+  },
+  "gtk": "Adwaita (built-in) + AndroKern-Light overlay",
+  "icon": "Adwaita",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "Inter 11",
+  "mono": "JetBrains Mono 11",
+  "panel": {
+   "kind": "bar",
+   "pos": "bottom",
+   "px": 56,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#FFFFFF",
+   "ina": "#EEF2F5",
+   "bor": "#D5DDE5",
+   "gly": "#14202B",
+   "close": "#B3261E",
+   "side": "right",
+   "style": "square",
+   "rad": 0,
+   "stripe": true,
+   "title": "left"
+  },
+  "accent": "light accent #0B7A52",
+  "touch": 5,
+  "packages": [
+   {
+    "name": "fonts-inter",
+    "version": "4.1+ds-1",
+    "dl_kb": 4508.3,
+    "inst_kb": 21291,
+    "licence": "OFL-1.1 (+ Apache-2.0/GPL-2+ build files per Debian copyright)"
+   },
+   {
+    "name": "fonts-jetbrains-mono",
+    "version": "2.304+ds-5",
+    "dl_kb": 704.0,
+    "inst_kb": 7461,
+    "licence": "Debian copyright: Apache-2 ; GPL-3+ (upstream: OFL-1.1)"
+   },
+   {
+    "name": "adwaita-icon-theme-legacy",
+    "version": "46.2-2",
+    "dl_kb": 2053.6,
+    "inst_kb": 3129,
+    "licence": "CC-BY-SA-3.0 / LGPL-3 (as adwaita-icon-theme; not re-checked)"
+   }
+  ],
+  "total": {
+   "dl_mb": 7.1,
+   "inst_mb": 31.1
+  },
+  "trade": "Pair of AndroKern Dark (same packages, +0 MB). Light accent #0B7A52 is the contrast-safe variant from the app, a bit dull next to the dark neon green."
+ },
+ {
+  "slug": "material",
+  "n": 3,
+  "title": "Material",
+  "tag": "Orchis (Material Design), light or dark",
+  "kind": "skin",
+  "dark": false,
+  "palette": {
+   "win": "#FAFAFA",
+   "view": "#FFFFFF",
+   "hdr": "#FFFFFF",
+   "side": "#F1F3F4",
+   "card": "#FFFFFF",
+   "fg": "#202124",
+   "mut": "#5F6368",
+   "line": "#DADCE0",
+   "acc": "#1A73E8",
+   "accfg": "#FFFFFF",
+   "ok": "#188038",
+   "warn": "#E37400",
+   "err": "#D93025",
+   "pan": "#FFFFFF",
+   "panfg": "#202124",
+   "tint": "#E8F0FE"
+  },
+  "term": {
+   "bg": "#FFFFFF",
+   "fg": "#202124",
+   "cursor": "#1A73E8",
+   "ansi": [
+    "#202124",
+    "#D93025",
+    "#188038",
+    "#E37400",
+    "#1A73E8",
+    "#9334E6",
+    "#12B5CB",
+    "#DADCE0",
+    "#5F6368",
+    "#EA4335",
+    "#34A853",
+    "#FBBC04",
+    "#4285F4",
+    "#A142F4",
+    "#24C1E0",
+    "#FFFFFF"
+   ]
+  },
+  "gtk": "Orchis-Light (Orchis-Dark for dark)",
+  "icon": "Adwaita (+legacy)",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "Roboto 11",
+  "mono": "JetBrains Mono 11",
+  "panel": {
+   "kind": "bar",
+   "pos": "bottom",
+   "px": 56,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#FFFFFF",
+   "ina": "#F1F3F4",
+   "bor": "#DADCE0",
+   "gly": "#5F6368",
+   "close": "#D93025",
+   "side": "right",
+   "style": "flat",
+   "rad": 0,
+   "stripe": false,
+   "title": "left"
+  },
+  "accent": "Material blue (approx.)",
+  "touch": 4,
+  "packages": [
+   {
+    "name": "orchis-gtk-theme",
+    "version": "2024-11-03+ds-1",
+    "dl_kb": 220.0,
+    "inst_kb": 12895,
+    "licence": "GPL-3+ ; GPL-2+ ; LGPL-2.1 ; CC-BY-SA-4.0"
+   },
+   {
+    "name": "gnome-themes-extra",
+    "version": "3.28-4",
+    "dl_kb": 506.4,
+    "inst_kb": 534,
+    "licence": "LGPL-2.1+"
+   },
+   {
+    "name": "gnome-themes-extra-data",
+    "version": "3.28-4",
+    "dl_kb": 557.4,
+    "inst_kb": 996,
+    "licence": "LGPL-2.1+"
+   },
+   {
+    "name": "gtk2-engines-murrine",
+    "version": "0.98.2-4",
+    "dl_kb": 95.9,
+    "inst_kb": 322,
+    "licence": ""
+   },
+   {
+    "name": "gtk2-engines-pixbuf",
+    "version": "2.24.33-7",
+    "dl_kb": 23.7,
+    "inst_kb": 83,
+    "licence": ""
+   },
+   {
+    "name": "fonts-roboto",
+    "version": "2:0~20170802-4",
+    "dl_kb": 2.9,
+    "inst_kb": 13,
+    "licence": "Apache-2.0"
+   },
+   {
+    "name": "fonts-roboto-unhinted",
+    "version": "2:0~20170802-4",
+    "dl_kb": 2321.2,
+    "inst_kb": 6234,
+    "licence": "Apache-2.0"
+   },
+   {
+    "name": "adwaita-icon-theme-legacy",
+    "version": "46.2-2",
+    "dl_kb": 2053.6,
+    "inst_kb": 3129,
+    "licence": "CC-BY-SA-3.0 / LGPL-3 (as adwaita-icon-theme; not re-checked)"
+   }
+  ],
+  "total": {
+   "dl_mb": 5.6,
+   "inst_mb": 23.6
+  },
+  "trade": "A real full theme from the Debian archive (Orchis 2024-11-03), GTK 3 and GTK 4 assets included. Use the plain variants, not -Compact (compact shrinks padding: bad for touch). Palette above is approximate: read exact values from the theme at build time."
+ },
+ {
+  "slug": "dock",
+  "n": 4,
+  "title": "Dock (macOS-like)",
+  "tag": "Top bar + bottom dock, buttons on the left",
+  "kind": "skin",
+  "dark": false,
+  "palette": {
+   "win": "#F5F5F7",
+   "view": "#FFFFFF",
+   "hdr": "#ECECEE",
+   "side": "#E8E8EB",
+   "card": "#FFFFFF",
+   "fg": "#1D1D1F",
+   "mut": "#6E6E73",
+   "line": "#D2D2D7",
+   "acc": "#0A84FF",
+   "accfg": "#FFFFFF",
+   "ok": "#34C759",
+   "warn": "#FF9F0A",
+   "err": "#FF3B30",
+   "pan": "#F5F5F7",
+   "panfg": "#1D1D1F",
+   "tint": "#E5F1FF"
+  },
+  "term": {
+   "bg": "#FFFFFF",
+   "fg": "#1D1D1F",
+   "cursor": "#0A84FF",
+   "ansi": [
+    "#1D1D1F",
+    "#C23B22",
+    "#2E8B57",
+    "#B8860B",
+    "#0A60C2",
+    "#8E44AD",
+    "#1B8A9A",
+    "#D2D2D7",
+    "#6E6E73",
+    "#FF3B30",
+    "#34C759",
+    "#FF9F0A",
+    "#0A84FF",
+    "#AF52DE",
+    "#32ADE6",
+    "#FFFFFF"
+   ]
+  },
+  "gtk": "Orchis-Light (apt) or WhiteSur-Light (pinned build)",
+  "icon": "elementary (apt) or WhiteSur (pinned)",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "Inter 11",
+  "mono": "JetBrains Mono 11",
+  "panel": {
+   "kind": "dock",
+   "pos": "both",
+   "px": 64,
+   "length": 58,
+   "opacity": 92
+  },
+  "chrome": {
+   "act": "#ECECEE",
+   "ina": "#F5F5F7",
+   "bor": "#D2D2D7",
+   "gly": "#6E6E73",
+   "close": "#FF5F57",
+   "side": "left",
+   "style": "circle",
+   "rad": 10,
+   "stripe": false,
+   "title": "center"
+  },
+  "accent": "system-blue style #0A84FF (inspired)",
+  "touch": 3,
+  "packages": [
+   {
+    "name": "orchis-gtk-theme",
+    "version": "2024-11-03+ds-1",
+    "dl_kb": 220.0,
+    "inst_kb": 12895,
+    "licence": "GPL-3+ ; GPL-2+ ; LGPL-2.1 ; CC-BY-SA-4.0"
+   },
+   {
+    "name": "gnome-themes-extra",
+    "version": "3.28-4",
+    "dl_kb": 506.4,
+    "inst_kb": 534,
+    "licence": "LGPL-2.1+"
+   },
+   {
+    "name": "gnome-themes-extra-data",
+    "version": "3.28-4",
+    "dl_kb": 557.4,
+    "inst_kb": 996,
+    "licence": "LGPL-2.1+"
+   },
+   {
+    "name": "gtk2-engines-murrine",
+    "version": "0.98.2-4",
+    "dl_kb": 95.9,
+    "inst_kb": 322,
+    "licence": ""
+   },
+   {
+    "name": "gtk2-engines-pixbuf",
+    "version": "2.24.33-7",
+    "dl_kb": 23.7,
+    "inst_kb": 83,
+    "licence": ""
+   },
+   {
+    "name": "elementary-icon-theme",
+    "version": "8.1.0-1",
+    "dl_kb": 2781.8,
+    "inst_kb": 34627,
+    "licence": "GPL-3.0-or-later ; CC0-1.0 ; GPL-2.0 ; Expat"
+   },
+   {
+    "name": "fonts-inter",
+    "version": "4.1+ds-1",
+    "dl_kb": 4508.3,
+    "inst_kb": 21291,
+    "licence": "OFL-1.1 (+ Apache-2.0/GPL-2+ build files per Debian copyright)"
+   }
+  ],
+  "total": {
+   "dl_mb": 8.5,
+   "inst_mb": 69.1
+  },
+  "trade": "Closest feel with Debian-only packages (Orchis + elementary icons). True WhiteSur needs a pinned git build (sassc) and is bigger. Left-side traffic-light buttons and centred titles need compositor work (side + text rendering). The dock is an ordinary xfce4-panel at 58% length: it sits flush on the bottom edge (no floating gap) and has no magnification or running indicators (tasklist empty)."
+ },
+ {
+  "slug": "taskbar",
+  "n": 5,
+  "title": "Taskbar (Windows-like)",
+  "tag": "Bottom taskbar, start button, tray + 2-line clock",
+  "kind": "skin",
+  "dark": false,
+  "palette": {
+   "win": "#F3F3F3",
+   "view": "#FFFFFF",
+   "hdr": "#FFFFFF",
+   "side": "#EDEDED",
+   "card": "#FFFFFF",
+   "fg": "#1A1A1A",
+   "mut": "#605E5C",
+   "line": "#D1D1D1",
+   "acc": "#0067C0",
+   "accfg": "#FFFFFF",
+   "ok": "#0F7B0F",
+   "warn": "#9D5D00",
+   "err": "#C42B1C",
+   "pan": "#F3F3F3",
+   "panfg": "#1A1A1A",
+   "tint": "#E5F1FB"
+  },
+  "term": {
+   "bg": "#0C0C0C",
+   "fg": "#CCCCCC",
+   "cursor": "#FFFFFF",
+   "ansi": [
+    "#0C0C0C",
+    "#C50F1F",
+    "#13A10E",
+    "#C19C00",
+    "#0037DA",
+    "#881798",
+    "#3A96DD",
+    "#CCCCCC",
+    "#767676",
+    "#E74856",
+    "#16C60C",
+    "#F9F1A5",
+    "#3B78FF",
+    "#B4009E",
+    "#61D6D6",
+    "#F2F2F2"
+   ]
+  },
+  "gtk": "Arc (Arc-Dark for dark)",
+  "icon": "Adwaita (+legacy)",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "Open Sans 11",
+  "mono": "JetBrains Mono 11",
+  "panel": {
+   "kind": "taskbar",
+   "pos": "bottom",
+   "px": 48,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#FFFFFF",
+   "ina": "#F3F3F3",
+   "bor": "#D1D1D1",
+   "gly": "#1A1A1A",
+   "close": "#C42B1C",
+   "side": "right",
+   "style": "flat",
+   "rad": 0,
+   "stripe": false,
+   "title": "left"
+  },
+  "accent": "blue #0067C0 (inspired)",
+  "touch": 4,
+  "packages": [
+   {
+    "name": "arc-theme",
+    "version": "20221218-1",
+    "dl_kb": 363.2,
+    "inst_kb": 8369,
+    "licence": "GPL-3+ ; GPL-2+"
+   },
+   {
+    "name": "gnome-themes-extra",
+    "version": "3.28-4",
+    "dl_kb": 506.4,
+    "inst_kb": 534,
+    "licence": "LGPL-2.1+"
+   },
+   {
+    "name": "gnome-themes-extra-data",
+    "version": "3.28-4",
+    "dl_kb": 557.4,
+    "inst_kb": 996,
+    "licence": "LGPL-2.1+"
+   },
+   {
+    "name": "gtk2-engines-murrine",
+    "version": "0.98.2-4",
+    "dl_kb": 95.9,
+    "inst_kb": 322,
+    "licence": ""
+   },
+   {
+    "name": "gtk2-engines-pixbuf",
+    "version": "2.24.33-7",
+    "dl_kb": 23.7,
+    "inst_kb": 83,
+    "licence": ""
+   },
+   {
+    "name": "adwaita-icon-theme-legacy",
+    "version": "46.2-2",
+    "dl_kb": 2053.6,
+    "inst_kb": 3129,
+    "licence": "CC-BY-SA-3.0 / LGPL-3 (as adwaita-icon-theme; not re-checked)"
+   },
+   {
+    "name": "fonts-open-sans",
+    "version": "1.11-2",
+    "dl_kb": 560.7,
+    "inst_kb": 2822,
+    "licence": "Apache-2.0"
+   }
+  ],
+  "total": {
+   "dl_mb": 4.1,
+   "inst_mb": 15.9
+  },
+  "trade": "Familiar layout for Windows users. BLOCKER for the taskbar idea: the panel task list is empty in inner mode (no wlr-foreign-toplevel-management, docs/PHASE5-PROGRESS.md), so it is a launcher bar until the compositor exports toplevels (Smithay 0.7 only has ext-foreign-toplevel-list). Arc is unmaintained upstream (jnsh fork is alive; Debian ships 20221218) but is stable GTK 3."
+ },
+ {
+  "slug": "high-contrast",
+  "n": 6,
+  "title": "High contrast",
+  "tag": "Accessibility: black, white, yellow",
+  "kind": "overlay",
+  "dark": true,
+  "palette": {
+   "win": "#000000",
+   "view": "#000000",
+   "hdr": "#000000",
+   "side": "#000000",
+   "card": "#0A0A0A",
+   "fg": "#FFFFFF",
+   "mut": "#E0E0E0",
+   "line": "#FFFFFF",
+   "acc": "#FFD600",
+   "accfg": "#000000",
+   "ok": "#00FF66",
+   "warn": "#FFD600",
+   "err": "#FF5252",
+   "pan": "#000000",
+   "panfg": "#FFFFFF",
+   "tint": "#1A1A00"
+  },
+  "term": {
+   "bg": "#000000",
+   "fg": "#FFFFFF",
+   "cursor": "#FFD600",
+   "ansi": [
+    "#000000",
+    "#FF5252",
+    "#00FF66",
+    "#FFD600",
+    "#40C4FF",
+    "#FF80FF",
+    "#18FFFF",
+    "#FFFFFF",
+    "#808080",
+    "#FF8A8A",
+    "#69FF9E",
+    "#FFEA00",
+    "#80D8FF",
+    "#FFA6FF",
+    "#84FFFF",
+    "#FFFFFF"
+   ]
+  },
+  "gtk": "Adwaita + AndroKern-HC overlay (or built-in HighContrast)",
+  "icon": "Adwaita",
+  "cursor": "Adwaita",
+  "cursor_size": 48,
+  "ui": "Inter 13",
+  "mono": "JetBrains Mono 13",
+  "panel": {
+   "kind": "bar",
+   "pos": "bottom",
+   "px": 64,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#000000",
+   "ina": "#1A1A1A",
+   "bor": "#FFFFFF",
+   "gly": "#FFFFFF",
+   "close": "#FF5252",
+   "side": "right",
+   "style": "square",
+   "rad": 0,
+   "stripe": false,
+   "title": "left"
+  },
+  "accent": "yellow #FFD600",
+  "touch": 5,
+  "packages": [
+   {
+    "name": "fonts-inter",
+    "version": "4.1+ds-1",
+    "dl_kb": 4508.3,
+    "inst_kb": 21291,
+    "licence": "OFL-1.1 (+ Apache-2.0/GPL-2+ build files per Debian copyright)"
+   },
+   {
+    "name": "fonts-jetbrains-mono",
+    "version": "2.304+ds-5",
+    "dl_kb": 704.0,
+    "inst_kb": 7461,
+    "licence": "Debian copyright: Apache-2 ; GPL-3+ (upstream: OFL-1.1)"
+   }
+  ],
+  "total": {
+   "dl_mb": 5.1,
+   "inst_mb": 28.1
+  },
+  "trade": "Maximum legibility: 2 px white outlines, yellow focus ring, text labels on the panel, no transparency, no wallpaper image, larger text. libadwaita honours a high-contrast preference (portal/GSettings, or theme name HighContrast); see section B. Ships as an overlay, so it costs almost nothing."
+ },
+ {
+  "slug": "classic",
+  "n": 7,
+  "title": "Classic Xfce",
+  "tag": "Greybird + Tango, top panel: the retro look",
+  "kind": "skin",
+  "dark": false,
+  "palette": {
+   "win": "#EDECEB",
+   "view": "#FFFFFF",
+   "hdr": "#DAD8D5",
+   "side": "#E6E5E3",
+   "card": "#FFFFFF",
+   "fg": "#3C3C3C",
+   "mut": "#6E6E6E",
+   "line": "#B5B3B0",
+   "acc": "#3498DB",
+   "accfg": "#FFFFFF",
+   "ok": "#4E9A06",
+   "warn": "#C4A000",
+   "err": "#CC0000",
+   "pan": "#3A3A3A",
+   "panfg": "#E8E8E8",
+   "tint": "#DCEBF7"
+  },
+  "term": {
+   "bg": "#FFFFFF",
+   "fg": "#3C3C3C",
+   "cursor": "#3498DB",
+   "ansi": [
+    "#3C3C3C",
+    "#CC0000",
+    "#4E9A06",
+    "#C4A000",
+    "#3465A4",
+    "#75507B",
+    "#06989A",
+    "#D3D7CF",
+    "#555753",
+    "#EF2929",
+    "#8AE234",
+    "#FCE94F",
+    "#729FCF",
+    "#AD7FA8",
+    "#34E2E2",
+    "#EEEEEC"
+   ]
+  },
+  "gtk": "Greybird",
+  "icon": "Tango (already installed)",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "DejaVu Sans 11",
+  "mono": "DejaVu Sans Mono 11",
+  "panel": {
+   "kind": "classic",
+   "pos": "top",
+   "px": 40,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#CFCDCA",
+   "ina": "#E2E0DD",
+   "bor": "#9A9895",
+   "gly": "#3C3C3C",
+   "close": "#CC0000",
+   "side": "right",
+   "style": "classic",
+   "rad": 0,
+   "stripe": false,
+   "title": "left"
+  },
+  "accent": "blue (approx.)",
+  "touch": 2,
+  "packages": [
+   {
+    "name": "greybird-gtk-theme",
+    "version": "3.23.3-1",
+    "dl_kb": 567.8,
+    "inst_kb": 5415,
+    "licence": "GPL-2+ or CC-BY-SA-3.0+"
+   },
+   {
+    "name": "gtk2-engines-murrine",
+    "version": "0.98.2-4",
+    "dl_kb": 95.9,
+    "inst_kb": 322,
+    "licence": ""
+   }
+  ],
+  "total": {
+   "dl_mb": 0.6,
+   "inst_mb": 5.6
+  },
+  "trade": "Smallest real theme in the set (5.7 MB incl. engine) and the standard Xfce experience. Greybird has GTK 4 assets only for the light variant (no gtk-4.0 dir in Greybird-dark) and is the least touch-friendly (small paddings): needs the touch CSS overlay. Colours here are approximate."
+ },
+ {
+  "slug": "nord",
+  "n": 8,
+  "title": "Nord Night",
+  "tag": "Developer look, Nord palette",
+  "kind": "overlay",
+  "dark": true,
+  "palette": {
+   "win": "#2E3440",
+   "view": "#2B303B",
+   "hdr": "#3B4252",
+   "side": "#272C36",
+   "card": "#3B4252",
+   "fg": "#D8DEE9",
+   "mut": "#9AA5B8",
+   "line": "#4C566A",
+   "acc": "#88C0D0",
+   "accfg": "#2E3440",
+   "ok": "#A3BE8C",
+   "warn": "#EBCB8B",
+   "err": "#BF616A",
+   "pan": "#3B4252",
+   "panfg": "#ECEFF4",
+   "tint": "#394150"
+  },
+  "term": {
+   "bg": "#2E3440",
+   "fg": "#D8DEE9",
+   "cursor": "#D8DEE9",
+   "ansi": [
+    "#3B4252",
+    "#BF616A",
+    "#A3BE8C",
+    "#EBCB8B",
+    "#81A1C1",
+    "#B48EAD",
+    "#88C0D0",
+    "#E5E9F0",
+    "#4C566A",
+    "#BF616A",
+    "#A3BE8C",
+    "#EBCB8B",
+    "#81A1C1",
+    "#B48EAD",
+    "#8FBCBB",
+    "#ECEFF4"
+   ]
+  },
+  "gtk": "Adwaita-dark + Nord overlay (optional: Nordic pinned)",
+  "icon": "Adwaita (+legacy)",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "Inter 11",
+  "mono": "JetBrains Mono 11",
+  "panel": {
+   "kind": "bar",
+   "pos": "bottom",
+   "px": 56,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#3B4252",
+   "ina": "#2E3440",
+   "bor": "#4C566A",
+   "gly": "#D8DEE9",
+   "close": "#BF616A",
+   "side": "right",
+   "style": "square",
+   "rad": 0,
+   "stripe": true,
+   "title": "left"
+  },
+  "accent": "nord8 #88C0D0",
+  "touch": 5,
+  "packages": [
+   {
+    "name": "fonts-inter",
+    "version": "4.1+ds-1",
+    "dl_kb": 4508.3,
+    "inst_kb": 21291,
+    "licence": "OFL-1.1 (+ Apache-2.0/GPL-2+ build files per Debian copyright)"
+   },
+   {
+    "name": "fonts-jetbrains-mono",
+    "version": "2.304+ds-5",
+    "dl_kb": 704.0,
+    "inst_kb": 7461,
+    "licence": "Debian copyright: Apache-2 ; GPL-3+ (upstream: OFL-1.1)"
+   },
+   {
+    "name": "adwaita-icon-theme-legacy",
+    "version": "46.2-2",
+    "dl_kb": 2053.6,
+    "inst_kb": 3129,
+    "licence": "CC-BY-SA-3.0 / LGPL-3 (as adwaita-icon-theme; not re-checked)"
+   }
+  ],
+  "total": {
+   "dl_mb": 7.1,
+   "inst_mb": 31.1
+  },
+  "trade": "Palette is the official Nord one (MIT). Done as an overlay so we depend on no unmaintained theme. Nordic (EliverLara, GPL-3.0, v2.2.0 prebuilt tarball, 6.7 MB unpacked) is an optional higher-fidelity skin but its last release is from 2022."
+ },
+ {
+  "slug": "mocha",
+  "n": 9,
+  "title": "Mocha (Catppuccin)",
+  "tag": "Developer look, Catppuccin Mocha palette",
+  "kind": "overlay",
+  "dark": true,
+  "palette": {
+   "win": "#1E1E2E",
+   "view": "#181825",
+   "hdr": "#181825",
+   "side": "#181825",
+   "card": "#313244",
+   "fg": "#CDD6F4",
+   "mut": "#A6ADC8",
+   "line": "#45475A",
+   "acc": "#CBA6F7",
+   "accfg": "#11111B",
+   "ok": "#A6E3A1",
+   "warn": "#F9E2AF",
+   "err": "#F38BA8",
+   "pan": "#181825",
+   "panfg": "#CDD6F4",
+   "tint": "#2A2640"
+  },
+  "term": {
+   "bg": "#1E1E2E",
+   "fg": "#CDD6F4",
+   "cursor": "#F5E0DC",
+   "ansi": [
+    "#45475A",
+    "#F38BA8",
+    "#A6E3A1",
+    "#F9E2AF",
+    "#89B4FA",
+    "#F5C2E7",
+    "#94E2D5",
+    "#BAC2DE",
+    "#585B70",
+    "#F38BA8",
+    "#A6E3A1",
+    "#F9E2AF",
+    "#89B4FA",
+    "#F5C2E7",
+    "#94E2D5",
+    "#A6ADC8"
+   ]
+  },
+  "gtk": "Adwaita-dark + Mocha overlay",
+  "icon": "Adwaita (+legacy)",
+  "cursor": "Adwaita",
+  "cursor_size": 32,
+  "ui": "Inter 11",
+  "mono": "JetBrains Mono 11",
+  "panel": {
+   "kind": "pill",
+   "pos": "bottom",
+   "px": 56,
+   "length": 70,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#313244",
+   "ina": "#181825",
+   "bor": "#45475A",
+   "gly": "#CDD6F4",
+   "close": "#F38BA8",
+   "side": "right",
+   "style": "square",
+   "rad": 0,
+   "stripe": true,
+   "title": "left"
+  },
+  "accent": "mauve #CBA6F7",
+  "touch": 5,
+  "packages": [
+   {
+    "name": "fonts-inter",
+    "version": "4.1+ds-1",
+    "dl_kb": 4508.3,
+    "inst_kb": 21291,
+    "licence": "OFL-1.1 (+ Apache-2.0/GPL-2+ build files per Debian copyright)"
+   },
+   {
+    "name": "fonts-jetbrains-mono",
+    "version": "2.304+ds-5",
+    "dl_kb": 704.0,
+    "inst_kb": 7461,
+    "licence": "Debian copyright: Apache-2 ; GPL-3+ (upstream: OFL-1.1)"
+   },
+   {
+    "name": "adwaita-icon-theme-legacy",
+    "version": "46.2-2",
+    "dl_kb": 2053.6,
+    "inst_kb": 3129,
+    "licence": "CC-BY-SA-3.0 / LGPL-3 (as adwaita-icon-theme; not re-checked)"
+   }
+  ],
+  "total": {
+   "dl_mb": 7.1,
+   "inst_mb": 31.1
+  },
+  "trade": "Palette values are Catppuccin Mocha (MIT). We avoid the GTK ports as dependencies: catppuccin/gtk is archived (2024-06) and Fausto-Korpsvart/Catppuccin-GTK-Theme is archived too (2026-06). Dracula would be a 3rd palette of the same engine (dracula/gtk is GPL-3.0 and maintained, but palette-only is cheaper)."
+ },
+ {
+  "slug": "tablet-xl",
+  "n": 10,
+  "title": "Tablet XL",
+  "tag": "Large-touch preset: 64 px panel, big paddings",
+  "kind": "overlay",
+  "dark": true,
+  "palette": {
+   "win": "#151A21",
+   "view": "#0E1116",
+   "hdr": "#1C232C",
+   "side": "#12161C",
+   "card": "#1C232C",
+   "fg": "#E6EDF3",
+   "mut": "#98A4B3",
+   "line": "#2A3340",
+   "acc": "#3DDC97",
+   "accfg": "#06241A",
+   "ok": "#3DDC97",
+   "warn": "#FFB454",
+   "err": "#FF8A80",
+   "pan": "#151A21",
+   "panfg": "#E6EDF3",
+   "tint": "#13241F"
+  },
+  "term": {
+   "bg": "#151A21",
+   "fg": "#E6EDF3",
+   "cursor": "#3DDC97",
+   "ansi": [
+    "#1C232C",
+    "#FF8A80",
+    "#3DDC97",
+    "#FFB454",
+    "#6CB6FF",
+    "#D2A8FF",
+    "#56D4DD",
+    "#E6EDF3",
+    "#2A3340",
+    "#FFADA6",
+    "#6FEBB4",
+    "#FFCB85",
+    "#9ECBFF",
+    "#E2C5FF",
+    "#8CE8EF",
+    "#FFFFFF"
+   ]
+  },
+  "gtk": "Adwaita-dark + AndroKern-Dark overlay, touch size L",
+  "icon": "Adwaita",
+  "cursor": "Adwaita",
+  "cursor_size": 48,
+  "ui": "Inter 13",
+  "mono": "JetBrains Mono 13",
+  "panel": {
+   "kind": "bar",
+   "pos": "bottom",
+   "px": 64,
+   "length": 100,
+   "opacity": 100
+  },
+  "chrome": {
+   "act": "#1C232C",
+   "ina": "#151A21",
+   "bor": "#2A3340",
+   "gly": "#E6EDF3",
+   "close": "#C7383D",
+   "side": "right",
+   "style": "square",
+   "rad": 0,
+   "stripe": true,
+   "title": "left"
+  },
+  "accent": "shell green #3DDC97",
+  "touch": 5,
+  "packages": [
+   {
+    "name": "fonts-inter",
+    "version": "4.1+ds-1",
+    "dl_kb": 4508.3,
+    "inst_kb": 21291,
+    "licence": "OFL-1.1 (+ Apache-2.0/GPL-2+ build files per Debian copyright)"
+   },
+   {
+    "name": "fonts-jetbrains-mono",
+    "version": "2.304+ds-5",
+    "dl_kb": 704.0,
+    "inst_kb": 7461,
+    "licence": "Debian copyright: Apache-2 ; GPL-3+ (upstream: OFL-1.1)"
+   },
+   {
+    "name": "adwaita-icon-theme-legacy",
+    "version": "46.2-2",
+    "dl_kb": 2053.6,
+    "inst_kb": 3129,
+    "licence": "CC-BY-SA-3.0 / LGPL-3 (as adwaita-icon-theme; not re-checked)"
+   }
+  ],
+  "total": {
+   "dl_mb": 7.1,
+   "inst_mb": 31.1
+  },
+  "trade": "Same ingredients as AndroKern Dark with the L touch size: panel 64 px, 48 px panel icons, 24 px scrollbars, 52 px list rows and menu items, text 13 pt. Costs screen space: on a phone in landscape the bar eats ~20% of the height."
+ }
+]

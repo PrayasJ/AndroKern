@@ -21,7 +21,7 @@ Wayland compositor, with the GPU (Turnip for Vulkan and Zink for OpenGL on Adren
 2. Allow your browser or file manager to install unknown apps, open the APK and install it.
 3. Open AndroKern, pick a username, password and shell (zsh or bash) and tap Install. The base system is about 300 MB and the
    install resumes where it stopped if you leave the app.
-4. Optional: on the Home screen, set up the desktop (about 850 MB) and then the GPU acceleration (about 9 MB download).
+4. Optional: on the Home screen, set up the desktop (about 600 MB, plus the browser and editor you pick: 250 to 700 MB each) and then the GPU acceleration (about 9 MB download).
 
 Requirements: Android 13 or newer (minSdk 33), an arm64 device, and a few GB of free storage. The GPU path targets Qualcomm Adreno
 GPUs; on other GPUs the desktop uses software rendering. Releases are signed with a permanent key (certificate SHA-256
@@ -35,7 +35,8 @@ to a release build in place.
 |---|---|
 | Setup | Username, password, zsh (Oh My Zsh, plugins, Powerlevel10k theme) or bash. Resumable, checksum-verified downloads. |
 | Terminal | Tabs, extra-keys row, hardware keyboard, a foreground service so sessions survive leaving the app. |
-| Desktop | XFCE with Xwayland for X11 apps, sound, Firefox, shared folders and link hand-off to the Android browser. A thin handle on the right edge opens the desktop menu (keyboard, back to home, stop). |
+| Desktop | XFCE with Xwayland for X11 apps, sound, shared folders and link hand-off to the Android browser. A thin handle on the right edge opens the desktop menu (keyboard, back to home, stop). |
+| Apps | You choose a web browser (none, Firefox, Google Chrome or both) and a code editor (none, VS Code, Zed or Cursor) when you set up the desktop, and can add or remove them later in the Desktop card. Chrome, VS Code and Cursor come from the vendors' signed arm64 apt repositories, Zed from its checksum-pinned release tarball, Firefox from Debian. Your home folder is never touched when an app is removed. See `docs/PHASE9-APPS.md` (not yet run on a device). |
 | GPU | Mesa Turnip + Zink, a separate download installed and checked by the app. Without it the desktop falls back to software rendering. |
 | Touch | Tap is click, long press is right click, long press then drag is drag, two fingers scroll and pinch, two-finger tap is middle click. |
 | Safe by design | Updates never touch your files: runtime, root filesystem, home and state live in separate layers with versioned migrations, plus a doctor, safe mode after repeated bad starts, and prompted backups. |
@@ -44,11 +45,11 @@ to a release build in place.
 
 ### Two desktop modes
 
-- **Nested labwc (default):** the compositor hosts a labwc session. Stable, but the clipboard is not shared with Android and
-  scales above 1x are slow.
-- **Inner window manager (experimental):** our compositor manages windows itself, with touch-friendly title bars, snapping and
-  resizing, a working clipboard bridge in both directions, and a faster path at high scales. Turn it on by putting the word `inner`
-  in `files/androkern-wm` in the app's private storage (`adb shell run-as dev.androkern`); delete the file to go back.
+- **Inner window manager (default):** our compositor manages windows itself, with touch-friendly title bars, snapping and
+  resizing, a working clipboard bridge in both directions, and a faster path at high scales.
+- **Nested labwc (opt-in):** the compositor hosts a labwc session. The clipboard is not shared with Android and scales above 1x
+  are slow. Turn it on by putting the word `nested` in `files/androkern-wm` in the app's private storage
+  (`adb shell run-as dev.androkern`); delete the file to go back to the default.
 
 ## Known limits
 
@@ -90,7 +91,7 @@ Turnip with Zink uses about half the CPU of software rendering at the same frame
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | Current state, open problems and test-device notes |
 | [`docs/RELEASING.md`](docs/RELEASING.md) | Versioning, signing, the release workflow |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Threat model and security and licensing review |
-| `docs/PHASE0-SUMMARY.md` to `docs/PHASE7C-MIGRATE.md` | Per-phase notes: storage and safety, installer, compositor and session, input, window manager, Xwayland, audio, clipboard, files, Firefox, Shizuku, updates, migration |
+| `docs/PHASE0-SUMMARY.md` to `docs/PHASE9-APPS.md` | Per-phase notes: storage and safety, installer, compositor and session, input, window manager, Xwayland, audio, clipboard, files, Firefox, Shizuku, updates, migration, optional browsers and editors |
 | [`docs/migrations/`](docs/migrations/) | Add-on and schema migration history |
 | [`design/`](design/) | Logo, loader, splash and screen boards for phone and tablet, plus generator tools |
 | [`docs/spikes/`](docs/spikes/) | One write-up per Phase 0 spike |
@@ -117,7 +118,7 @@ Storage layers (so updates cannot break data): `runtime/<version>/` (atomic `cur
 app/         The Android app (Kotlin, Compose): setup, terminal, sessions, home, desktop, add-on, GPU and backup UI, shared theme (ui/)
 installer/   Core logic (plain Kotlin/JVM): atomic files, journal, state, migrations, layout, doctor, installer, add-on and GPU component runners
 compositor/  The Rust Wayland compositor (Smithay 0.7) as an Android library, with JNI bindings to the app
-catalog/     Data-driven definitions: distros, shells, add-ons, components (Mesa)
+catalog/     Data-driven definitions: distros, shells, add-ons, optional apps (browsers, editors), components (Mesa)
 runtime/     Reproducible builds of what we ship (proot, Mesa, libxkbcommon) and the guest session scripts
 design/      Logo, splash, screen boards and their generator tools
 spikes/      Phase 0 proof-of-concept apps; not production code

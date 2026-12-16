@@ -1,0 +1,67 @@
+{
+  "look": "androkern-dark",
+  "title": "AndroKern Dark",
+  "themes": {
+    "gtk": "AndroKern-androkern-dark: GTK 3.24.49-3 (Debian trixie gtk+3.0 source) Adwaita SCSS, dark variant, recoloured with the AndroKern Dark palette (Theme.kt AkDark) and compiled with sassc 3.6.1 (libsass 3.6.5); touch size M CSS and panel CSS appended",
+    "icons": "Adwaita (adwaita-icon-theme 48.1-1, inherits adwaita-icon-theme-legacy 46.2-2: verified in Adwaita/index.theme)",
+    "cursor": "Adwaita (adwaita-icon-theme 48.1-1), size 32",
+    "fonts": "Inter 4.1 (fonts-inter 4.1+ds-1) UI 11; JetBrains Mono 2.304 (fonts-jetbrains-mono 2.304+ds-5) terminal 11"
+  },
+  "scenes": [
+    {
+      "file": "androkern-dark-widgets.png",
+      "scene": "widgets",
+      "caption": "GTK 3 widget factory: real GTK 3.24 render of the AndroKern Dark theme (our recoloured Adwaita 3.24 SCSS) under Xvfb on x86_64 (Debian trixie userland); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "androkern-dark-files.png",
+      "scene": "files",
+      "caption": "Thunar: real GTK 3.24 render of the AndroKern Dark theme (our recoloured Adwaita 3.24 SCSS) under Xvfb on x86_64 (Debian trixie userland); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "androkern-dark-terminal.png",
+      "scene": "terminal",
+      "caption": "xfce4-terminal: real GTK 3.24 render of the AndroKern Dark theme (our recoloured Adwaita 3.24 SCSS) under Xvfb on x86_64 (Debian trixie userland); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "androkern-dark-panel-desktop.png",
+      "scene": "panel-desktop",
+      "caption": "xfce4-panel (bottom bar, 56 px), xfdesktop, Thunar and xfce4-terminal: real GTK 3.24 render of the AndroKern Dark theme (our recoloured Adwaita 3.24 SCSS) under Xvfb on x86_64 (Debian trixie userland); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "androkern-dark-panel-menu.png",
+      "scene": "panel-menu",
+      "caption": "xfce4-panel with the Whisker menu open: real GTK 3.24 render of the AndroKern Dark theme (our recoloured Adwaita 3.24 SCSS) under Xvfb on x86_64 (Debian trixie userland); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "androkern-dark-libadwaita.png",
+      "scene": "libadwaita",
+      "caption": "libadwaita 1.7.6 demo (Lists page), stock (no gtk-4.0/gtk.css, no ADW_* variables): real GTK 3.24 render of the AndroKern Dark theme (our recoloured Adwaita 3.24 SCSS) under Xvfb on x86_64 (Debian trixie userland); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "androkern-dark-libadwaita-override.png",
+      "scene": "libadwaita-override",
+      "caption": "libadwaita 1.7.6 demo (Lists page) with the generated gtk-4.0/gtk.css colour block + ADW_DISABLE_PORTAL=1 ADW_DEBUG_COLOR_SCHEME=prefer-dark ADW_DEBUG_ACCENT_COLOR=green: real GTK 3.24 render of the AndroKern Dark theme (our recoloured Adwaita 3.24 SCSS) under Xvfb on x86_64 (Debian trixie userland); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "androkern-dark-chrome.png",
+      "scene": "chrome",
+      "caption": "COMPOSITE, not a device screenshot: the real GTK render of this look with the compositor title bars drawn on top. Bar geometry (52 dp title bar, 44 dp buttons, close X and maximize/minimize glyphs, 1 px outline, app-colour stripe) comes from compositor/src/chrome.rs run through a host tool; the colours are the PROPOSED AndroKern Dark chrome theme (docs/XFCE-THEMES.md 4.6), which the compositor cannot load yet"
+    },
+    {
+      "file": "androkern-dark-chrome-today.png",
+      "scene": "chrome-today",
+      "caption": "COMPOSITE, not a device screenshot: same as chrome but with the colours the compositor hard-codes TODAY (chrome.rs TITLE_ACTIVE/INACTIVE/BORDER/GLYPH/CLOSE_BG); geometry from the real code"
+    }
+  ],
+  "notes": [
+    "The GTK 3 theme is generated from GTK 3.24.49-3 gtk/theme/Adwaita/*.scss with our palette substituted into _colors.scss (base, bg, fg, selected, headerbar, menu, popover, sidebar, borders, warning/error/success) and compiled with sassc. A named-colour-only overlay (@define-color in ~/.config/gtk-3.0/gtk.css) was tried first and does NOT recolour the GTK 3 Adwaita theme: its widget rules use compiled colours.",
+    "Rendered without a window manager: no compositor title bars (on device our compositor draws 52 dp title bars above GTK windows) and no client shadows or rounded corners (no compositing manager under Xvfb).",
+    "Libadwaita (GTK 4) is recoloured by the generated ~/.config/gtk-4.0/gtk.css named-colour block and the ADW_* variables; the stock render beside it shows the default light Adwaita (no portal, no colour scheme).",
+    "HiDPI: on device apps run at the app scale; here scale 1, 96 dpi, 1440x900 virtual screen. Fonts are the Debian trixie packages Inter 4.1 and JetBrains Mono 2.304.",
+    "Panel and desktop: xfce4-panel 4.20.4 and xfdesktop 4.20.1 under Xvfb with the generated panel XML (whiskermenu, 3 launchers, expanding separator, systray, clock); launchers only (no window list, as on device, no foreign-toplevel).",
+    "Wallpaper is a generated PNG (hex glow on #0E1116); the shipped one would be an SVG.",
+    "Panel opacity < 100 needs a compositing manager and is not shown; the AndroKern panel is opaque anyway.",
+    "The terminal demo output and the 16-colour table use the proposed AndroKern terminal palette (docs/XFCE-THEMES.md 6.1); text uses JetBrains Mono 11."
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "look": "mocha",
+  "title": "Mocha (Catppuccin)",
+  "themes": {
+    "gtk": "catppuccin/gtk v1.0.3 release catppuccin-mocha-mauve-standard+default.zip (zip 278,308 bytes, sha256 cbacdac6161f98c315fb86740e21426ef6dda64f0ad69157cf28f3a1dda446fe computed by us), GPL-3.0, upstream archived 2024-06; GTK 3.24.49-3 (Debian trixie)",
+    "icons": "Adwaita (adwaita-icon-theme 48.1-1, adwaita-icon-theme-legacy 46.2-2)",
+    "cursor": "Adwaita (adwaita-icon-theme 48.1-1), size 32",
+    "fonts": "Inter 4.1 (fonts-inter 4.1+ds-1) UI 11; JetBrains Mono 2.304 (fonts-jetbrains-mono 2.304+ds-5) terminal 11"
+  },
+  "scenes": [
+    {
+      "file": "mocha-widgets.png",
+      "scene": "widgets",
+      "caption": "real GTK 3.24 render of catppuccin/gtk v1.0.3 mocha-mauve-standard (GPL-3.0, archived upstream) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "mocha-panel-desktop.png",
+      "scene": "panel-desktop",
+      "caption": "real GTK 3.24 render of catppuccin/gtk v1.0.3 mocha-mauve-standard (GPL-3.0, archived upstream) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "mocha-files.png",
+      "scene": "files",
+      "caption": "real GTK 3.24 render of catppuccin/gtk v1.0.3 mocha-mauve-standard (GPL-3.0, archived upstream) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "mocha-terminal.png",
+      "scene": "terminal",
+      "caption": "real GTK 3.24 render of catppuccin/gtk v1.0.3 mocha-mauve-standard (GPL-3.0, archived upstream) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "mocha-libadwaita.png",
+      "scene": "libadwaita",
+      "caption": "real libadwaita 1.7.6 / GTK 4.18.6 render under Xvfb on x86_64 WITHOUT any gtk-4.0 override (stock Adwaita dark, ADW_DEBUG_COLOR_SCHEME=prefer-dark): what GTK 4 apps look like if the generated CSS is not applied"
+    },
+    {
+      "file": "mocha-libadwaita-override.png",
+      "scene": "libadwaita-override",
+      "caption": "real libadwaita 1.7.6 / GTK 4.18.6 render under Xvfb on x86_64 WITH the generated ~/.config/gtk-4.0/gtk.css (Catppuccin Mocha palette); on device differences: HiDPI scale, fonts, compositor title bars"
+    }
+  ],
+  "notes": [
+    "Rendered with the archived catppuccin/gtk v1.0.3 prebuilt skin (Mocha, Mauve accent) because the docs 6.9 overlay route has no real theme to show; the project is archived, so a shipped Mocha look should be our own overlay on Adwaita (palette is MIT).",
+    "No window manager ran under Xvfb: title bars are GTK client-side headerbars; on device the compositor draws chrome (chrome.v1).",
+    "Wallpaper is a generated PNG gradient/wave in Mocha colours; on device it is an SVG (wallpapers/mocha.svg).",
+    "Icons are Adwaita, not the composite AndroKern-Adwaita theme.",
+    "Panel length 70 % as in docs 6.9; the rounded-top-corner panel CSS from the docs is not applied (skin styles the panel itself).",
+    "Rendered at 96 dpi, scale 1, no touch size modifier; device uses HiDPI scale and size M/L touch CSS.",
+    "Thunar path bar shows the render sandbox path (/work/home/<look>) and the home entry is named after the sandbox; sample files are placeholders.",
+    "Panel launchers use Adwaita fallback icons for terminal/text editor; on device the launcher set is terminal, files, Firefox."
+  ]
+}

@@ -127,6 +127,18 @@ Gaps found: no notice file listed them at the repo root (now in `THIRD_PARTY_NOT
 `hardware_buffer.rs` it needs the same header treatment (not diffed line by line in this review: open item for a human).
 Guest components cloned at install (Oh My Zsh etc.) are downloaded by the user's device, not redistributed in the APK.
 
+## Optional apps (Phase 9)
+
+The desktop add-on can install Firefox (Debian), Google Chrome, Visual Studio Code and Cursor (vendor apt repositories) and Zed (release
+tarball); details in `docs/PHASE9-APPS.md`. Trust chain: Debian's archive signature for Firefox; for the three vendor repositories apt verifies the
+repository signature against the vendor key that is **checked into the app** (`catalog/apps/keys/`, fingerprint pinned and verified when the catalog is read), and
+no vendor hook may add a second source or key (debconf answers and `/etc/default/google-chrome` are set before the install); for Zed the URL, size and
+SHA-256 are pinned. Nothing depends on TLS alone. Residual risks: a vendor key rotation needs an app update (apt fails closed with NO_PUBKEY);
+a vendor package runs its maintainer scripts as the guest's fake root (inside the app's sandbox, as every package); Chromium-based apps run with
+`--no-sandbox` because proot has no user namespaces, so web content in Chrome (and extensions in VS Code/Cursor) is not isolated from the guest user, the
+same stance as Firefox's content sandbox switch-off. Licensing: Chrome, VS Code and Cursor are proprietary and are downloaded on request, never shipped;
+they are not in `THIRD_PARTY_NOTICES.md` (the generator rejects proprietary licenses): owner decision, see `PHASE9-APPS.md`.
+
 ## Tests added
 
 `TarScanTest` (symlink-then-write, hard links, device nodes, bombs, truncated, long names), `HomeBackupTest` (expected

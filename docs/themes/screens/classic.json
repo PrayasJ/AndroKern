@@ -1,0 +1,52 @@
+{
+  "look": "classic",
+  "title": "Classic Xfce",
+  "themes": {
+    "gtk": "Greybird (greybird-gtk-theme 3.23.3-1)",
+    "icons": "Tango (tango-icon-theme 0.9.0-1; inherits gnome, not installed)",
+    "cursor": "Adwaita (adwaita-icon-theme 48.1-1), size 32",
+    "fonts": "DejaVu Sans 11 / DejaVu Sans Mono 11 (fonts-dejavu-core 2.37-8)"
+  },
+  "scenes": [
+    {
+      "file": "classic-widgets.png",
+      "scene": "widgets",
+      "caption": "GTK 3 widget factory: real GTK 3.24 render of the Classic Xfce look under Xvfb on x86_64 (Debian trixie userland, user session, XFCE menu environment); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "classic-files.png",
+      "scene": "files",
+      "caption": "Thunar: real GTK 3.24 render of the Classic Xfce look under Xvfb on x86_64 (Debian trixie userland, user session, XFCE menu environment); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "classic-terminal.png",
+      "scene": "terminal",
+      "caption": "xfce4-terminal: real GTK 3.24 render of the Classic Xfce look under Xvfb on x86_64 (Debian trixie userland, user session, XFCE menu environment); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "classic-panel-desktop.png",
+      "scene": "panel-desktop",
+      "caption": "xfce4-panel, xfdesktop, Thunar and xfce4-terminal: real GTK 3.24 render of the Classic Xfce look under Xvfb on x86_64 (Debian trixie userland, user session, XFCE menu environment); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "classic-libadwaita.png",
+      "scene": "libadwaita",
+      "caption": "libadwaita 1.7.6 demo (Lists page), stock (no gtk-4.0/gtk.css, no ADW_* variables): real GTK 3.24 render of the Classic Xfce look under Xvfb on x86_64 (Debian trixie userland, user session, XFCE menu environment); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    },
+    {
+      "file": "classic-libadwaita-override.png",
+      "scene": "libadwaita-override",
+      "caption": "libadwaita 1.7.6 demo (Lists page) with the generated gtk-4.0/gtk.css colour block + ADW_DISABLE_PORTAL=1 ADW_DEBUG_COLOR_SCHEME/ADW_DEBUG_ACCENT_COLOR: real GTK 3.24 render of the Classic Xfce look under Xvfb on x86_64 (Debian trixie userland, user session, XFCE menu environment); on device differences: HiDPI scale, fonts, compositor title bars, Wayland"
+    }
+  ],
+  "notes": [
+    "Re-rendered by the pipeline owner after the first renders of this look showed launcher icons as gear placeholders and Thunar's root-account warning: causes were a leaked host XDG_MENU_PREFIX=plasma- and running as uid 0. This render runs as an ordinary user (uid 1000, name user) with a cleared environment, XDG_CURRENT_DESKTOP=XFCE and XDG_MENU_PREFIX=xfce-.",
+    "Rendered without a window manager: no compositor title bars (on device 52 dp bars above GTK windows), no client shadows or rounded corners, no compositing (panel opacity < 100 and border-radius on the panel are not shown).",
+    "HiDPI: on device apps run at the app scale; here scale 1, 96 dpi, 1440x900 virtual screen, software cairo.",
+    "GTK 3 settings come from settings.ini only (no xfsettingsd, no GSettings under X11 here); on the Wayland device GSettings may take priority (unverified).",
+    "Panel: generated xfce4-panel.xml honoured (size 40 px, kind classic); no window list (no window manager, no foreign-toplevel); no systray clients.",
+    "Wallpaper is a generated PNG; the shipped one would be an SVG. Terminal demo uses this look's terminal palette; sample files are placeholders.",
+    "The libadwaita pair is the GTK 4 libadwaita 1.7.6 demo without (libadwaita) and with (libadwaita-override) the generated ~/.config/gtk-4.0/gtk.css; they are GTK 4, not GTK 3.",
+    "Greybird styles the panel itself: no panel colour rules and no panel-button sizing rule (a 40 px panel must not grow); the Applications menu is the core plugin and was not opened. Greybird-dark has no gtk-4.0 directory; the libadwaita override carries the colours."
+  ]
+}

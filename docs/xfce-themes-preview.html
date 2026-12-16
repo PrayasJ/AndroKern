@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AndroKern desktop looks: real renders</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1116;color:#e6edf3;font:14px/1.45 system-ui,Inter,Arial,sans-serif}
+a{color:#6cb6ff}code{background:#1c232c;padding:1px 5px;border-radius:4px;font-size:12.5px}
+header{padding:14px 20px;background:#151a21;border-bottom:1px solid #2a3340;position:static}
+h1{margin:0;font-size:18px}.sub{color:#98a4b3;font-size:12.5px;margin-top:3px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+button,select,label.chk{background:#1c232c;color:#e6edf3;border:1px solid #2a3340;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:#3ddc97}button.on{background:#13241f;border-color:#3ddc97;color:#3ddc97}
+button.look{display:flex;align-items:center;gap:6px}.dot{width:9px;height:9px;border-radius:50%;background:#555}.dot.rendered{background:#3ddc97}.dot.partial{background:#ffb454}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #0006;vertical-align:-1px}
+.warn{background:#2a2110;border:1px solid #7a5a1c;color:#ffcf85;border-radius:8px;padding:7px 11px;margin:10px 20px 0;font-size:12.5px}
+main{padding:14px 20px}.cols{display:grid;gap:14px}.cols.two{grid-template-columns:1fr 1fr}@media(max-width:900px){.cols.two{grid-template-columns:1fr}}
+.card{background:#151a21;border:1px solid #2a3340;border-radius:12px;padding:10px;min-width:0}.card h2{margin:0 0 6px;font-size:15px}
+figure{margin:0}figure img{max-width:100%;height:auto;display:block;border-radius:6px;border:1px solid #2a3340;background:#0a0d11;cursor:zoom-in}
+figcaption{color:#98a4b3;font-size:12px;margin-top:6px}
+.ph{display:flex;align-items:center;justify-content:center;min-height:200px;border:1px dashed #2a3340;border-radius:8px;color:#98a4b3;font-style:italic}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.grid figure{cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #2a3340;padding:3px 7px;text-align:left;vertical-align:top}th{background:#1c232c}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:5px;margin:6px 0}.pal div{font-size:11px;color:#98a4b3}.pal i{display:block;height:22px;border-radius:5px;border:1px solid #0006;margin-bottom:2px}
+.strip{display:flex;gap:2px;margin:4px 0}.strip i{flex:1;height:16px;border-radius:3px}
+details{margin-top:8px}summary{cursor:pointer;color:#98a4b3}ul{margin:4px 0 4px 18px;padding:0;color:#c3ccd6;font-size:12.5px}
+.mockwin{width:100%;max-width:340px;border-radius:6px;overflow:hidden;border:1px solid}.tb{height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;font-size:11px}.tb u{display:inline-block;width:14px;height:14px;text-decoration:none;text-align:center;line-height:14px;font-size:9px}.tb u.c{border-radius:50%}.mockbody{height:44px}
+#zoom{display:none;position:fixed;inset:0;background:#000d;z-index:10;align-items:center;justify-content:center;padding:14px;cursor:zoom-out}#zoom img{max-width:100%;max-height:100%}
+</style></head><body>
+<header>
+<h1>AndroKern desktop looks: real renders vs. proposal</h1>
+<div class="sub" id="stat">loading...</div>
+<div class="bar"><span id="looks" class="bar"></span></div>
+<div class="bar"><span id="scenes" class="bar"></span> <span class="bar" id="modes"></span>
+ <button id="reload" title="Reload this page (re-reads manifest.js)">Reload</button><label class="chk"><input type="checkbox" id="auto"> auto-refresh 30 s</label></div>
+</header>
+<div class="warn"><b>These are real renders</b> of GTK 3.24 / libadwaita 1.7.6 / XFCE 4.20 apps from a Debian 13 (trixie) userland, x86_64, under Xvfb, with the look's actual theme files, icons, fonts and panel config. They are <b>not</b> device screenshots: no HiDPI scale, no Wayland, no window manager (so <b>no compositor title bars</b>, no client shadows/rounded corners), opaque panels (no compositing). Each caption says what differs. The little title-bar sketch under the images is a <b>labelled CSS mock</b> of the proposed compositor chrome (not rendered by our compositor). New images appear after <code>python3 docs/themes/build-manifest.py</code> and Reload; this page was built <b id="built">?</b>.</div>
+<main><div id="view"></div><div id="info"></div></main>
+<div id="zoom"><img alt=""></div>
+<script src="themes/screens/manifest.js"></script>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+var SCENES=['widgets','files','terminal','panel-desktop','panel-menu','libadwaita','libadwaita-override','chrome'];
+var TITLES={'widgets':'Widgets','files':'Files','terminal':'Terminal','panel-desktop':'Panel + desktop','panel-menu':'Panel + menu','libadwaita':'libadwaita stock','libadwaita-override':'libadwaita override','chrome':'Window chrome'};
+var S={a:'androkern-dark',b:'androkern-light',scene:'widgets',mode:'single'};
+function parseHash(){var h=location.hash.replace(/^#/,'').split('&');h.forEach(function(p){var kv=p.split('=');if(kv[0]&&kv[1])S[kv[0]]=decodeURIComponent(kv[1])})}
+function setHash(){location.hash='a='+S.a+'&b='+S.b+'&scene='+S.scene+'&mode='+S.mode}
+function L(slug){return (window.LOOKS||[]).filter(function(x){return x.slug===slug})[0]}
+function scenesOf(){var seen={};SCENES.forEach(function(s){seen[s]=1});(window.LOOKS||[]).forEach(function(l){l.scenes.forEach(function(s){seen[s.scene]=1})});return Object.keys(seen)}
+function sceneOf(l,sc){return l&&l.scenes.filter(function(s){return s.scene===sc})[0]}
+function fig(l,sc){
+ var s=sceneOf(l,sc);
+ if(!s)return '<div class="ph">'+(l&&l.status==='pending'?'rendering...':'scene not rendered (yet)')+'</div>';
+ return '<figure><img loading="lazy" src="themes/screens/'+esc(s.file)+'" alt="'+esc(l.title+' '+sc)+'" data-zoom="1"><figcaption>'+esc(s.caption)+' <span style="opacity:.6">('+Math.round(s.bytes/1024)+' KB)</span></figcaption></figure>';
+}
+function card(l,sc){return '<div class="card"><h2>'+esc(l?l.title:'?')+' <span class="dot '+esc(l?l.status:'')+'" style="display:inline-block"></span> <small style="color:#98a4b3;font-weight:400">'+esc(TITLES[sc]||sc)+'</small></h2>'+fig(l,sc)+'</div>'}
+function swatches(m){
+ if(!m||!m.palette)return '';
+ var names={win:'window',view:'view',hdr:'header',side:'sidebar',card:'card',fg:'text',mut:'muted',line:'border',acc:'accent',accfg:'on-accent',ok:'ok',warn:'warn',err:'error',pan:'panel',panfg:'panel text',tint:'accent tint'};
+ var h='<div class="pal">';Object.keys(names).forEach(function(k){if(m.palette[k])h+='<div><i style="background:'+esc(m.palette[k])+'"></i>'+names[k]+' <code>'+esc(m.palette[k])+'</code></div>'});h+='</div>';
+ if(m.term){h+='<div style="font-size:12px;color:#98a4b3">Terminal: bg <code>'+esc(m.term.bg)+'</code> fg <code>'+esc(m.term.fg)+'</code> cursor <code>'+esc(m.term.cursor)+'</code></div><div class="strip"><i style="background:'+esc(m.term.bg)+';flex:2"></i>'+m.term.ansi.map(function(c){return '<i style="background:'+esc(c)+'" title="'+esc(c)+'"></i>'}).join('')+'</div>'}
+ return h;
+}
+function pkgs(m){
+ if(!m||!m.packages)return '';
+ var h='<table><tr><th>Package (Debian 13)</th><th>Version</th><th>Download kB</th><th>Installed kB</th><th>Licence</th></tr>';
+ m.packages.forEach(function(p){h+='<tr><td><code>'+esc(p.name)+'</code></td><td>'+esc(p.version)+'</td><td>'+p.dl_kb+'</td><td>'+p.inst_kb+'</td><td>'+esc(p.licence)+'</td></tr>'});
+ if(!m.packages.length)h+='<tr><td colspan=5><i>no theme packages: overlay on the packaged Adwaita (already installed)</i></td></tr>';
+ return h+'<tr><th colspan=2>Total over the base add-on</th><th>'+m.total.dl_mb+' MB</th><th>'+m.total.inst_mb+' MB</th><th></th></tr></table>';
+}
+function mock(m){
+ if(!m||!m.chrome)return '';var c=m.chrome;
+ var btn=function(){
+  if(c.style==='circle')return '<span style="display:inline-flex;gap:4px"><u class="c" style="background:#ff5f57"></u><u class="c" style="background:#febc2e"></u><u class="c" style="background:#28c840"></u></span>';
+  return '<span style="display:inline-flex;gap:2px"><u style="color:'+c.gly+'">&ndash;</u><u style="color:'+c.gly+'">&#9633;</u><u style="background:'+c.close+';color:#fff">&times;</u></span>';
+ };
+ var left=c.side==='left';
+ var bar='<div class="tb" style="background:'+c.act+';color:'+c.gly+';border-bottom:1px solid '+c.bor+'">'+(c.stripe?'<span style="width:3px;height:100%;background:#d58;margin-left:-6px"></span>':'')+(left?btn():'')+'<span style="flex:1;text-align:'+(c.title==='center'?'center':'left')+';opacity:.85">Terminal</span>'+(left?'':btn())+'</div>';
+ return '<div style="margin-top:8px"><b style="font-size:12px">Compositor title bar: MOCK (CSS sketch of the proposed chrome theme; our compositor draws no text today)</b><div class="mockwin" style="border-color:'+c.bor+';margin-top:4px;border-radius:'+(c.rad||0)+'px">'+bar+'<div class="mockbody" style="background:'+(m.term?m.term.bg:'#222')+'"></div></div></div>';
+}
+function info(l){
+ if(!l)return '';var m=l.meta||{};
+ var t=l.themes||{};var th=Object.keys(t).map(function(k){return '<tr><th>'+esc(k)+'</th><td>'+esc(t[k])+'</td></tr>'}).join('');
+ var det='<div class="card"><h2>'+esc(l.title)+': ingredients and palette</h2>'+(m.tag?'<div style="color:#98a4b3">'+esc(m.tag)+' &middot; '+esc(m.kind||'')+' &middot; panel '+esc(m.panel?m.panel.kind+' '+m.panel.px+' px':'')+' &middot; fonts '+esc(m.ui||'')+' / '+esc(m.mono||'')+'</div>':'')
+  +(th?'<h3 style="font-size:13px;margin:10px 0 3px">Used in the renders</h3><table>'+th+'</table>':'<div class="ph" style="min-height:40px">render details appear when the renderer publishes '+esc(l.slug)+'.json</div>')
+  +'<h3 style="font-size:13px;margin:10px 0 3px">Palette</h3>'+swatches(m)+'<h3 style="font-size:13px;margin:10px 0 3px">Packages (docs/XFCE-THEMES.md section 6)</h3>'+pkgs(m)+mock(m)
+  +((l.notes&&l.notes.length)?'<details open><summary>Notes and limitations ('+l.notes.length+')</summary><ul>'+l.notes.map(function(n){return '<li>'+esc(n)+'</li>'}).join('')+'</ul></details>':'')
+  +(m.trade?'<details><summary>Trade-offs</summary><p style="color:#c3ccd6;font-size:12.5px">'+esc(m.trade)+'</p></details>':'')+'</div>';
+ return det;
+}
+function render(){
+ if(!window.LOOKS){$('view').innerHTML='<div class="ph">themes/screens/manifest.js is missing: run <code>python3 docs/themes/build-manifest.py</code></div>';return}
+ $('built').textContent=window.MANIFEST_BUILT||'?';
+ var total=0,n=0;LOOKS.forEach(function(l){total+=l.scenes.length;if(l.scenes.length)n++});
+ $('stat').textContent=n+' of '+LOOKS.length+' looks have real images ('+total+' images). Look = theme + icons + fonts + panel; scene = what was rendered.';
+ $('looks').innerHTML=LOOKS.map(function(l){var on=(l.slug===S.a||(S.mode==='compare'&&l.slug===S.b));return '<button class="look'+(on?' on':'')+'" data-look="'+esc(l.slug)+'" title="'+esc(l.status)+'"><span class="dot '+esc(l.status)+'"></span>'+esc(l.title)+' <small>'+l.scenes.length+'</small></button>'}).join('');
+ $('scenes').innerHTML=scenesOf().map(function(sc){return '<button data-scene="'+esc(sc)+'" class="'+(sc===S.scene&&S.mode!=='all'?'on':'')+'">'+esc(TITLES[sc]||sc)+'</button>'}).join('');
+ $('modes').innerHTML=['single','compare','all'].map(function(m){return '<button data-mode="'+m+'" class="'+(S.mode===m?'on':'')+'">'+({single:'Single',compare:'Compare 2 looks',all:'All scenes of 1 look'})[m]+'</button>'}).join('')+(S.mode==='compare'?'<select id="bsel">'+LOOKS.map(function(l){return '<option value="'+esc(l.slug)+'"'+(l.slug===S.b?' selected':'')+'>vs '+esc(l.title)+'</option>'}).join('')+'</select>':'');
+ var a=L(S.a),b=L(S.b),v='';
+ if(S.mode==='compare')v='<div class="cols two">'+card(a,S.scene)+card(b,S.scene)+'</div>';
+ else if(S.mode==='all')v='<div class="card"><h2>'+esc(a?a.title:'?')+': all scenes</h2><div class="grid">'+(a?a.scenes.map(function(s){return '<figure data-pick="'+esc(s.scene)+'"><img loading="lazy" src="themes/screens/'+esc(s.file)+'" alt=""><figcaption>'+esc(TITLES[s.scene]||s.scene)+'</figcaption></figure>'}).join(''):'')+(a&&!a.scenes.length?'<div class="ph">rendering...</div>':'')+'</div></div>';
+ else v=card(a,S.scene);
+ $('view').innerHTML=v;
+ $('info').innerHTML='<div class="cols '+(S.mode==='compare'?'two':'')+'" style="margin-top:14px">'+info(a)+(S.mode==='compare'?info(b):'')+'</div>';
+}
+document.addEventListener('click',function(e){
+ var t=e.target;
+ if(t.tagName==='IMG'&&t.getAttribute('data-zoom')){var z=$('zoom');z.querySelector('img').src=t.src;z.style.display='flex';return}
+ if($('zoom').style.display==='flex'){$('zoom').style.display='none';return}
+ var el=t.closest?t.closest('[data-look],[data-scene],[data-mode],[data-pick]'):null;if(!el)return;
+ if(el.dataset.look){if(S.mode==='compare'&&el.dataset.look!==S.a&&e.shiftKey)S.b=el.dataset.look;else S.a=el.dataset.look}
+ else if(el.dataset.scene){S.scene=el.dataset.scene;if(S.mode==='all')S.mode='single'}
+ else if(el.dataset.mode){S.mode=el.dataset.mode}
+ else if(el.dataset.pick){S.scene=el.dataset.pick;S.mode='single'}
+ setHash();render();
+});
+document.addEventListener('change',function(e){if(e.target.id==='bsel'){S.b=e.target.value;setHash();render()}});
+$('reload').onclick=function(){location.reload()};
+var timer=null;
+$('auto').onchange=function(e){
+ if(timer){clearInterval(timer);timer=null}
+ if(e.target.checked)timer=setInterval(function(){
+  var old=document.getElementById('mf');if(old)old.remove();
+  var s=document.createElement('script');s.id='mf';s.src='themes/screens/manifest.js?t='+Date.now();s.onload=render;document.body.appendChild(s);
+ },30000);
+};
+parseHash();render();
+window.addEventListener('hashchange',function(){parseHash();render()});
+})();
+</script></body></html>

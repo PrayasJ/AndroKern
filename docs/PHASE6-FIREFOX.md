@@ -1,5 +1,7 @@
 # Phase 6: Firefox ESR as the default browser
 
+> Since add-on v13 Firefox is one of the optional apps (`catalog/apps/firefox.conf`, chosen at desktop setup or later in the Desktop card), not part of every desktop. Everything below still applies to an install that has it; see `PHASE9-APPS.md`.
+
 Host-tested only (shell syntax, catalog tests, a scripted run of the once-only setup with stubs). **Nothing here has run on a device.**
 
 ## What ships
@@ -33,3 +35,6 @@ The Linux content sandbox needs a seccomp-bpf filter (and optionally user namesp
 7. `MOZ_USE_XINPUT2` real touch under Xwayland (needs the Phase 6 Xwayland work, see `docs/PHASE6-XWAYLAND.md`); on Wayland check `wl_touch` scrolling and pinch.
 8. `/dev/shm` exists and is large enough inside proot (Firefox needs it; a tiny or missing one crashes content processes).
 9. Repair offers `firefox-esr` on an existing install and the space check is right; the add-on card shows 850 MB.
+
+## Scrolling (touch pans)
+The compositor sends a finger pan as `axis_source=finger` with pixel values and no `axis_value120`/`axis_discrete` (those are for wheels; GTK3 turns each `axis_discrete` into an extra full notch). Mouse-wheel notches are `axis_source=wheel` with `v120`. Firefox's GTK pan-gesture path multiplies `GDK delta (= value/10)` by `apz.gtk.pangesture.pixel_delta_mode_multiplier` (default 40) and the output scale, which moved the page 4x the finger; the managed user.js block now sets that pref to `"10.0"` on the Wayland backend (1:1). Verify on device: `docs/CLIPBOARD-FIREFOX-TEST-CHECKLIST.md`.

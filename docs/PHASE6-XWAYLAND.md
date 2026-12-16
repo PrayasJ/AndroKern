@@ -33,7 +33,7 @@ Smithay's `XWayland::spawn` starts the `Xwayland` binary itself and hands it lis
 - Requests honoured: `map`, `configure` (answered with the managed geometry; unmapped windows get what they ask for), maximize/unmaximize, fullscreen, minimize, `_NET_WM_MOVERESIZE` move and resize (take over the pressed finger like `xdg_toplevel.move/resize`), close from our chrome (`WM_DELETE_WINDOW` through `X11Surface::close`), minimum size from `WM_NORMAL_HINTS`.
 - Override-redirect windows and menu/tooltip/notification types (`xwm::role_of`) are popups: drawn at their X position in `all_popups` above every layer and window, hit-tested and given frame callbacks like xdg popups, never framed or focused.
 - Focus: `inner_refocus` also activates the focused X11 window (`_NET_ACTIVE_WINDOW`) and raises it.
-- Clipboard: `xwayland::XClipboard` is the hook for the clipboard fork (`Xwl::clipboard`, default `NoClipboard` refuses all selection access). Nothing is bridged yet.
+- Clipboard: CLIPBOARD text is bridged both ways through the X window manager (see `docs/PHASE6-CLIPBOARD.md`); primary is not.
 
 ## Environment in the session
 With Xwayland up: `DISPLAY=:0`, `GDK_BACKEND=wayland,x11`, `QT_QPA_PLATFORM=wayland;xcb`, `SDL_VIDEODRIVER=wayland,x11` (Wayland first, X11 as fallback), Firefox stays on Wayland (`MOZ_ENABLE_WAYLAND=1`). Without it, the old Wayland-only values (X11-only apps do not start).
@@ -41,7 +41,7 @@ With Xwayland up: `DISPLAY=:0`, `GDK_BACKEND=wayland,x11`, `QT_QPA_PLATFORM=wayl
 ## Known limits
 - X11 windows are scale 1: the compositor upscales them by the output scale (blurry at 2.5x). Telling X clients the scale (XSettings `Xft/DPI`, `Gdk/WindowScalingFactor` through `X11Wm::set_xsettings`) is a follow-up. X pixel coordinates equal logical desktop coordinates.
 - Scale-to-fit transforms move a window's drawn position away from its X position; override-redirect menus of such windows can be offset.
-- No title text on the chrome (no text rendering yet), no X cursor shapes (`X11Wm::set_cursor`), no clipboard, no drag and drop between X11 and Wayland, no `wl_touch` multi-touch XInput2 verification.
+- No title text on the chrome (no text rendering yet), no X cursor shapes (`X11Wm::set_cursor`), no drag and drop between X11 and Wayland, no `wl_touch` multi-touch XInput2 verification.
 - `override_redirect` stacking follows map order, not `_NET_WM_STATE_ABOVE`/configure_notify restacking.
 
 ## Tests

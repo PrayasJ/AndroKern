@@ -18,13 +18,15 @@ State of AndroKern after v0.1.0. Read with `docs/RELEASING.md` and `CHANGELOG.md
 
 CHANGELOG.md has not been updated for these yet.
 
+- Add-on v13 (not run on a device): browser (none/Firefox/Google Chrome/both) and editor (none/VS Code/Zed/Cursor) are choices at desktop setup and in the Desktop card; repair never installs unchosen apps. Details, verified download facts and the device checklist: `docs/PHASE9-APPS.md`.
+
 ## Open problems
 
 - Typing over adb (`input text`, `keyevent`) does not reach the desktop until the window is tapped once. Android-side focus changes did not fix it. The compositor does give keyboard focus to new windows, so look at key dispatch in `DesktopInput.onKey` and the `evdevFor` mapping next.
 - A floating bar (keyboard, emoji, menu icons) appears on the left edge after a tap. Probably Gboard's own bar; may not be controllable.
 - Not tested: two-finger scroll, pinch, Gboard composition (need real fingers), clipboard in this session (earlier tests say it works in inner mode), Firefox scrolling.
-- The first-run Powerlevel10k wizard is no longer offered after install (`GuestScripts.P10K_WIZARD` is defined but never used). Decide whether to offer it once.
-- Inner window manager is opt-in (`files/androkern-wm` containing `inner`). Whether it becomes the default is undecided. The tablet is in inner mode; remove the file to return to nested labwc.
+- The Powerlevel10k wizard is offered once, in a dialog when the terminal first opens for a zsh account without `~/.p10k.zsh` (`setup/P10kOffer.kt`; accepting types `GuestScripts.P10K_WIZARD` into the tab). The board's preview panel is not built; see `docs/DESIGN-GAPS-SETUP.md`.
+- Inner window manager is the default (changed after v0.1.0). Nested labwc is opt-in: put `nested` in `files/androkern-wm` (or set `ANDROKERN_WM=nested`).
 - Deferred: turning "Install unknown apps" off for AndroKern. Also open: device-to-device transfer (needs two devices), rate-limiting and low-storage handling (host-tested only).
 
 ## Test devices

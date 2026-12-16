@@ -1,0 +1,51 @@
+{
+  "look": "androkern-light",
+  "title": "AndroKern Light",
+  "themes": {
+    "gtk": "AndroKern-androkern-light: GTK 3.24.49-3 Adwaita SCSS (light variant) recoloured with the AndroKern Light palette (Theme.kt AkLight) and compiled with sassc 3.6.1; the same method as the AndroKern Dark render; panel rules from docs 6.2 appended",
+    "icons": "Adwaita (adwaita-icon-theme 48.1-1, adwaita-icon-theme-legacy 46.2-2)",
+    "cursor": "Adwaita (adwaita-icon-theme 48.1-1), size 32",
+    "fonts": "Inter 4.1 (fonts-inter 4.1+ds-1) UI 11; JetBrains Mono 2.304 (fonts-jetbrains-mono 2.304+ds-5) terminal 11"
+  },
+  "scenes": [
+    {
+      "file": "androkern-light-widgets.png",
+      "scene": "widgets",
+      "caption": "real GTK 3.24 render of AndroKern Light overlay compiled from GTK 3.24 Adwaita SCSS under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "androkern-light-panel-desktop.png",
+      "scene": "panel-desktop",
+      "caption": "real GTK 3.24 render of AndroKern Light overlay compiled from GTK 3.24 Adwaita SCSS under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "androkern-light-files.png",
+      "scene": "files",
+      "caption": "real GTK 3.24 render of AndroKern Light overlay compiled from GTK 3.24 Adwaita SCSS under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "androkern-light-terminal.png",
+      "scene": "terminal",
+      "caption": "real GTK 3.24 render of AndroKern Light overlay compiled from GTK 3.24 Adwaita SCSS under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "androkern-light-libadwaita.png",
+      "scene": "libadwaita",
+      "caption": "real libadwaita 1.7.6 / GTK 4.18.6 render under Xvfb on x86_64 WITHOUT any gtk-4.0 override (stock Adwaita light): what GTK 4 apps look like if the generated CSS is not applied"
+    },
+    {
+      "file": "androkern-light-libadwaita-override.png",
+      "scene": "libadwaita-override",
+      "caption": "real libadwaita 1.7.6 / GTK 4.18.6 render under Xvfb on x86_64 WITH the generated ~/.config/gtk-4.0/gtk.css (AndroKern Light palette, ADW_DEBUG_COLOR_SCHEME=prefer-light); on device differences: HiDPI scale, fonts, compositor title bars"
+    }
+  ],
+  "notes": [
+    "The GTK 3 theme is our own recolouring of the Adwaita 3.24 SCSS, generated here as a stand-in for the 'overlay' (named-colour) route; on device the overlay is the managed gtk.css block over the built-in Adwaita, which recolours named colours only and may differ in details (e.g. gradients and some borders).",
+    "No window manager ran under Xvfb: title bars are GTK client-side headerbars; on device the compositor draws chrome (chrome.v1).",
+    "Wallpaper is a generated PNG gradient/wave in light colours; on device it is an SVG (wallpapers/androkern-light.svg).",
+    "Icons are Adwaita, not the composite AndroKern-Adwaita theme.",
+    "Rendered at 96 dpi, scale 1, no touch size modifier; device uses HiDPI scale and size M/L touch CSS.",
+    "Thunar path bar shows the render sandbox path (/work/home/<look>) and the home entry is named after the sandbox; sample files are placeholders.",
+    "Panel launchers use Adwaita fallback icons for terminal/text editor; on device the launcher set is terminal, files, Firefox."
+  ]
+}

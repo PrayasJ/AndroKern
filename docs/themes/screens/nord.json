@@ -1,0 +1,53 @@
+{
+  "look": "nord",
+  "title": "Nord Night",
+  "themes": {
+    "gtk": "Nordic v2.2.0 prebuilt Nordic.tar.xz, sha256 d162d694e13bec518636b193fbe84ccea44da9a81a89015c6713f6b258ee36d5 (verified), GPL-3.0; GTK 3.24.49-3 (Debian trixie)",
+    "icons": "Adwaita (adwaita-icon-theme 48.1-1, adwaita-icon-theme-legacy 46.2-2)",
+    "cursor": "Adwaita (adwaita-icon-theme 48.1-1), size 32",
+    "fonts": "Inter 4.1 (fonts-inter 4.1+ds-1) UI 11; JetBrains Mono 2.304 (fonts-jetbrains-mono 2.304+ds-5) terminal 11"
+  },
+  "scenes": [
+    {
+      "file": "nord-widgets.png",
+      "scene": "widgets",
+      "caption": "real GTK 3.24 render of Nordic v2.2.0 (EliverLara, GPL-3.0) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "nord-panel-desktop.png",
+      "scene": "panel-desktop",
+      "caption": "real GTK 3.24 render of Nordic v2.2.0 (EliverLara, GPL-3.0) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "nord-files.png",
+      "scene": "files",
+      "caption": "real GTK 3.24 render of Nordic v2.2.0 (EliverLara, GPL-3.0) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "nord-terminal.png",
+      "scene": "terminal",
+      "caption": "real GTK 3.24 render of Nordic v2.2.0 (EliverLara, GPL-3.0) under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "nord-libadwaita.png",
+      "scene": "libadwaita",
+      "caption": "real libadwaita 1.7.6 / GTK 4.18.6 render under Xvfb on x86_64 WITHOUT any gtk-4.0 override (stock Adwaita dark, ADW_DEBUG_COLOR_SCHEME=prefer-dark): what GTK 4 apps look like if the generated CSS is not applied"
+    },
+    {
+      "file": "nord-libadwaita-override.png",
+      "scene": "libadwaita-override",
+      "caption": "real libadwaita 1.7.6 / GTK 4.18.6 render under Xvfb on x86_64 WITH the generated ~/.config/gtk-4.0/gtk.css (Nord palette); on device differences: HiDPI scale, fonts, compositor title bars"
+    }
+  ],
+  "notes": [
+    "Rendered with the Nordic skin (pinned prebuilt v2.2.0), the 'optional skin' route of docs 6.8; the default overlay-on-Adwaita route is not rendered here.",
+    "No window manager ran under Xvfb: title bars are GTK client-side headerbars; on device the compositor draws chrome (chrome.v1), so frame colours differ.",
+    "Wallpaper is a generated PNG gradient/wave in the Nord colours; on device it is an SVG (wallpapers/nord.svg).",
+    "Icons are Adwaita, not the composite AndroKern-Adwaita theme; Nordic's own suggested icon theme (Zafiro) is not used.",
+    "Rendered at 96 dpi, scale 1, no touch size modifier; device uses HiDPI scale and size M/L touch CSS.",
+    "GTK 4 / libadwaita apps ignore the Nordic gtk-4.0 folder in this render; they are coloured by the generated gtk-4.0/gtk.css only (see libadwaita vs libadwaita-override).",
+    "Thunar path bar shows the render sandbox path (/work/home/<look>) and the home entry is named after the sandbox; sample files are placeholders.",
+    "Panel launchers use Adwaita fallback icons for terminal/text editor; on device the launcher set is terminal, files, Firefox.",
+    "Nordic quirk visible in Thunar: the selected 'Places' row (home) is dark-on-dark in this theme version."
+  ]
+}

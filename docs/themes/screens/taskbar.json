@@ -1,0 +1,55 @@
+{
+  "look": "taskbar",
+  "title": "Taskbar (Windows-like)",
+  "themes": {
+    "gtk": "Arc (arc-theme 20221218-1)",
+    "icons": "Adwaita (adwaita-icon-theme 48.1-1); device: composite AndroKern-Adwaita with adwaita-icon-theme-legacy 46.2-2",
+    "cursor": "Adwaita (adwaita-icon-theme 48.1-1)",
+    "fonts": "Open Sans 11 (fonts-open-sans 1.11-2); mono JetBrains Mono (fonts-jetbrains-mono 2.304+ds-5)"
+  },
+  "notes": [
+    "Rendered without a window manager: no title bars. On device the compositor draws title bars (52 dp), so windows have a title bar above what is shown.",
+    "HiDPI: on device the apps run at the app scale (ANDROKERN_SCALE); here scale 1 at 96 dpi on a 1440x900 virtual screen.",
+    "Orchis/Arc colours are those of the packaged theme; the palette in docs/XFCE-THEMES.md 6.x is approximate. Only our panel CSS and the libadwaita override use the exact palette.",
+    "Touch size M CSS block (docs/XFCE-THEMES.md section 3) and gtk-overlay-scrolling=0 are applied through ~/.config/gtk-3.0/gtk.css.",
+    "No Firefox launcher, no real tasklist (no window manager, no foreign-toplevel): launcher bar only. Extra launchers use Mousepad / Settings Manager.",
+    "Wallpaper is a generated gradient PNG (the shipped one is an SVG).",
+    "Panel opacity < 100 needs a compositing manager; not available under Xvfb, so panels render opaque.",
+    "Arc accent is its own #5294E2, not the look palette #0067C0 (palette applies to panel CSS and libadwaita override only).",
+    "Terminal uses the dark Windows-terminal scheme of the look.",
+    "Renders: GTK 3.24.49-3, libadwaita 1.7.6-1~deb13u1, xfce4-panel 4.20.4-1, thunar 4.20.2-1, xfce4-terminal 1.1.4-1, xfce4-whiskermenu-plugin 2.9.2-1 (Debian 13 trixie amd64 rootfs).",
+    "Scenes libadwaita and libadwaita-override are the GTK 4 libadwaita 1.7.6 demo without / with the generated ~/.config/gtk-4.0/gtk.css colour block (ADW_DISABLE_PORTAL=1, ADW_DEBUG_COLOR_SCHEME=prefer-light); they are GTK 4, not GTK 3."
+  ],
+  "scenes": [
+    {
+      "file": "taskbar-widgets.png",
+      "scene": "widgets",
+      "caption": "GTK 3 widget factory: real GTK 3.24 render of Arc 20221218-1 under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "taskbar-files.png",
+      "scene": "files",
+      "caption": "Thunar: real GTK 3.24 render of Arc 20221218-1 under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "taskbar-terminal.png",
+      "scene": "terminal",
+      "caption": "xfce4-terminal: real GTK 3.24 render of Arc 20221218-1 under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "taskbar-panel-desktop.png",
+      "scene": "panel-desktop",
+      "caption": "xfce4-panel, xfdesktop, Thunar and terminal: real GTK 3.24 render of Arc 20221218-1 under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "taskbar-libadwaita.png",
+      "scene": "libadwaita",
+      "caption": "libadwaita 1.7.6 demo, stock (no gtk-4.0/gtk.css override): real GTK 3.24 render of Arc 20221218-1 under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    },
+    {
+      "file": "taskbar-libadwaita-override.png",
+      "scene": "libadwaita-override",
+      "caption": "libadwaita 1.7.6 demo with generated gtk-4.0/gtk.css colour block: real GTK 3.24 render of Arc 20221218-1 under Xvfb on x86_64; on device differences: HiDPI scale, fonts, compositor title bars"
+    }
+  ]
+}
