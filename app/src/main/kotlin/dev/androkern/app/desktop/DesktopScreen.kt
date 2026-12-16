@@ -108,7 +108,7 @@ private class DesktopSurfaceView(context: Context) : SurfaceView(context) {
         // Enter is forwarded as a key (never an IME action), the keyboard has no extract/fullscreen UI.
         outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION or
             EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_ACCESSORY_ACTION
-        outAttrs.setStylusHandwritingEnabled(false)
+        if (android.os.Build.VERSION.SDK_INT >= 35) outAttrs.setStylusHandwritingEnabled(false)
         val i = input
         val f = field
         if (i == null || !f.active) {
