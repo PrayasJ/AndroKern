@@ -43,6 +43,9 @@ class MainActivity : ComponentActivity() {
         startActivity(android.content.Intent.createChooser(send, "Share AndroKern report"))
     }
 
+    /** The user left the app by themselves: the start was healthy (a crash never reaches onStop). */
+    override fun onStop() { super.onStop(); if (::startup.isInitialized) startup.markHealthy() }
+
     private var backupController: dev.androkern.app.setup.BackupController? = null
     private val pickBackupTarget = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/gzip")) { uri -> uri?.let { backupController?.backupTo(it) } }
     private val pickBackupSource = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { backupController?.restoreFrom(it) } }
@@ -128,7 +131,7 @@ class MainActivity : ComponentActivity() {
                         }
                         val openTerminal = {
                             if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                            if (tabs.isEmpty()) newTab()
+                            if (tabs.isEmpty()) account.let { selectedId = SessionRegistry.restoreOrOpen(this@MainActivity, startup.layout, it).id }
                             showTerminal = true
                         }
                         dev.androkern.app.home.HomeShell(

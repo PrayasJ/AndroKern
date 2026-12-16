@@ -37,6 +37,8 @@ class AddonRunner(
     private val proot get() = ProotConfig(nativeLibDir, layout)
     private val key = "addon.${addon.id}"
     private val snapshot get() = "/var/lib/androkern/${addon.id}.manual-before"
+    private val removalMarker get() = "/var/lib/androkern/${addon.id}.removal-done"
+    private val removalMarkerFile get() = File(layout.rootfs, removalMarker.removePrefix("/"))
 
     val isInstalled: Boolean get() = store.load().get(key) == "done"
 
@@ -47,6 +49,7 @@ class AddonRunner(
     fun install() {
         if (!baseInstalled) throw AddonException("Install the base system first.")
         if (isInstalled) return
+        store.requireWritable()
         val op = "addon-install-${addon.id}-${System.currentTimeMillis()}"
         journal.begin(op, "install add-on ${addon.id}")
         try {
@@ -96,6 +99,7 @@ class AddonRunner(
      */
     fun repair() {
         if (!isInstalled) throw AddonException("The desktop is not installed.")
+        store.requireWritable()
         val missing = missingPackages()
         if (missing.isEmpty()) { syncFiles(); return }
         val op = "addon-repair-${addon.id}-${System.currentTimeMillis()}"
@@ -122,6 +126,7 @@ class AddonRunner(
 
     fun remove() {
         if (!isInstalled) return
+        store.requireWritable()
         val op = "addon-remove-${addon.id}-${System.currentTimeMillis()}"
         journal.begin(op, "remove add-on ${addon.id}")
         try {
@@ -129,13 +134,18 @@ class AddonRunner(
             // remove whatever nothing depends on any more. Nothing is purged by name, so core libraries and anything the
             // user installed later stay; apt itself refuses a removal that would break dependencies.
             val toAuto = addon.packages.filter { it !in keep }
-            guestRoot(
+            // The script's last acts are: leave a completion marker, then delete the pre-install snapshot. A kill between the
+            // script and the state update below therefore leaves the marker (and no snapshot): the guest part is done and is
+            // not run again (it would refuse: "no pre-install snapshot"), only the host-side cleanup is finished.
+            val guestDone = !File(layout.rootfs, snapshot.removePrefix("/")).exists() && removalMarkerFile.exists()
+            if (!guestDone) guestRoot(
                 "set -eu\nexport DEBIAN_FRONTEND=noninteractive\n" +
                     "[ -f $snapshot ] || { echo 'no pre-install snapshot; refusing to guess what to remove' >&2; exit 1; }\n" +
                     "for p in ${toAuto.joinToString(" ")}; do grep -qx \"\$p\" $snapshot || apt-mark auto \"\$p\" >/dev/null || true; done\n" +
-                    "apt-get autoremove --purge -y\napt-get clean\nrm -f $snapshot\n")
+                    "apt-get autoremove --purge -y\napt-get clean\ntouch $removalMarker\nrm -f $snapshot\n")
             removeFiles()
             store.update { it.with(key, null).with("component.${addon.id}", null).with(packagesKey, null) }
+            removalMarkerFile.delete()
             journal.commit(op)
         } catch (e: Throwable) {
             journal.abort(op, e.message ?: e.javaClass.simpleName)

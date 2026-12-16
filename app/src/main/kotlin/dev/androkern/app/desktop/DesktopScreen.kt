@@ -243,9 +243,9 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
             }
             is DesktopState.Failed -> Box(Modifier.fillMaxSize().background(c.bg).safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
                 AkCard(Modifier.widthIn(max = 520.dp), tint = c.redTint) {
-                    Text("The desktop did not start", color = c.red, style = MaterialTheme.typography.titleMedium)
+                    Text(if (s.crashed) "The desktop stopped" else "The desktop did not start", color = c.red, style = MaterialTheme.typography.titleMedium)
                     Text(s.message, color = c.text, style = MaterialTheme.typography.bodyMedium)
-                    AkButton("Try again", onRetry, Modifier.fillMaxWidthCompat())
+                    AkButton(if (s.crashed) "Restart the desktop" else "Try again", onRetry, Modifier.fillMaxWidthCompat())
                     AkButton("Back to home", { onStop(); onBack() }, Modifier.fillMaxWidthCompat(), BtnKind.Tonal)
                 }
             }

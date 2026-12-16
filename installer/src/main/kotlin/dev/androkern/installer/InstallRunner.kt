@@ -52,12 +52,15 @@ class InstallRunner(
 ) {
     private val proot get() = ProotConfig(nativeLibDir, layout)
     private fun key(s: InstallStage) = "install.${s.name.lowercase()}"
-    private fun done(s: InstallStage) = store.load().get(key(s)) == "done"
+    // "set" is what builds before the Phase 7 fix left in `install.shell`: finalize overwrote the SHELL stage's "done" with "set"
+    // (same key), so every later run saw the stage as unfinished and ran the shell setup again. Both values mean done.
+    private fun done(s: InstallStage) = store.load().get(key(s)).let { it == "done" || (s == InstallStage.SHELL && it == "set") }
     private fun markDone(s: InstallStage) { store.update { it.with(key(s), "done") }; events.stageDone(s) }
     val isInstalled: Boolean get() = store.load().get("install.base") == "done"
 
     fun run(req: InstallRequest) {
         Accounts_check(req)
+        store.requireWritable()
         layout.ensure()
         val op = "install-base-${System.currentTimeMillis()}"
         journal.begin(op, "install ${plan.distro.id} ${plan.distro.version}")
@@ -98,7 +101,10 @@ class InstallRunner(
     }
 
     private fun preflight() {
-        val needMb = plan.distro.diskMb.toLong() + plan.distro.rootfsSize / (1024 * 1024) + 64
+        // Bytes already on disk from an earlier run (a finished or partial download) do not need to be found again: a resume
+        // after a kill during unpacking must not be refused on a nearly full disk for space it already holds.
+        val already = minOf(plan.distro.rootfsSize, tarball().length() + File(tarball().path + ".part").length())
+        val needMb = plan.distro.diskMb.toLong() + (plan.distro.rootfsSize - already) / (1024 * 1024) + 64
         val haveMb = freeBytes() / (1024 * 1024)
         if (haveMb < needMb && !rootfsPresent()) throw InsufficientSpaceException(needMb, haveMb)
     }
@@ -179,6 +185,6 @@ class InstallRunner(
     }
 
     private fun finalizeInstall() {
-        store.update { it.with("component.${plan.distro.id}", plan.distro.version).with("install.shell", "set").with("install.base", "done") }
+        store.update { it.with("component.${plan.distro.id}", plan.distro.version).with("install.base", "done") }
     }
 }

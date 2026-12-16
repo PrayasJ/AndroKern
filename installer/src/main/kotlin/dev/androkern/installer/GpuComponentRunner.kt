@@ -76,6 +76,7 @@ class GpuComponentRunner(
 
     fun install() {
         if (!addonInstalled) throw GpuException("Set up the desktop first.")
+        store.requireWritable()
         recover()
         if (installedVersion == component.version && packageProblem(target) == null) return
         val op = "gpu-install-${component.id}-${System.currentTimeMillis()}"
