@@ -35,6 +35,7 @@ object SessionRegistry {
         tab = Tab(id, "${account.shell} $id", session, client)
         tabs.add(tab)
         SessionService.start(app)
+        dev.androkern.app.audio.AudioBridge.acquire(app, layout, "terminal")
         onChanged?.invoke()
         return tab
     }
@@ -42,6 +43,7 @@ object SessionRegistry {
     /** The session ended (shell exited or was killed): forget the tab. */
     private fun remove(tab: Tab) {
         tabs.remove(tab)
+        if (tabs.isEmpty()) dev.androkern.app.audio.AudioBridge.release("terminal")
         onChanged?.invoke()
     }
 

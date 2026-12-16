@@ -99,6 +99,13 @@ if [ ! -e "$gtk3" ]; then
     printf '[Settings]\ngtk-icon-theme-name=Tango\n' > "$gtk3"
 fi
 
+# Audio: start PipeWire, WirePlumber and pipewire-pulse (a sink that hands PCM to the app, see androkern-audio). Never fatal:
+# the desktop works without sound. The app has the pipe ready; ANDROKERN_AUDIO=0 (from the app) skips it.
+export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+if [ "${ANDROKERN_AUDIO:-1}" != 0 ] && [ -x "$BIN_DIR/androkern-audio" ]; then
+    "$BIN_DIR/androkern-audio" start || log "audio did not start (see ~/.cache/androkern-audio.log)"
+fi
+
 child=0
 stopping=0
 # shellcheck disable=SC2329  # invoked through trap
@@ -106,6 +113,7 @@ stop() {
     [ "$stopping" = 1 ] && return
     stopping=1
     log "stopping"
+    [ -x "$BIN_DIR/androkern-audio" ] && "$BIN_DIR/androkern-audio" stop || true
     if [ "$child" -gt 0 ]; then
         kill -TERM "$child" 2>/dev/null || true
         t=0

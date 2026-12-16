@@ -1,0 +1,73 @@
+#!/bin/bash
+# AndroKern: starts/stops the guest sound server (PipeWire + WirePlumber + pipewire-pulse) that sends audio to Android.
+#
+#   androkern-audio start    start the daemons if they are not running (idempotent)
+#   androkern-audio stop     stop them
+#   androkern-audio status   print "running" or "stopped"; exit status 0 when running
+#   androkern-audio env      print the export line for scripts: eval "$(/opt/androkern/bin/androkern-audio env)"
+#
+# Runs as the normal user, without root, with no sound card: the PipeWire drop-in installed next to this script creates
+# a sink that writes PCM to $XDG_RUNTIME_DIR/androkern-audio.pcm, which the app plays. Idle cost: the daemons sleep until a
+# client plays something and the sink pauses when nothing plays. The desktop session calls `start` itself; in a terminal
+# session run it by hand once. Set ANDROKERN_AUDIO=0 to make `start` do nothing.
+set -u
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/xdg}"
+export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+LOG="${XDG_CACHE_HOME:-$HOME/.cache}/androkern-audio.log"
+PIDDIR="$XDG_RUNTIME_DIR/androkern-audio.pids"
+DAEMONS="pipewire wireplumber pipewire-pulse"
+SHIPPED_CONF="$(dirname "$0")/../share/androkern-sink.conf"
+USER_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/pipewire.conf.d/50-androkern-sink.conf"
+PULSE_CLIENT_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pulse/client.conf"
+
+# Keeps the user's copy of the sink config current. A copy whose first line is not the "androkern-managed" marker has been
+# taken over by the user and is left alone. Also tells libpulse clients where the server is, so a terminal needs no
+# environment variables (the desktop session exports PULSE_SERVER as well).
+install_config() {
+    if [ -f "$SHIPPED_CONF" ] && { [ ! -e "$USER_CONF" ] || { head -n1 "$USER_CONF" | grep -q 'androkern-managed' && ! cmp -s "$SHIPPED_CONF" "$USER_CONF"; }; }; then
+        mkdir -p "$(dirname "$USER_CONF")" && cp "$SHIPPED_CONF" "$USER_CONF.tmp" && mv "$USER_CONF.tmp" "$USER_CONF"
+    fi
+    if [ ! -e "$PULSE_CLIENT_CONF" ]; then
+        mkdir -p "$(dirname "$PULSE_CLIENT_CONF")"
+        printf '# androkern-managed: written once; edit freely.\ndefault-server = unix:/tmp/xdg/pulse/native\n' > "$PULSE_CLIENT_CONF"
+    fi
+}
+
+alive() { [ -f "$PIDDIR/$1" ] && kill -0 "$(cat "$PIDDIR/$1" 2>/dev/null)" 2>/dev/null; }
+
+start() {
+    [ "${ANDROKERN_AUDIO:-1}" = 0 ] && { echo "androkern-audio: disabled (ANDROKERN_AUDIO=0)" >&2; return 0; }
+    for d in $DAEMONS; do
+        command -v "$d" >/dev/null 2>&1 || { echo "androkern-audio: $d is not installed (apt install pipewire pipewire-pulse wireplumber)" >&2; return 1; }
+    done
+    mkdir -p "$XDG_RUNTIME_DIR" "$PIDDIR" "$(dirname "$LOG")"
+    chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+    install_config
+    # No real-time scheduling or D-Bus reservation is available under proot; do not let their absence abort anything.
+    export PIPEWIRE_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+    if ! alive pipewire; then
+        setsid pipewire >>"$LOG" 2>&1 < /dev/null & echo $! > "$PIDDIR/pipewire"
+        # The socket must exist before the session manager and the pulse server connect.
+        n=0; while [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && [ "$n" -lt 50 ]; do n=$((n + 1)); sleep 0.1; done
+    fi
+    alive wireplumber || { setsid wireplumber >>"$LOG" 2>&1 < /dev/null & echo $! > "$PIDDIR/wireplumber"; }
+    alive pipewire-pulse || { setsid pipewire-pulse >>"$LOG" 2>&1 < /dev/null & echo $! > "$PIDDIR/pipewire-pulse"; }
+    return 0
+}
+
+stop() {
+    for d in pipewire-pulse wireplumber pipewire; do
+        alive "$d" && kill -TERM "$(cat "$PIDDIR/$d")" 2>/dev/null
+        rm -f "$PIDDIR/$d"
+    done
+    return 0
+}
+
+case "${1:-status}" in
+    start) start ;;
+    stop) stop ;;
+    env) printf 'export XDG_RUNTIME_DIR=%s PULSE_SERVER=%s\n' "$XDG_RUNTIME_DIR" "$PULSE_SERVER" ;;
+    status) if alive pipewire && alive pipewire-pulse; then echo running; else echo stopped; exit 1; fi ;;
+    *) echo "usage: androkern-audio start|stop|status|env" >&2; exit 2 ;;
+esac
