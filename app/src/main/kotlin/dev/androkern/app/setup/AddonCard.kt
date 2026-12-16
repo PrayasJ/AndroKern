@@ -90,7 +90,7 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
                     StatTile("${a.ramMb} MB", "memory while running", Modifier.weight(1f))
                 }
                 Text("${c.freeMb} MB free on this device", style = MaterialTheme.typography.bodySmall, color = if (enoughSpace) colors.muted else colors.red, fontFamily = MonoFamily)
-                InfoNote("The desktop view itself is still in development: this installs the packages only. Removing them later never touches your files.")
+                InfoNote(if (desktopReady) "The desktop is early: touch and window handling are still being polished. Removing the packages later never touches your files." else "The desktop view is not available in this build: this installs the packages only. Removing them later never touches your files.")
                 AkButton("Set up desktop", c::install, Modifier.fillMaxWidth(), enabled = enoughSpace)
                 if (!enoughSpace) Text("Not enough free space.", color = colors.red, style = MaterialTheme.typography.bodySmall)
             }

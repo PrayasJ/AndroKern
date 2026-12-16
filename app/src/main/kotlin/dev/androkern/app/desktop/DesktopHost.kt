@@ -134,7 +134,7 @@ class DesktopHost : CompositorApi {
     private companion object {
         /** The library may exist without the Phase 3 entry points (an older build): probe them once. */
         val nativeAvailable: Boolean by lazy {
-            dev.androkern.app.CompositorBridge.load() && try { CompositorHost.nativeStats(0L); true } catch (_: UnsatisfiedLinkError) { false } catch (_: Throwable) { true }
+            dev.androkern.app.CompositorBridge.load() && try { CompositorHost.nativeStats(0L); true } catch (e: UnsatisfiedLinkError) { android.util.Log.w("AndroKern", "compositor entry points missing: ${e.message}"); false } catch (_: Throwable) { true }
         }
     }
 }

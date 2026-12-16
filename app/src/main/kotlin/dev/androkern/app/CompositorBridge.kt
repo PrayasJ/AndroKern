@@ -6,7 +6,7 @@ object CompositorBridge {
 
     fun load(): Boolean {
         loaded?.let { return it }
-        val ok = try { System.loadLibrary("androkern_compositor"); true } catch (_: UnsatisfiedLinkError) { false }
+        val ok = try { System.loadLibrary("androkern_compositor"); true } catch (e: UnsatisfiedLinkError) { android.util.Log.w("AndroKern", "compositor library did not load: ${e.message}"); false }
         loaded = ok
         return ok
     }

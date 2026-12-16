@@ -73,6 +73,21 @@ fun AndroKernTheme(dark: Boolean = true, controller: ThemeController? = null, co
         surfaceContainer = c.surf, surfaceContainerHigh = c.surf2, surfaceContainerLow = c.surf,
     )
     CompositionLocalProvider(LocalAk provides c, LocalThemeController provides (controller ?: LocalThemeController.current)) {
-        MaterialTheme(colorScheme = scheme, typography = AkType, shapes = AkShapes, content = content)
+        // Phones (compact width) get the whole UI a little smaller: sizes were tuned on a tablet and the design boards, and on a
+        // 360 dp wide screen they read as too large. One uniform factor keeps text, spacing and shapes in proportion.
+        val base = androidx.compose.ui.platform.LocalDensity.current
+        val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val factor = compactScale(widthDp)
+        val density = if (factor == 1f) base else androidx.compose.ui.unit.Density(base.density * factor, base.fontScale)
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides density) {
+            MaterialTheme(colorScheme = scheme, typography = AkType, shapes = AkShapes, content = content)
+        }
     }
+}
+
+/** UI size factor for a window width in dp: 0.88 on phones (under 420 dp), 1 on tablets, easing in between 420 and 600 dp. */
+fun compactScale(widthDp: Int): Float = when {
+    widthDp < 420 -> 0.88f
+    widthDp >= 600 -> 1f
+    else -> 0.88f + 0.12f * (widthDp - 420) / 180f
 }
