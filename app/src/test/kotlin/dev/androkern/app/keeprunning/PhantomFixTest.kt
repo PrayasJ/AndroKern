@@ -13,7 +13,7 @@ private class FakeShell(var max: String? = null, var mon: String? = null) : Shel
         val isDc = argv[0] == "device_config"
         return when (argv[1]) {
             "get" -> ShellResult(0, (if (isDc) max else mon) ?: "null").let { it.copy(output = it.output + "\n") }
-            "put" -> if (!isDc && failPutMonitor) ShellResult(1, "denied") else {
+            "put" -> if (!isDc && failPutMonitor && argv[4] == "false") ShellResult(1, "denied") else {
                 if (!ignorePuts) { if (isDc) max = argv[4] else mon = argv[4] }; ShellResult(0, "")
             }
             "delete" -> { if (isDc) max = null else mon = null; ShellResult(0, "") }

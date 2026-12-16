@@ -47,9 +47,12 @@ object ShizukuFixBridge {
         val a = Shizuku.OnBinderReceivedListener { onChange() }
         val b = Shizuku.OnBinderDeadListener { onChange() }
         val c = Shizuku.OnRequestPermissionResultListener { _, _ -> onChange() }
+        val remove: () -> Unit = {
+            runCatching { Shizuku.removeBinderReceivedListener(a); Shizuku.removeBinderDeadListener(b); Shizuku.removeRequestPermissionResultListener(c) }
+        }
         return try {
             Shizuku.addBinderReceivedListener(a); Shizuku.addBinderDeadListener(b); Shizuku.addRequestPermissionResultListener(c)
-            { runCatching { Shizuku.removeBinderReceivedListener(a); Shizuku.removeBinderDeadListener(b); Shizuku.removeRequestPermissionResultListener(c) } }
+            remove
         } catch (_: Throwable) { {} }
     }
 
