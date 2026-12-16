@@ -37,12 +37,13 @@ object Fixtures {
         put("firefox-esr", 6); put("socat", 8)
     }
 
-    /** Shipped file destinations by add-on version (v1 shipped no scripts; v9 is the current set). */
+    /** Shipped file destinations by add-on version (v1 shipped no scripts; v10 is the current set). */
     fun filesAt(version: Int, all: List<String>): List<String> = when {
         version < 2 -> emptyList()
         version < 6 -> all.filter { it.endsWith("androkern-session") || it.endsWith("androkern-gpu-env") }
         version < 8 -> all.filter { it.endsWith("androkern-session") || it.endsWith("androkern-gpu-env") || it.endsWith("androkern-firefox-env") }
-        version < 9 -> all.filter { !it.endsWith("androkern-audio") && !it.endsWith("androkern-sink.conf") }
+        version < 9 -> all.filter { !it.endsWith("androkern-audio") && !it.endsWith("androkern-sink.conf") && !it.endsWith("androkern-wp-access.conf") }
+        version < 10 -> all.filter { !it.endsWith("androkern-wp-access.conf") }
         else -> all
     }
 
@@ -144,8 +145,8 @@ object Fixtures {
     /** All eras the matrix runs. */
     fun all(): List<Fixture> = buildList {
         add(phase1); add(phase1CrashedOnce); add(schema0WithKeys); add(baseInstalled("zsh")); add(baseInstalled("bash")); add(installInterrupted)
-        for (v in 1..9) add(addonAt(v, recordsPackages = false))
-        for (v in 6..9) add(addonAt(v, recordsPackages = true))
+        for (v in 1..10) add(addonAt(v, recordsPackages = false))
+        for (v in 6..10) add(addonAt(v, recordsPackages = true))
         add(gpuInstalled)
     }
 

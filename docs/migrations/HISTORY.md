@@ -15,6 +15,7 @@ fails when the catalog's add-on version moves past the newest fixture.
 | Add-on v6-v7 | 1 | + `firefox-esr`, `androkern-firefox-env` |
 | Add-on v8 | 1 | + `socat`, `androkern-open` (link hand-off) |
 | Add-on v9 | 1 | + `androkern-audio`, `androkern-sink.conf` (audio); 43 packages |
+| Add-on v10 | 1 | `androkern-sink.conf` now also fixes PipeWire client access, + `androkern-wp-access.conf` (WirePlumber rule); same 43 packages |
 | Builds with the add-on repair feature | 1 | additionally `component.gui-xfce.packages` (sorted, comma separated) |
 | GPU component | 1 | `component.gpu-mesa=<version>`, `rootfs/opt/androkern-gpu/<ver>` |
 

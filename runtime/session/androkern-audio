@@ -19,6 +19,8 @@ PIDDIR="$XDG_RUNTIME_DIR/androkern-audio.pids"
 DAEMONS="pipewire wireplumber pipewire-pulse"
 SHIPPED_CONF="$(dirname "$0")/../share/androkern-sink.conf"
 USER_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/pipewire.conf.d/50-androkern-sink.conf"
+SHIPPED_WP_CONF="$(dirname "$0")/../share/androkern-wp-access.conf"
+USER_WP_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/wireplumber/wireplumber.conf.d/60-androkern-access.conf"
 PULSE_CLIENT_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pulse/client.conf"
 
 # Keeps the user's copy of the sink config current. A copy whose first line is not the "androkern-managed" marker has been
@@ -27,6 +29,10 @@ PULSE_CLIENT_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pulse/client.conf"
 install_config() {
     if [ -f "$SHIPPED_CONF" ] && { [ ! -e "$USER_CONF" ] || { head -n1 "$USER_CONF" | grep -q 'androkern-managed' && ! cmp -s "$SHIPPED_CONF" "$USER_CONF"; }; }; then
         mkdir -p "$(dirname "$USER_CONF")" && cp "$SHIPPED_CONF" "$USER_CONF.tmp" && mv "$USER_CONF.tmp" "$USER_CONF"
+    fi
+    # Same rule for the WirePlumber access drop-in (see the header of that file for why it is needed).
+    if [ -f "$SHIPPED_WP_CONF" ] && { [ ! -e "$USER_WP_CONF" ] || { head -n1 "$USER_WP_CONF" | grep -q 'androkern-managed' && ! cmp -s "$SHIPPED_WP_CONF" "$USER_WP_CONF"; }; }; then
+        mkdir -p "$(dirname "$USER_WP_CONF")" && cp "$SHIPPED_WP_CONF" "$USER_WP_CONF.tmp" && mv "$USER_WP_CONF.tmp" "$USER_WP_CONF"
     fi
     if [ ! -e "$PULSE_CLIENT_CONF" ]; then
         mkdir -p "$(dirname "$PULSE_CLIENT_CONF")"
