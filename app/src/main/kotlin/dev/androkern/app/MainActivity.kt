@@ -66,6 +66,19 @@ class MainActivity : ComponentActivity() {
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         val sub = dev.androkern.installer.DebugRoot.resolve(debuggable, intent.getStringExtra("root"))
         startup = if (sub != null) Startup(this, java.io.File(filesDir, sub)) else Startup(this)
+        // Existing Debian installs get ssh and a working sudo account. Home files are not touched.
+        Thread({
+            runCatching {
+                val catalog = dev.androkern.installer.catalog.Catalog { assets.open("catalog/$it").bufferedReader().readText() }
+                dev.androkern.installer.InstallRunner(
+                    startup.layout, dev.androkern.installer.StateStore(startup.layout),
+                    dev.androkern.installer.Journal(java.io.File(startup.layout.state, "journal.log")),
+                    dev.androkern.installer.InstallPlan(catalog.debian, catalog.zsh, catalog.bash, catalog.fonts),
+                    java.io.File(applicationInfo.nativeLibraryDir), dev.androkern.installer.exec.ProcessRunner(),
+                    dev.androkern.installer.net.Downloader(),
+                ).repairBase { android.util.Log.i("AndroKern", it.take(200)) }
+            }.onFailure { startup.log.w("repair", it.message ?: it.javaClass.simpleName) }
+        }, "base-repair").start()
         val themeCtl = dev.androkern.app.ui.ThemeController(startup.layout)
         dev.androkern.app.setup.look.LookAdapter.register()
         // Apply the (off by default) link hand-off setting to the guest and start/stop its listener.

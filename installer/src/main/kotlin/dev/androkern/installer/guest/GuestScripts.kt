@@ -37,20 +37,100 @@ object GuestScripts {
             "apt-get autoremove --purge -y\napt-get clean\n"
     }
 
-    /** Creates the account. Reads the password from stdin (first line). Home is a bind mount from outside the rootfs, so no -m. */
-    fun createUser(username: String, shell: LoginShell, homeRoot: String = "/home"): String {
+    /**
+     * Creates the account, or finishes one that already exists. Reads the password from stdin (first line).
+     * Home is a bind mount from outside the rootfs, so no -m. An existing account is added to `sudo` and given a
+     * named sudoers rule: skipping `useradd` used to leave a leftover user outside sudoers, and then the setup
+     * password was rejected.
+     */
+    fun createUser(username: String, shell: LoginShell, homeRoot: String = "/home", sudoersDir: String = "/etc/sudoers.d"): String {
         require(Accounts.validateUsername(username) == null) { "invalid username" }
+        requireSudoersDir(sudoersDir)
         return """
             set -eu
             IFS= read -r PW
-            id -u $username >/dev/null 2>&1 || useradd -M -d $homeRoot/$username -s ${shell.guestPath} -G sudo $username
+            ${accountLocks()}
+            if ! id -u $username >/dev/null 2>&1; then
+              useradd -M -d $homeRoot/$username -s ${shell.guestPath} -G sudo $username
+            fi
+            usermod -aG sudo $username
             printf '%s:%s\n' ${q(username)} "${'$'}PW" | chpasswd
             unset PW
+            ${sudoAccess(username, sudoersDir)}
             mkdir -p $homeRoot/$username
             if [ -z "${'$'}(ls -A $homeRoot/$username)" ]; then cp -rT /etc/skel $homeRoot/$username; fi
             chown -R $username:$username $homeRoot/$username
             """.trimIndent() + "\n"
     }
+
+    /**
+     * Restores sudo for an account that is already installed. Does not change the password or the home directory.
+     * Used when a newer app opens an existing Debian install.
+     */
+    fun repairAccount(username: String, sudoersDir: String = "/etc/sudoers.d"): String {
+        require(Accounts.validateUsername(username) == null) { "invalid username" }
+        requireSudoersDir(sudoersDir)
+        return """
+            set -eu
+            ${accountLocks()}
+            id -u $username >/dev/null
+            usermod -aG sudo $username
+            ${sudoAccess(username, sudoersDir)}
+            """.trimIndent() + "\n"
+    }
+
+    /** Clears leftover account locks and restores sudo's setuid bit after packages are installed. */
+    fun prepareSudo(sudoersDir: String = "/etc/sudoers.d"): String {
+        requireSudoersDir(sudoersDir)
+        return """
+        set -eu
+        ${accountLocks()}
+        ${sudoFiles(sudoersDir)}
+        """.trimIndent() + "\n"
+    }
+
+    private fun requireSudoersDir(dir: String) {
+        require(Regex("^/[A-Za-z0-9._/-]+$").matches(dir) && ".." !in dir) { "bad sudoers directory" }
+    }
+
+    /**
+     * proot `--link2symlink` can leave the account lock files in /etc behind after `useradd` or `chpasswd`. The next account change then
+     * fails with "cannot lock /etc/group". These files are only locks: removing a leftover does not change accounts.
+     */
+    private fun accountLocks(): String =
+        "rm -f /etc/passwd.lock /etc/shadow.lock /etc/group.lock /etc/gshadow.lock /etc/subuid.lock /etc/subgid.lock"
+
+    private fun sudoFiles(sudoersDir: String): String = """
+        if [ -e /usr/bin/sudo ]; then
+          chown 0:0 /usr/bin/sudo 2>/dev/null || true
+          chmod 4755 /usr/bin/sudo
+        fi
+        if [ -e /usr/bin/sudoedit ]; then chmod 4755 /usr/bin/sudoedit 2>/dev/null || true; fi
+        if [ -e /etc/sudoers ]; then
+          chown 0:0 /etc/sudoers 2>/dev/null || true
+          chmod 440 /etc/sudoers
+        fi
+        mkdir -p $sudoersDir
+        chmod 755 $sudoersDir
+        if [ -e /usr/sbin/unix_chkpwd ]; then
+          chown 0:42 /usr/sbin/unix_chkpwd 2>/dev/null || chown 0:0 /usr/sbin/unix_chkpwd 2>/dev/null || true
+          chmod 2755 /usr/sbin/unix_chkpwd 2>/dev/null || true
+        fi
+        """.trimIndent()
+
+    /**
+     * Named sudoers rule plus membership in group `sudo`. The named rule still matches when proot's group lookup
+     * does not, which is the "not in the sudoers file" failure. `!use_pty` keeps sudo usable without a real pty.
+     */
+    private fun sudoAccess(username: String, sudoersDir: String): String = """
+        ${sudoFiles(sudoersDir)}
+        umask 077
+        printf '%s\n' 'Defaults !use_pty' '$username ALL=(ALL:ALL) ALL' > $sudoersDir/androkern
+        chown 0:0 $sudoersDir/androkern 2>/dev/null || true
+        chmod 440 $sudoersDir/androkern
+        visudo -cf $sudoersDir/androkern
+        case " ${'$'}(id -nG $username) " in *" sudo "*) ;; *) echo '$username is not in the sudo group' >&2; exit 1 ;; esac
+        """.trimIndent()
 
     /**
      * Installs Oh My Zsh, plugins and Powerlevel10k for the invoking user, pinned to catalog commits and verified

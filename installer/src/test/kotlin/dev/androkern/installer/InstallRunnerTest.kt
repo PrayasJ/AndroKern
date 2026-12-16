@@ -61,6 +61,10 @@ class InstallRunnerTest {
         assertEquals(listOf("PREFLIGHT", "DOWNLOAD", "EXTRACT", "CONFIGURE", "PACKAGES", "ACCOUNT", "SHELL", "FINALIZE"), e.events)
         assertEquals("done", e.store.load().get("install.base"))
         assertEquals(catalog.debian.version, e.store.load().get("component.debian"))
+        assertTrue("openssh-client" in catalog.debian.packages)
+        assertTrue(e.runner.commands.any { c -> c.argv.any { "openssh-client" in it && "apt-get install" in it } })
+        assertTrue(e.runner.commands.any { c -> c.argv.any { "usermod -aG sudo alice" in it } })
+        assertEquals((catalog.debian.packages + catalog.zsh.packages).distinct().sorted().joinToString(","), e.store.load().get("component.debian.packages"))
         assertTrue(File(e.layout.rootfs, "usr/bin/bash").exists())
         assertTrue(File(e.layout.rootfs, "etc/resolv.conf").readText().contains("nameserver"))
         assertTrue(File(e.layout.rootfs, "usr/local/share/fonts/meslo-lgs-nf/MesloLGS NF Regular.ttf").exists())
@@ -140,6 +144,28 @@ class InstallRunnerTest {
     @Test fun existingHomeIsNeverTouchedByTheInstall() {
         val e = Env(catalog); File(e.layout.home, "alice").mkdirs(); File(e.layout.home, "alice/notes.txt").writeText("keep")
         e.runner().run(req())
+        assertEquals("keep", File(e.layout.home, "alice/notes.txt").readText())
+    }
+
+    @Test fun repairInstallsMissingBasePackagesAndKeepsTheHome() {
+        val e = Env(catalog); e.runner().run(req(LoginShell.BASH))
+        File(e.layout.home, "alice/notes.txt").writeText("keep")
+        e.store.update { it.with("component.debian.packages", null) }
+        val before = e.runner.commands.size
+        e.runner().repairBase()
+        val scripts = e.runner.commands.drop(before).map { it.argv.last() }
+        assertTrue(scripts.any { "apt-get install" in it && "openssh-client" in it && "sudo" in it }, scripts.joinToString("\n---\n"))
+        assertTrue(scripts.any { "usermod -aG sudo alice" in it && "chpasswd" !in it })
+        assertEquals("keep", File(e.layout.home, "alice/notes.txt").readText())
+        assertTrue("openssh-client" in e.store.load().get("component.debian.packages")!!)
+
+        File(e.layout.rootfs, "usr/bin/ssh").writeText("ssh")
+        File(e.layout.rootfs, "usr/bin/sudo").writeText("sudo")
+        val again = e.runner.commands.size
+        e.runner().repairBase()
+        val second = e.runner.commands.drop(again).map { it.argv.last() }
+        assertTrue(second.none { "apt-get install" in it }, second.joinToString())
+        assertTrue(second.any { "usermod -aG sudo alice" in it })
         assertEquals("keep", File(e.layout.home, "alice/notes.txt").readText())
     }
 

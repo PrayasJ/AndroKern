@@ -30,6 +30,8 @@ The 0.1.1 changelog still says the new screens, loaders and app installs were no
 
 ## Open problems
 
+- Guest `ssh` and sudo: the base catalog now installs `openssh-client`, account setup adds the user to group `sudo` and writes `/etc/sudoers.d/androkern`, and a finished install is repaired on the next app start without touching `home/`. Host tests cover the scripts. The tablet was not connected while this was written, so `sudo` with the setup password still needs a device check on the real guest. Do not uninstall the app to apply this.
+
 - Look Studio has not applied a real option on the tablet. Needs a device pass: fetch and cancel, live GTK/panel/wallpaper/chrome, `xfsettingsd` on Xwayland, keyfile inotify under proot, Papirus/Bibata/Nordic end to end, doctor leftover check, desktop restart from the "Restart apps" banner.
 - Exact size quotes (`apt-get -s` per card) are off; cards show catalog sizes.
 - libadwaita accent, touch CSS for installed skins, and non-GTK apps need an app restart. The banner restarts the whole desktop session.

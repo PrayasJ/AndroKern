@@ -18,6 +18,7 @@ class CatalogTest {
 
     @Test fun shippedCatalogParsesAndIsConsistent() {
         assertEquals("debian", catalog.debian.id)
+        assertTrue("sudo" in catalog.debian.packages && "openssh-client" in catalog.debian.packages)
         assertTrue(catalog.debian.rootfsUrl.startsWith("https://"))
         assertEquals(64, catalog.debian.rootfsSha256.length)
         assertEquals("gui-xfce", catalog.guiXfce.id)

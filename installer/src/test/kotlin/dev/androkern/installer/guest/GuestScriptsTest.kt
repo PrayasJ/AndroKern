@@ -35,6 +35,7 @@ class GuestScriptsTest {
     @Test fun generatedScriptsAreSyntacticallyValidBash() {
         val scripts = listOf(
             GuestScripts.aptInstall(listOf("git", "curl")), GuestScripts.createUser("alice", LoginShell.ZSH),
+            GuestScripts.prepareSudo(), GuestScripts.repairAccount("alice"),
             GuestScripts.zshSetup(catalog.zsh), GuestScripts.zshSetup(catalog.zsh, overwriteExisting = true),
         )
         for (s in scripts) { val r = runner.run(Command(listOf("/bin/bash", "-n", "-c", s)), null, 10); assertTrue(r.ok, r.output + "\n---\n" + s) }
@@ -52,10 +53,18 @@ class GuestScriptsTest {
     }
 
     @Test fun passwordGoesToChpasswdOnStdinAndNeverIntoArgvOrTheScript() {
-        val bin = stubDir(mapOf("useradd" to "echo \"useradd \$*\" >> \"\$LOG\"", "chpasswd" to "cat >> \"\$LOG.pw\"", "chown" to "echo \"chown \$*\" >> \"\$LOG\"", "cp" to "true"))
-        val log = File(tempRoot(), "log"); val homeRoot = tempRoot().path
+        val bin = stubDir(mapOf(
+            "useradd" to "echo \"useradd \$*\" >> \"\$LOG\"",
+            "usermod" to "echo \"usermod \$*\" >> \"\$LOG\"",
+            "chpasswd" to "cat >> \"\$LOG.pw\"",
+            "chown" to "echo \"chown \$*\" >> \"\$LOG\"",
+            "chmod" to "true", "visudo" to "true", "cp" to "true",
+            // The account does not exist until useradd has run (it logs itself), so `id -u` must fail first.
+            "id" to "case \"\$*\" in *-nG*) echo 'alice sudo' ;; *) grep -q '^useradd' \"\$LOG\" 2>/dev/null ;; esac",
+        ))
+        val log = File(tempRoot(), "log"); val homeRoot = tempRoot().path; val sudoers = tempRoot().path
         val secret = "S3cr3t'\"\$x pass"
-        val script = GuestScripts.createUser("alice", LoginShell.ZSH, homeRoot)
+        val script = GuestScripts.createUser("alice", LoginShell.ZSH, homeRoot, sudoers)
         assertFalse(script.contains("S3cr3t"))
         val r = bash(script, mapOf("PATH" to "${bin.path}:/usr/bin:/bin", "LOG" to log.path), secret + "\n")
         assertTrue(r.ok, r.output)
@@ -63,7 +72,35 @@ class GuestScriptsTest {
         val argvLog = log.readText()
         assertFalse(argvLog.contains("S3cr3t"), "password must not appear in any command line")
         assertTrue(argvLog.contains("useradd -M -d $homeRoot/alice -s /usr/bin/zsh -G sudo alice"), argvLog)
+        assertTrue(argvLog.contains("usermod -aG sudo alice"), argvLog)
         assertTrue(File(homeRoot, "alice").isDirectory)
+        assertTrue(script.contains("alice ALL=(ALL:ALL) ALL"))
+        assertFalse(script.contains("S3cr3t"))
+        assertTrue(File(sudoers, "androkern").readText().contains("alice ALL=(ALL:ALL) ALL"))
+    }
+
+    @Test fun anExistingAccountIsAddedToSudoWithoutCreatingItAgain() {
+        val bin = stubDir(mapOf(
+            "useradd" to "echo useradd >> \"\$LOG\"; exit 1",
+            "usermod" to "echo \"usermod \$*\" >> \"\$LOG\"",
+            "chpasswd" to "cat >/dev/null",
+            "chown" to "true", "chmod" to "true", "visudo" to "true", "cp" to "true",
+            "id" to "case \"\$*\" in *-nG*) echo 'alice sudo' ;; *) exit 0 ;; esac",
+        ))
+        val log = File(tempRoot(), "log"); val homeRoot = tempRoot().path
+        val r = bash(GuestScripts.createUser("alice", LoginShell.BASH, homeRoot, tempRoot().path), mapOf("PATH" to "${bin.path}:/usr/bin:/bin", "LOG" to log.path), "pw\n")
+        assertTrue(r.ok, r.output)
+        assertFalse(log.readText().contains("useradd"), log.readText())
+        assertTrue(log.readText().contains("usermod -aG sudo alice"), log.readText())
+    }
+
+    @Test fun repairAccountDoesNotReadOrRewriteThePassword() {
+        val script = GuestScripts.repairAccount("alice")
+        assertFalse(script.contains("chpasswd"))
+        assertFalse(script.contains("read -r PW"))
+        assertTrue(script.contains("usermod -aG sudo alice"))
+        assertTrue(script.contains("/etc/group.lock"))
+        assertFailsWith<IllegalArgumentException> { GuestScripts.repairAccount("a; reboot") }
     }
 
     private fun gitStub() = stubDir(mapOf("git" to """

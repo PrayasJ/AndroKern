@@ -51,7 +51,7 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
     private val registry = ProcessRegistry(layout)
     private val procs = ProcFsTable()
     private val core = StartupCore(layout, store, journal,
-        extraChecks = { androidChecks() + filesChecks() + lookChecks() + SafetyChecks.all(layout, store, registry, procs, android.os.Process.myPid(), sessionActive = ::sessionActive) },
+        extraChecks = { androidChecks() + filesChecks() + lookChecks() + guestAccountCheck() + SafetyChecks.all(layout, store, registry, procs, android.os.Process.myPid(), sessionActive = ::sessionActive) },
         log = { level, tag, msg -> when (level) { 'E' -> log.e(tag, msg); 'W' -> log.w(tag, msg); else -> log.i(tag, msg) } },
         recover = {
             // A guest that outlived the app (killed, crashed) keeps its sockets and audio pipe busy: stop what is ours and
@@ -94,6 +94,33 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
     }
 
     fun leaveSafeMode() = core.leaveSafeMode()
+
+    /** `guest-account`: ssh, sudo, and sudoers for the Linux user. Read-only; the repair itself runs after startup. */
+    private fun guestAccountCheck(): List<Check> = listOf(Check {
+        val s = runCatching { store.load() }.getOrNull() ?: return@Check CheckResult("guest-account", Status.OK, "no Debian account yet")
+        if (s.get("install.base") != "done") return@Check CheckResult("guest-account", Status.OK, "Debian is not installed yet")
+        val problems = ArrayList<String>()
+        if (!File(layout.rootfs, "usr/bin/ssh").isFile) problems += "ssh is not installed"
+        if (!File(layout.rootfs, "usr/bin/sudo").isFile) problems += "sudo is not installed"
+        val user = s.get("account.user")
+        if (user != null && !inSudoGroup(user)) problems += "$user is not in the sudo group"
+        if (!File(layout.rootfs, "etc/sudoers.d/androkern").isFile) problems += "the account is not listed in sudoers"
+        if (problems.isEmpty()) CheckResult("guest-account", Status.OK, "ssh is installed and the account can use sudo")
+        else CheckResult("guest-account", Status.WARN, problems.joinToString("; ") + "; the next start repairs this and keeps your files")
+    })
+
+    private fun inSudoGroup(user: String): Boolean {
+        val group = File(layout.rootfs, "etc/group").takeIf { it.isFile }?.readLines().orEmpty()
+        val sudo = group.firstOrNull { it.startsWith("sudo:") } ?: return false
+        val parts = sudo.split(':')
+        if (parts.size >= 4 && user in parts[3].split(',')) return true
+        val gid = parts.getOrNull(2) ?: return false
+        val passwd = File(layout.rootfs, "etc/passwd").takeIf { it.isFile }?.readLines().orEmpty()
+        return passwd.any { line ->
+            val p = line.split(':')
+            p.size >= 4 && p[0] == user && p[3] == gid
+        }
+    }
 
     /** `look-cache`: leftovers of Look Studio downloads. Quietly fine before there is a desktop (the engine needs an account). */
     private fun lookChecks(): List<Check> = listOf(Check {

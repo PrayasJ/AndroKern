@@ -131,7 +131,7 @@ The design goal is a Linux machine that lives on a phone or tablet: install once
 ### 🛠️ Setup and first run
 
 - Welcome step for notifications, battery, and free space, so long installs can finish.
-- Account form: username, password used for `sudo` (never saved or logged), and a shell choice.
+- Account form: username, password used for `sudo` (never saved or logged), and a shell choice. The account can use `sudo`, and the base install includes `ssh`.
 - **zsh** is the default, with Oh My Zsh, plugins, autosuggestions and the Powerlevel10k theme. **bash** is the plain Debian default.
 - Resumable, checksum-verified downloads. Leaving the app pauses the install; opening it again continues from the last finished stage.
 - Clear failure screens for no space, no network, a cancelled install, safe mode, and data from a newer app version.

@@ -8,6 +8,13 @@ that may update directly to that release; see docs/RELEASING.md.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-17
+
+SSH and sudo fixes for the Debian terminal.
+
+- The Debian base now installs the OpenSSH client, so `ssh` is available in the terminal.
+- The Linux account is added to the sudo group and to sudoers. An account that already existed is repaired the same way, leftover account lock files are cleared, and `sudo` accepts the password chosen at setup. An existing install is repaired on the next start. Your home folder is kept.
+
 ## [0.1.2] - 2026-12-16
 
 Look Studio: restyle the desktop option by option, with downloads only when you pick a look.

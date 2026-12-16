@@ -51,6 +51,12 @@ class InstallEndToEndTest {
         android.util.Log.i("E2E", id.output)
         assertTrue(id.output, id.ok && id.output.contains("sudo") && id.output.contains(shell.guestPath))
         assertTrue("password hashed: ${id.output}", id.output.contains("\$y\$") || id.output.contains("\$6\$"))
+        val tools = asRoot("command -v ssh; command -v sudo; test -f /etc/sudoers.d/androkern && echo sudoers-ok")
+        assertTrue(tools.output, tools.ok && tools.output.contains("/usr/bin/ssh") && tools.output.contains("sudoers-ok"))
+        val sudoOk = asAlice("printf '%s\\n' 'correct horse 42' | sudo -S -p '' id")
+        assertTrue(sudoOk.output, sudoOk.ok && sudoOk.output.contains("uid=0"))
+        val sudoBad = asAlice("printf '%s\\n' wrong | sudo -S -p '' id")
+        assertTrue(sudoBad.output, !sudoBad.ok)
 
         val whoami = asAlice("whoami; echo HOME=\$HOME; echo SHELL=\$SHELL; ls -d \$HOME")
         assertTrue(whoami.output, whoami.ok && whoami.output.contains("alice") && whoami.output.contains("HOME=/home/alice"))

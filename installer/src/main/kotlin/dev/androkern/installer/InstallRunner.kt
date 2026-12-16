@@ -144,9 +144,47 @@ class InstallRunner(
         if (!r.ok) throw IOExceptionWithOutput("guest command exited ${r.exitCode}", r.output)
     }
 
+    private fun wantedPackages(shell: LoginShell): List<String> {
+        val extra = if (shell == LoginShell.ZSH) plan.zsh.packages else plan.bash.packages
+        return (plan.distro.packages + extra).distinct()
+    }
+
     private fun packages(req: InstallRequest) {
-        val extra = if (req.shell == LoginShell.ZSH) plan.zsh.packages else plan.bash.packages
-        guestRoot(GuestScripts.aptInstall((plan.distro.packages + extra).distinct()), stage = InstallStage.PACKAGES)
+        guestRoot(GuestScripts.aptInstall(wantedPackages(req.shell)), stage = InstallStage.PACKAGES)
+        guestRoot(GuestScripts.prepareSudo(), stage = InstallStage.PACKAGES)
+    }
+
+    /**
+     * Brings a finished base install up to the current catalog: missing packages (including `ssh`) are installed, and the
+     * account is put back in sudoers. The password and `home/` are left alone. Safe to call on every start; a matching
+     * package record and the guest files already in place skip apt.
+     */
+    fun repairBase(onLine: (String) -> Unit = {}) {
+        if (!isInstalled) return
+        store.requireWritable()
+        val state = store.load()
+        val user = state.get("account.user") ?: return
+        if (dev.androkern.installer.guest.Accounts.validateUsername(user) != null) return
+        val shell = if (state.get("account.shell") == "bash") LoginShell.BASH else LoginShell.ZSH
+        val wanted = wantedPackages(shell)
+        val recorded = state.get("component.debian.packages")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+        val missingBinary = !File(layout.rootfs, "usr/bin/ssh").isFile || !File(layout.rootfs, "usr/bin/sudo").isFile
+        val needApt = recorded == null || wanted.any { it !in recorded } || missingBinary
+        val op = "install-repair-${System.currentTimeMillis()}"
+        journal.begin(op, "repair base: ${if (needApt) "packages " else ""}account")
+        try {
+            if (needApt) {
+                val r = runner.run(Proot.asRoot(proot, listOf("/bin/bash", "-c", GuestScripts.aptInstall(wanted))), null, 1800, onLine)
+                if (!r.ok) throw IOExceptionWithOutput("guest command exited ${r.exitCode}", r.output)
+            }
+            val repaired = runner.run(Proot.asRoot(proot, listOf("/bin/bash", "-c", GuestScripts.repairAccount(user))), null, 300, onLine)
+            if (!repaired.ok) throw IOExceptionWithOutput("guest command exited ${repaired.exitCode}", repaired.output)
+            store.update { it.with("component.debian.packages", wanted.sorted().joinToString(",")) }
+            journal.commit(op)
+        } catch (t: Throwable) {
+            journal.abort(op, t.message ?: t.javaClass.simpleName)
+            throw t
+        }
     }
 
     /**
@@ -185,6 +223,11 @@ class InstallRunner(
     }
 
     private fun finalizeInstall() {
-        store.update { it.with("component.${plan.distro.id}", plan.distro.version).with("install.base", "done") }
+        val shell = if (store.load().get("account.shell") == "bash") LoginShell.BASH else LoginShell.ZSH
+        store.update {
+            it.with("component.${plan.distro.id}", plan.distro.version)
+                .with("component.debian.packages", wantedPackages(shell).sorted().joinToString(","))
+                .with("install.base", "done")
+        }
     }
 }
