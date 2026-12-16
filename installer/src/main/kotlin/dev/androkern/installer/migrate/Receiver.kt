@@ -53,6 +53,7 @@ class ReceiverSession(
     init { loadedFromDisk = meta.isFile }
 
     val words: List<String>? get() = est?.let { Words.derive(it.key, PairCrypto.wordCount(target.mode)) }
+    val resumable: Boolean get() = accepted
     val peerInfo: DeviceInfo? get() = est?.peer
 
     /** The user accepts or declines what the sender announced. */

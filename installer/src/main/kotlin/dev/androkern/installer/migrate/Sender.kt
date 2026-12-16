@@ -26,6 +26,8 @@ class SenderSession(
     @Volatile private var lastSentPause = false
 
     val words: List<String>? get() = est?.let { Words.derive(it.key, PairCrypto.wordCount(it.mode)) }
+    /** True once the receiver accepted: from then on a dropped connection can be resumed instead of paired again. */
+    val resumable: Boolean get() = started
     val peerInfo: DeviceInfo? get() = est?.peer
     val compat: Compat.Ok? get() = est?.compat
 

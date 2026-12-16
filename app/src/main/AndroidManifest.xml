@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Moving to another device: local network transfer that keeps Wi-Fi and the CPU awake (docs/PHASE7C-MIGRATE.md). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Optional "All files access" (Settings > Files): the user must grant it in Android's settings; off by default. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <application
@@ -42,6 +47,7 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Graphical Linux desktop session (compositor and guest processes) the user started" />
         </service>
+        <service android:name=".migrate.MigrateService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Linux home and the shared folder in Android's Files app. Only the system document UI (MANAGE_DOCUMENTS) can call it;
              other apps reach single documents or folders through the user's picker grants. See docs/PHASE6-FILES.md. -->
         <provider

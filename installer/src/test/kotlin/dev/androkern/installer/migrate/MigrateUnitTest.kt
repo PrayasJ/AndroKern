@@ -222,3 +222,11 @@ class MigrateUnitTest {
         assertFalse(File(root, "a2.before-restore").exists())
     }
 }
+
+class PackageListTest {
+    @Test fun listsOnlyManuallyInstalledPackages() {
+        val status = "Package: bash\nStatus: install ok installed\nVersion: 5\n\nPackage: libc6\nStatus: install ok installed\n\nPackage: gone\nStatus: deinstall ok config-files\n\nPackage: zsh\nStatus: install ok installed\n"
+        val ext = "Package: libc6\nAuto-Installed: 1\n\nPackage: bash\nAuto-Installed: 0\n"
+        assertEquals("bash\tinstall\nzsh\tinstall\n", PackageList.fromDpkg(status, ext))
+    }
+}

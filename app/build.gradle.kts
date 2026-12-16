@@ -46,6 +46,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // QR code generation for device-to-device pairing (Apache-2.0, pure Java, no Android dependencies).
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 val stageCatalog = tasks.register<Sync>("stageCatalog") {
