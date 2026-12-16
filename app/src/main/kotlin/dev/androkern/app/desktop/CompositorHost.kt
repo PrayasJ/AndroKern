@@ -27,6 +27,8 @@ object CompositorHost {
         deleteBeforeBytes: Int, deleteAfterBytes: Int, deleteBeforeChars: Int, deleteAfterChars: Int,
     )
     @JvmStatic external fun nativeStats(h: Long): String
+    /** True when a touch at this physical position starts on a window title bar or resize grip (inner window manager). */
+    @JvmStatic external fun nativeGripAt(h: Long, x: Float, y: Float): Boolean
 
     // Phase 5 (inner window manager). Separate from the entry points above on purpose.
     /** [windowMode]: 0 fullscreen, 1 split-screen, 2 freeform, 3 picture-in-picture. [posture]: 0 flat, 1 tabletop, 2 book. Hinge in window px (all 0 = none). */

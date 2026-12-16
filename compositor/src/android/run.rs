@@ -57,6 +57,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let xkb_root = PathBuf::from(socket_dir).join("../../usr/share/X11/xkb");
     let mut state = State::new(&dh, INITIAL_SIZE, 160, 60.0, xkb_root.to_str());
     state.stats = shared.stats.clone();
+    state.grips = shared.grips.clone();
     let wm_inner = wm_inner_from_env();
     state.set_wm_inner(wm_inner);
     state.ime_sink = Some(Box::new(crate::jni_api::publish_ime));

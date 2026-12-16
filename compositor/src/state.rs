@@ -130,6 +130,8 @@ pub struct State {
     pub ime_sink: Option<Box<dyn FnMut(crate::ime::ImeState)>>,
     /// What the client asked the pointer to look like (`wl_pointer.set_cursor`); drawn by the inner window manager.
     pub cursor: CursorImageStatus,
+    /// Touch-grab zones (x0, y0, x1, y1 in physical px) for the Android gesture layer, see `publish_grips`.
+    pub grips: Arc<Mutex<Vec<[i32; 4]>>>,
 }
 
 /// 1/120 steps, the granularity wp_fractional_scale uses.
@@ -206,6 +208,7 @@ impl State {
             text_inputs: Default::default(),
             ime_sink: None,
             cursor: CursorImageStatus::default_named(),
+            grips: Arc::new(Mutex::new(Vec::new())),
         };
         s.set_output(size_px, dpi, refresh_hz);
         s

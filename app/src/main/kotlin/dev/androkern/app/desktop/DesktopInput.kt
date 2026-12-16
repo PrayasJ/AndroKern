@@ -27,6 +27,7 @@ class DesktopInput(private val host: DesktopHost, private val view: View, densit
         scrollPxPerNotch = 15f * dev.androkern.app.setup.DesktopScale.auto(densityDpi).toFloat(),
         pinchPxPerNotch = 40f * densityDpi / 160f,
     )))
+    init { router.recognizer.grabAt = { x, y -> host.gripAt(x, y) } }
     private val pointer = PointerTracker()
     private val keys = KeyForwarder()
     private val detector = InputModeDetector()

@@ -465,6 +465,30 @@ pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStats
     })
 }
 
+/// Whether a touch at this physical position starts on a title bar or resize grip of an inner-WM window.
+#[no_mangle]
+pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeGripAt(
+    _env: JNIEnv,
+    _class: JClass,
+    h: jlong,
+    x: jni::sys::jfloat,
+    y: jni::sys::jfloat,
+) -> jni::sys::jboolean {
+    guard("nativeGripAt", 0, || {
+        let hit = table().get(h as u64).is_some_and(|s| {
+            s.grips
+                .lock()
+                .map(|g| {
+                    g.iter().any(|r| {
+                        x >= r[0] as f32 && x < r[2] as f32 && y >= r[1] as f32 && y < r[3] as f32
+                    })
+                })
+                .unwrap_or(false)
+        });
+        hit as jni::sys::jboolean
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_dev_androkern_app_desktop_CompositorHost_nativeStop(
     _env: JNIEnv,

@@ -53,6 +53,8 @@ pub const ACTION_CLOSE: i32 = 1;
 pub const ACTION_MINIMIZE: i32 = 2;
 pub const ACTION_MAXIMIZE: i32 = 3;
 pub const ACTION_NEXT: i32 = 4;
+/// Snap the focused window: left half, right half, back.
+pub const ACTION_SNAP: i32 = 5;
 
 /// Window state changes a client asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +159,7 @@ pub struct Inner {
     pub deadline: Option<u64>,
     /// Last pointer position (logical), for button events that carry none.
     pub pointer: Point<f64, Logical>,
+    pub dtap: crate::wm::DoubleTap,
     /// Log lines worth keeping for "decision logging".
     pub last_decision: String,
 }
@@ -186,6 +189,7 @@ impl Inner {
             layer_focus: None,
             deadline: None,
             pointer: (0.0, 0.0).into(),
+            dtap: Default::default(),
             last_decision: String::new(),
         }
     }
@@ -454,6 +458,35 @@ impl State {
         .min();
         if self.inner.deadline.is_some_and(|d| d <= now) {
             self.dirty = true;
+        }
+        self.publish_grips();
+    }
+
+    /// Shares where a touch should go straight to the window manager (title bars, resize grips) with the Android
+    /// gesture layer: physical px, empty while the switcher is open.
+    fn publish_grips(&mut self) {
+        let zones: Vec<[i32; 4]> = if self.inner.switcher {
+            Vec::new()
+        } else {
+            let s = self.scale;
+            self.inner
+                .wm
+                .grab_zones()
+                .into_iter()
+                .map(|r| {
+                    [
+                        (r.x as f64 * s).floor() as i32,
+                        (r.y as f64 * s).floor() as i32,
+                        (r.right() as f64 * s).ceil() as i32,
+                        (r.bottom() as f64 * s).ceil() as i32,
+                    ]
+                })
+                .collect()
+        };
+        if let Ok(mut g) = self.grips.lock() {
+            if *g != zones {
+                *g = zones;
+            }
         }
     }
 
@@ -971,6 +1004,11 @@ impl State {
                     self.inner.wm.toggle_maximize(id);
                 }
             }
+            ACTION_SNAP => {
+                if let Some(id) = focused {
+                    self.inner.wm.cycle_snap(id);
+                }
+            }
             ACTION_NEXT => {
                 // Bring the least recently used visible window up: Alt+Tab.
                 if let Some(id) = self
@@ -1355,12 +1393,23 @@ impl State {
                     self.inner.wm.toggle_maximize(win);
                     self.inner.fingers.insert(id, Owner::Chrome);
                 }
+                Hit::Snap(win) => {
+                    self.inner.wm.focus(win);
+                    self.inner.wm.cycle_snap(win);
+                    self.inner_refocus();
+                    self.inner.fingers.insert(id, Owner::Chrome);
+                }
                 Hit::Title(win) => {
                     self.dismiss_popups(None);
                     self.inner.wm.focus(win);
                     self.inner.layer_focus = None;
                     self.inner_refocus();
-                    self.inner.wm.begin_move(win, p.x, p.y);
+                    if self.inner.dtap.press(win, now, p.x, p.y) {
+                        // Double tap on the title bar: maximize or restore.
+                        self.inner.wm.toggle_maximize(win);
+                    } else {
+                        self.inner.wm.begin_move(win, p.x, p.y);
+                    }
                     self.inner.fingers.insert(id, Owner::Chrome);
                 }
                 Hit::Resize(win, e) => {
