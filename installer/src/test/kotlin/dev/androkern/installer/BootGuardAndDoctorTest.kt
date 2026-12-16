@@ -32,7 +32,7 @@ class BootGuardAndDoctorTest {
         runner.run()
         val r = Doctor(CoreChecks.all(l, s, j, runner.supportedSchema, minFreeBytes = 1)).run()
         assertTrue(r.healthy, r.toText())
-        assertEquals(Status.WARN, r.results.first { it.name == "runtime" }.status)
+        assertEquals(Status.OK, r.results.first { it.name == "runtime" }.status)
     }
 
     @Test fun doctorReportsInterruptedOperationsMissingLayersAndNewerState() {

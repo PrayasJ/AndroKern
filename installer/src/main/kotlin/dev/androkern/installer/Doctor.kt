@@ -67,7 +67,7 @@ object CoreChecks {
         Check {
             val v = layout.currentRuntimeVersion()
             if (v != null) CheckResult("runtime", Status.OK, "current runtime $v")
-            else CheckResult("runtime", Status.WARN, "no runtime installed yet (installed: ${layout.installedRuntimes()})")
+            else CheckResult("runtime", Status.OK, "none installed (optional; the base system does not need one)")
         },
         Check {
             val open = journal.incomplete()
