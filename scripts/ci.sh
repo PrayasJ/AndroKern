@@ -36,10 +36,17 @@ do_native() {
   scripts/stage-native.sh
 }
 do_app() {
-  step "app: debug APK and instrumented-test APK (compiled, not run)"
-  ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
-  unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'lib/arm64-v8a/libproot.so' || { echo "libproot.so missing from the APK" >&2; exit 1; }
-  unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'lib/arm64-v8a/libandrokern_compositor.so' || { echo "compositor lib missing from the APK" >&2; exit 1; }
+  step "app: debug APKs (github and fdroid flavors) and the instrumented-test APK (compiled, not run)"
+  ./gradlew --no-daemon :app:assembleDebug :app:assembleGithubDebugAndroidTest
+  local apk=app/build/outputs/apk/github/debug/app-github-debug.apk
+  unzip -l "$apk" | grep -q 'lib/arm64-v8a/libproot.so' || { echo "libproot.so missing from the APK" >&2; exit 1; }
+  unzip -l "$apk" | grep -q 'lib/arm64-v8a/libandrokern_compositor.so' || { echo "compositor lib missing from the APK" >&2; exit 1; }
+  # The fdroid flavor must not carry the updater: no install permission, no updater receiver.
+  local m
+  m=$(find app/build/intermediates -path '*fdroidDebug*' -name AndroidManifest.xml | head -1)
+  [ -n "$m" ] || { echo "merged fdroid manifest not found" >&2; exit 1; }
+  if grep -q 'REQUEST_INSTALL_PACKAGES\|UpdateStatusReceiver' "$m"; then echo "fdroid flavor contains updater parts: $m" >&2; exit 1; fi
+  find app/build/intermediates -path '*githubDebug*' -name AndroidManifest.xml | xargs grep -l 'REQUEST_INSTALL_PACKAGES' >/dev/null || { echo "github flavor lost its install permission" >&2; exit 1; }
 }
 do_lint() {
   step "android lint"

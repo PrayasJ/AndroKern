@@ -207,7 +207,7 @@ Normal and build dependencies from `Cargo.lock` for the Android target; test-onl
 
 ## Kotlin, AndroidX and Compose libraries (109)
 
-Resolved `releaseRuntimeClasspath` of the app; licenses are read from each artifact's POM.
+Resolved `githubReleaseRuntimeClasspath` of the app; licenses are read from each artifact's POM.
 
 | Artifact | Version | License (SPDX) | Publisher |
 |---|---|---|---|

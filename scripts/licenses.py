@@ -7,7 +7,7 @@
                                  if a committed file is stale, or if a source file carries an unknown SPDX id
 
 Sources: `cargo metadata` (every crate in Cargo.lock that the compositor uses), the POMs in the Gradle cache for the
-resolved releaseRuntimeClasspath of :app, and the STATIC table below (shipped native code, vendored code, fonts, things
+resolved githubReleaseRuntimeClasspath of :app, and the STATIC table below (shipped native code, vendored code, fonts, things
 downloaded at install time). Run through scripts/licenses.sh (sets up the environment).
 """
 import json, os, re, subprocess, sys, xml.etree.ElementTree as ET
@@ -130,7 +130,7 @@ def rust_crates():
 # --- Gradle --------------------------------------------------------------------------------------------------------------
 def gradle_coords():
     txt = os.environ.get("LICENSES_GRADLE_DEPS_FILE")
-    txt = open(txt).read() if txt else subprocess.run(["./gradlew", "--no-daemon", "-q", ":app:dependencies", "--configuration", "releaseRuntimeClasspath"],
+    txt = open(txt).read() if txt else subprocess.run(["./gradlew", "--no-daemon", "-q", ":app:dependencies", "--configuration", "githubReleaseRuntimeClasspath"],
                                                       cwd=ROOT, check=True, capture_output=True, text=True).stdout
     coords = set()
     for line in txt.splitlines():
@@ -271,7 +271,7 @@ def build(rust, gradle):
     md += [SOURCE_OFFER, GUEST_NOTE, ATTRIBUTION]
     md += [f"## Rust crates (compositor, {len(rust)})", "", "Normal and build dependencies from `Cargo.lock` for the Android target; test-only crates are not shipped.", "",
            md_table([(c["name"], c["version"], c["license"], c["by"]) for c in rust], ["Crate", "Version", "License (SPDX)", "Authors"]), ""]
-    md += [f"## Kotlin, AndroidX and Compose libraries ({len(gradle)})", "", "Resolved `releaseRuntimeClasspath` of the app; licenses are read from each artifact's POM.", "",
+    md += [f"## Kotlin, AndroidX and Compose libraries ({len(gradle)})", "", "Resolved `githubReleaseRuntimeClasspath` of the app; licenses are read from each artifact's POM.", "",
            md_table([(c["name"], c["version"], c["license"], c["by"]) for c in gradle], ["Artifact", "Version", "License (SPDX)", "Publisher"]), ""]
     md += ["## License texts", "", "Full texts (or the generic text with each component's holders named above) are shown in the app and are in `LICENSE`, `licenses/` and `third_party/`.", ""]
     notices = "\n".join(md)
