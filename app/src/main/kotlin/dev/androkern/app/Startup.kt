@@ -72,7 +72,7 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
                 val r = runner.run()
                 if (r is MigrationRunner.Result.Migrated) log.i("migrate", "schema ${r.from} -> ${r.to}")
             }
-            val report = Doctor(CoreChecks.all(layout, store, journal, runner.supportedSchema) + androidChecks()).run()
+            val report = Doctor(CoreChecks.all(layout, store, journal, runner.supportedSchema) + androidChecks() + filesChecks()).run()
             log.i("doctor", "worst=${report.worst} ${report.results.filter { it.status != Status.OK }.joinToString { it.name + ':' + it.status }}")
             if (boot.safeMode) Outcome.SafeMode(report, boot.attempts)
             else {
@@ -91,6 +91,12 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
     }
 
     fun leaveSafeMode() = guard.leaveSafeMode()
+
+    private fun filesChecks(): List<Check> = dev.androkern.installer.files.FilesChecks.checks(
+        { dev.androkern.app.files.FilesAccess.sharedDir(appContext) },
+        { dev.androkern.app.files.FilesAccess.allFilesGranted() },
+        { runCatching { dev.androkern.app.files.FilesSettings(store).allFilesWanted }.getOrDefault(false) },
+    )
 
     /** Checks that need Android: the native libraries we ship and execute. Added to as phases land. */
     private fun androidChecks(): List<Check> = listOf(

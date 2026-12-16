@@ -25,6 +25,7 @@ fun SettingsTab(report: Report, onShareReport: () -> Unit, layout: dev.androkern
         Text("Settings", color = c.text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
         AppearanceCard()
         if (layout != null) DesktopSettingsCard(layout)
+        if (layout != null) FilesCard(layout)
         KeepRunningCard()
         AkCard {
             Text("Report", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
