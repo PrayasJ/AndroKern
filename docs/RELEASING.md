@@ -1,6 +1,6 @@
 # Releasing AndroKern
 
-Status: v0.1.0 is prepared but not yet published (signing key and secrets are set up). Release signing certificate SHA-256 (public):
+Status: v0.1.0 is published as v0.1.0 (signing key and secrets are set up). Release signing certificate SHA-256 (public):
 `6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`. The applicationId
 `dev.androkern` is now permanent. Nothing in this repository contains a key, and `.github/workflows/release.yml` is the only workflow that runs automatically, and only when a version tag is
 pushed (or started by hand): it runs all checks, builds the signed APK and publishes it. Nothing runs on pushes to `main` or pull requests,

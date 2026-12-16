@@ -3,6 +3,7 @@ package dev.androkern.app.desktop
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.ViewTreeObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -211,10 +212,24 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
         onDispose { stop?.invoke() }
     }
 
+    // The display's rounded corners hide the corners of a full-screen surface (panels sit there), so the surface keeps a margin.
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    var cornerPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    DisposableEffect(hostView) {
+        val l = ViewTreeObserver.OnGlobalLayoutListener {
+            val pad = DesktopEnvironment.cornerPad(DesktopEnvironment.maxCornerRadius(hostView))
+            if (pad != cornerPx) { cornerPx = pad; DesktopEnvironment.cornerPadPx = pad }
+        }
+        hostView.viewTreeObserver.addOnGlobalLayoutListener(l)
+        l.onGlobalLayout()
+        onDispose { if (hostView.viewTreeObserver.isAlive) hostView.viewTreeObserver.removeOnGlobalLayoutListener(l); DesktopEnvironment.cornerPadPx = 0 }
+    }
+    val cornerDp = with(androidx.compose.ui.platform.LocalDensity.current) { cornerPx.toDp() }
+
     Box(Modifier.fillMaxSize().background(c.deep)) {
         // Created in every state so the surface is ready the moment the compositor starts; the host re-applies it then.
         AndroidView(
-            modifier = Modifier.fillMaxSize().semantics { contentDescription = "Desktop" },
+            modifier = Modifier.fillMaxSize().padding(cornerDp).semantics { contentDescription = "Desktop" },
             factory = { ctx ->
                 DesktopSurfaceView(ctx).also { sv ->
                     surfaceView = sv

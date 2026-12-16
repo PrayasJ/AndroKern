@@ -76,6 +76,25 @@ object DesktopEnvironment {
     @Volatile private var pointerActive = false
     private var pushNow: (() -> Unit)? = null
 
+    /** Margin the desktop surface keeps from each screen edge so panels are not hidden by the display's rounded corners. */
+    @Volatile var cornerPadPx = 0
+        set(v) { if (field != v) { field = v; pushNow?.invoke() } }
+
+    /**
+     * Margin that makes the corner of a rectangle inset by it visible: a point (p, p) from a corner of radius r lies inside
+     * the screen arc when p >= r * (1 - 1/sqrt 2).
+     */
+    fun cornerPad(maxRadiusPx: Int): Int = if (maxRadiusPx <= 0) 0 else Math.ceil(maxRadiusPx * (1.0 - 1.0 / Math.sqrt(2.0))).toInt()
+
+    /** The largest rounded-corner radius of the display as seen by [view]'s window (0 on square displays). */
+    fun maxCornerRadius(view: View): Int {
+        val w = view.rootWindowInsets ?: return 0
+        return listOf(
+            android.view.RoundedCorner.POSITION_TOP_LEFT, android.view.RoundedCorner.POSITION_TOP_RIGHT,
+            android.view.RoundedCorner.POSITION_BOTTOM_LEFT, android.view.RoundedCorner.POSITION_BOTTOM_RIGHT,
+        ).maxOf { w.getRoundedCorner(it)?.radius ?: 0 }
+    }
+
     /** Called by the input layer when the last-used device flips between touch and pointer; the compositor then shows or hides the cursor. */
     fun setPointerActive(active: Boolean) {
         if (pointerActive == active) return
@@ -93,7 +112,8 @@ object DesktopEnvironment {
             val activity = ctx as? Activity
             val e = EnvSnapshot(
                 rotation = view.display?.rotation ?: 0,
-                insetLeft = bars?.left ?: 0, insetTop = bars?.top ?: 0, insetRight = bars?.right ?: 0, insetBottom = bars?.bottom ?: 0,
+                insetLeft = ((bars?.left ?: 0) - cornerPadPx).coerceAtLeast(0), insetTop = ((bars?.top ?: 0) - cornerPadPx).coerceAtLeast(0),
+                insetRight = ((bars?.right ?: 0) - cornerPadPx).coerceAtLeast(0), insetBottom = ((bars?.bottom ?: 0) - cornerPadPx).coerceAtLeast(0),
                 imePx = EnvSnapshot.imeHeight(insets?.isVisible(WindowInsetsCompat.Type.ime()) == true, ime?.bottom ?: 0),
                 mouse = hasMouse() || pointerActive,
                 hwKeyboard = ctx.resources.configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS,
