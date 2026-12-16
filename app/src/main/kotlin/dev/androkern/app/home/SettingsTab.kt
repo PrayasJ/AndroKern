@@ -37,6 +37,7 @@ fun SettingsTab(report: Report, onShareReport: () -> Unit, layout: dev.androkern
             Text("About", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Row { Text("Version", color = c.muted, fontSize = 14.sp, modifier = Modifier.weight(1f)); Text("${BuildInfo.versionName} (${BuildInfo.versionCode})", color = c.text, fontFamily = MonoFamily, fontSize = 13.sp) }
             Text("Debian in a proot on your device. No account, no telemetry. Licensed GPL-3.0.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
+            OpenSourceLicenses()
         }
     }
 }

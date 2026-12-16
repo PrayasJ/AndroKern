@@ -39,6 +39,14 @@ pub fn run_thread(shared: Arc<Shared>, socket_dir: String) {
         .store(0, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Owner-only socket (defence in depth: the directory is already private to the app's uid; see docs/SECURITY.md).
+fn restrict_socket(path: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Err(e) = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)) {
+        log::warn!("could not restrict {}: {e}", path.display());
+    }
+}
+
 fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let clock = MonotonicClock;
     let (gles, egl_parts) = egl::init()?;
@@ -51,6 +59,7 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let _ = std::fs::remove_file(&sock_path);
     let listener =
         ListeningSocket::bind_absolute(sock_path.clone()).map_err(|e| format!("socket: {e}"))?;
+    restrict_socket(&sock_path);
     info!("listening on {}", sock_path.display());
 
     // Xwayland (inner window manager): a second socket that only the guest's X server connects to, and a calloop loop
@@ -59,7 +68,10 @@ fn run(shared: &Arc<Shared>, socket_dir: &str) -> Result<(), String> {
     let xwl_listener = {
         let p = PathBuf::from(socket_dir).join("wayland-xwl");
         let _ = std::fs::remove_file(&p);
-        ListeningSocket::bind_absolute(p).map_err(|e| format!("xwayland socket: {e}"))?
+        let l = ListeningSocket::bind_absolute(p.clone())
+            .map_err(|e| format!("xwayland socket: {e}"))?;
+        restrict_socket(&p);
+        l
     };
     #[cfg(feature = "xwayland")]
     let mut xloop: smithay::reexports::calloop::EventLoop<'static, State> =
