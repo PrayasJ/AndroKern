@@ -14,7 +14,6 @@
 # The gallery runs in its own process over a sandbox under cache/gallery/sandbox: the app's real data is never opened.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ROOT=$PWD
 PKG=dev.androkern
 ACT=$PKG/dev.androkern.app.gallery.GalleryActivity
 SERIAL=${ANDROID_SERIAL:-0a5de4d3}
