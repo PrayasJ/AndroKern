@@ -460,6 +460,8 @@ impl SceneRenderer {
         let mut surfaces = surfaces;
         if state.inner.active {
             surfaces.extend(state.inner_layer_surfaces());
+            #[cfg(feature = "xwayland")]
+            surfaces.extend(state.xwl_popup_surfaces());
             if let smithay::input::pointer::CursorImageStatus::Surface(c) = &state.cursor {
                 surfaces.push(c.clone());
             }

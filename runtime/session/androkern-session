@@ -109,6 +109,7 @@ stopping=0
 stop() {
     [ "$stopping" = 1 ] && return
     stopping=1
+    [ "$xwl" -gt 0 ] && kill -TERM "$xwl" 2>/dev/null
     log "stopping"
     if [ "$child" -gt 0 ]; then
         kill -TERM "$child" 2>/dev/null || true
@@ -126,11 +127,48 @@ stop() {
 }
 trap stop TERM INT HUP
 
-# The inner window manager has no Xwayland yet: make toolkits use Wayland (X11-only apps do not start in this mode).
+# Xwayland for the inner window manager. Our compositor listens on a second Wayland socket (wayland-xwl) that only the X
+# server uses; once Xwayland has connected there and the compositor has connected to Xwayland's X11 socket (/tmp/.X11-unix/X0,
+# the same file on the app side) as its window manager, it writes the marker xwm-ready. No file descriptor crosses proot.
+# Sets DISPLAY and returns 0 when X11 apps can run; returns 1 (Wayland only) otherwise. Disable with the file
+# ~/.config/androkern/no-xwayland.
+xwl=0
+start_xwayland() {
+    [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/androkern/no-xwayland" ] && return 1
+    command -v Xwayland >/dev/null 2>&1 || { log "Xwayland not installed; X11-only apps will not start (repair the desktop add-on)"; return 1; }
+    [ -S "$XDG_RUNTIME_DIR/wayland-xwl" ] || { log "no Xwayland socket (older app build); Wayland only"; return 1; }
+    rm -f "$XDG_RUNTIME_DIR/xwm-ready" /tmp/.X0-lock /tmp/.X11-unix/X0
+    mkdir -p /tmp/.X11-unix
+    chmod 1777 /tmp/.X11-unix 2>/dev/null || true
+    # -shm: no glamor (our compositor has no dmabuf); -noreset keeps the server across the last client leaving.
+    WAYLAND_DISPLAY=wayland-xwl Xwayland :0 -rootless -noreset -shm -nolisten tcp \
+        >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-xwayland.log" 2>&1 &
+    xwl=$!
+    n=0
+    while [ "$n" -lt 50 ]; do
+        [ -e "$XDG_RUNTIME_DIR/xwm-ready" ] && { export DISPLAY=:0; log "Xwayland ready (DISPLAY=:0)"; return 0; }
+        kill -0 "$xwl" 2>/dev/null || break
+        n=$((n + 1))
+        sleep 0.2
+    done
+    log "Xwayland did not become ready; Wayland only (see ~/.cache/androkern-xwayland.log)"
+    kill -TERM "$xwl" 2>/dev/null || true
+    xwl=0
+    return 1
+}
+
+# Inner window manager: Wayland toolkits, plus Xwayland for X11 apps when it can be started.
 if [ "$WM_MODE" = inner ]; then
     # Debug aid: `touch ~/.config/androkern/wayland-debug` traces every client's Wayland traffic into the inner log.
     [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/androkern/wayland-debug" ] && export WAYLAND_DEBUG=1
-    export GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland SDL_VIDEODRIVER=wayland
+    mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
+    if start_xwayland; then
+        # Wayland first, X11 as the fallback for toolkits that support both; X11-only apps use DISPLAY.
+        export GDK_BACKEND=wayland,x11 QT_QPA_PLATFORM='wayland;xcb' SDL_VIDEODRIVER=wayland,x11
+    else
+        # No Xwayland: make toolkits use Wayland (X11-only apps do not start in this mode).
+        export GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland SDL_VIDEODRIVER=wayland
+    fi
     # shellcheck disable=SC2016  # expanded by the inner bash, not here
     inner_cmd='trap "kill 0" TERM INT HUP; xfdesktop >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & xfce4-panel >>"${XDG_CACHE_HOME:-$HOME/.cache}/androkern-inner.log" 2>&1 & wait'
     wm_cmd=(bash -c "$inner_cmd")
@@ -154,5 +192,6 @@ while kill -0 "$child" 2>/dev/null; do
     wait "$child" || status=$?
 done
 [ "$stopping" = 1 ] && status=0
+[ "$xwl" -gt 0 ] && kill -TERM "$xwl" 2>/dev/null || true
 log "ended (status $status)"
 exit "$status"
