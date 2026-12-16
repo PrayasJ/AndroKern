@@ -19,7 +19,6 @@ import dev.androkern.installer.exec.CommandRunner
 import dev.androkern.installer.guest.LoginShell
 import dev.androkern.installer.net.Downloader
 import dev.androkern.installer.safety.Fixtures.USER
-import dev.androkern.installer.tempRoot
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals

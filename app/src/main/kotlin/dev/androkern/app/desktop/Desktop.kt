@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.StateFlow
 /** Process-wide holder: the service owns the lifetime, the UI reads state and talks to the host. */
 object Desktop {
     val host = DesktopHost()
-    val runner = DesktopRunner(host)
+    val runner = DesktopRunner(host,
+        beforeStart = { layout?.let { CrashRecovery.beforeStart(it) } },
+        afterStop = { layout?.let { CrashRecovery.afterStop(it) } },
+        policy = dev.androkern.installer.safety.RestartPolicy())
     val state: StateFlow<DesktopState> get() = runner.state
 
     /** Latest compositor statistics line (empty when not running). */
@@ -20,7 +23,7 @@ object Desktop {
     @Volatile var guestFactory: GuestDesktopFactory = { context, layout, user ->
         if (!dev.androkern.installer.guest.DesktopSession.isInstalled(layout))
             throw IllegalStateException("The desktop add-on is not installed (or needs a repair).")
-        CommandGuestDesktop(dev.androkern.installer.guest.DesktopSession.command(
+        CommandGuestDesktop(registry = dev.androkern.installer.safety.ProcessRegistry(layout), cmd = dev.androkern.installer.guest.DesktopSession.command(
             dev.androkern.app.files.FilesAccess.prootConfig(context, layout, user), user,
             mapOf("ANDROKERN_SCALE" to dev.androkern.app.setup.DesktopScale.env(dev.androkern.app.setup.DesktopScale.resolve(
                     dev.androkern.app.setup.DesktopSettings(layout).scale, context.resources.displayMetrics.densityDpi)),

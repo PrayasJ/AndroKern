@@ -28,11 +28,16 @@ object NotWiredGuestDesktop {
 }
 
 /** Generic adapter: runs any [dev.androkern.installer.exec.Command] (argv + env) as the guest session. Use it for the merge. */
-class CommandGuestDesktop(private val cmd: dev.androkern.installer.exec.Command) : GuestDesktop {
+class CommandGuestDesktop(
+    private val cmd: dev.androkern.installer.exec.Command,
+    /** When given, the process writes its pid there before it becomes [cmd], so a later start can find it after an app kill. */
+    private val registry: dev.androkern.installer.safety.ProcessRegistry? = null,
+) : GuestDesktop {
     @Volatile private var process: Process? = null
     override fun start(): Process {
-        val pb = ProcessBuilder(cmd.argv).redirectErrorStream(true)
-        pb.environment().clear(); pb.environment().putAll(cmd.env)
+        val c = registry?.wrap("desktop", cmd) ?: cmd
+        val pb = ProcessBuilder(c.argv).redirectErrorStream(true)
+        pb.environment().clear(); pb.environment().putAll(c.env)
         return pb.start().also { process = it }
     }
     override fun stop() {

@@ -12,7 +12,6 @@ import dev.androkern.installer.Status
 import dev.androkern.installer.exec.Command
 import dev.androkern.installer.exec.CommandResult
 import dev.androkern.installer.exec.CommandRunner
-import dev.androkern.installer.tempRoot
 import dev.androkern.installer.safety.Fixtures.USER
 import java.io.File
 import kotlin.test.Test

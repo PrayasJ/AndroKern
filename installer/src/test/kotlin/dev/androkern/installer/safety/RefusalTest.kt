@@ -22,7 +22,6 @@ import dev.androkern.installer.net.DiskFullException
 import dev.androkern.installer.net.DownloadException
 import dev.androkern.installer.net.Downloader
 import dev.androkern.installer.safety.Fixtures.USER
-import dev.androkern.installer.tempRoot
 import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress

@@ -1,19 +1,19 @@
 package dev.androkern.app
 
 import android.content.Context
-import dev.androkern.installer.AtomicFile
-import dev.androkern.installer.BootGuard
+import android.os.Handler
+import android.os.Looper
 import dev.androkern.installer.Check
 import dev.androkern.installer.CheckResult
-import dev.androkern.installer.CoreChecks
 import dev.androkern.installer.BugReport
-import dev.androkern.installer.Doctor
 import dev.androkern.installer.LogStore
-import dev.androkern.installer.DowngradeRefusedException
 import dev.androkern.installer.Journal
 import dev.androkern.installer.Layout
-import dev.androkern.installer.MigrationFailedException
-import dev.androkern.installer.MigrationRunner
+import dev.androkern.installer.safety.OrphanSweeper
+import dev.androkern.installer.safety.ProcFsTable
+import dev.androkern.installer.safety.ProcessRegistry
+import dev.androkern.installer.safety.SafetyChecks
+import dev.androkern.installer.safety.StartupCore
 import dev.androkern.installer.Report
 import dev.androkern.installer.StateStore
 import dev.androkern.installer.Status
@@ -25,8 +25,6 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
     val layout = Layout(root)
     val store = StateStore.forApp(layout)
     val journal = Journal(layout.journalFile)
-    private val runner = MigrationRunner(layout, store, journal)
-    private val guard = BootGuard(store)
     val log = LogStore(File(layout.state, "logs"), sink = { level, tag, msg ->
         when (level) { 'E' -> android.util.Log.e("AndroKern", "$tag: $msg"); 'W' -> android.util.Log.w("AndroKern", "$tag: $msg"); else -> android.util.Log.i("AndroKern", "$tag: $msg") }
     })
@@ -50,47 +48,52 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
         data class Failed(val message: String, val report: Report?) : Outcome
     }
 
+    private val registry = ProcessRegistry(layout)
+    private val procs = ProcFsTable()
+    private val core = StartupCore(layout, store, journal,
+        extraChecks = { androidChecks() + filesChecks() + SafetyChecks.all(layout, store, registry, procs, android.os.Process.myPid(), sessionActive = ::sessionActive) },
+        log = { level, tag, msg -> when (level) { 'E' -> log.e(tag, msg); 'W' -> log.w(tag, msg); else -> log.i(tag, msg) } },
+        recover = {
+            // A guest that outlived the app (killed, crashed) keeps its sockets and audio pipe busy: stop what is ours and
+            // not a child of this process (live sessions of this process are never touched).
+            val killed = OrphanSweeper(registry, procs, android.os.Process.myPid()).sweep()
+            if (killed.isNotEmpty()) log.w("recover", "stopped ${killed.size} orphan guest process(es): ${killed.joinToString { it.cmd }}")
+        })
+
+    private fun sessionActive(): Boolean =
+        dev.androkern.app.desktop.Desktop.state.value.let { it is dev.androkern.app.desktop.DesktopState.Running || it is dev.androkern.app.desktop.DesktopState.Starting } ||
+            dev.androkern.app.terminal.SessionRegistry.tabs.isNotEmpty()
+
+    @Volatile private var healthyToReport = false
+
+    /**
+     * Startup itself does not mark the start healthy any more: it did so at the end of [run], before any UI or desktop code
+     * had run, so a crash after startup was never counted and the crash-loop detector could never trip. It is marked after
+     * the app has stayed up [HEALTHY_AFTER_MS], or when the user leaves it ([markHealthy] from onStop): a process that dies
+     * in between never gets there, and that is what counts towards safe mode.
+     */
+    fun markHealthy() { if (healthyToReport) { healthyToReport = false; core.markHealthy() } }
+
     fun run(): Outcome {
         return try {
-            layout.ensure()
-            log.i("startup", "begin")
-            // Count this start BEFORE doing anything risky; markHealthy() clears it once we proved we are fine.
-            // (Done after the schema check so a too-old build never writes to newer state.)
-            val stored = try { store.load() } catch (e: dev.androkern.installer.CorruptStateException) {
-                return Outcome.Failed("State file is corrupt: ${e.message}", null)
+            when (val o = core.run()) {
+                is StartupCore.Outcome.Ready -> {
+                    if (o.recovered.isNotEmpty()) log.w("journal", "interrupted earlier: ${o.recovered.joinToString()}")
+                    if (o.report.healthy) { healthyToReport = true; Handler(Looper.getMainLooper()).postDelayed({ markHealthy() }, HEALTHY_AFTER_MS) }
+                    Outcome.Ready(o.report, o.bootAttempts)
+                }
+                is StartupCore.Outcome.SafeMode -> Outcome.SafeMode(o.report, o.bootAttempts)
+                is StartupCore.Outcome.TooNew -> Outcome.TooOld(o.stored, o.supported)
+                is StartupCore.Outcome.Corrupt -> Outcome.Failed("State file is corrupt: ${o.message}", null)
+                is StartupCore.Outcome.MigrationFailed -> Outcome.Failed(o.message, null)
             }
-            if (stored.schema > runner.supportedSchema) {
-                log.w("startup", "state schema ${stored.schema} is newer than supported ${runner.supportedSchema}; refusing to run")
-                return Outcome.TooOld(stored.schema, runner.supportedSchema)
-            }
-
-            val boot = guard.begin()
-            AtomicFile.cleanupTemps(layout.state)
-            layout.clearTmp()
-            log.i("startup", "boot attempt ${boot.attempts}, safeMode=${boot.safeMode}")
-            if (!boot.safeMode) {
-                val r = runner.run()
-                if (r is MigrationRunner.Result.Migrated) log.i("migrate", "schema ${r.from} -> ${r.to}")
-            }
-            val report = Doctor(CoreChecks.all(layout, store, journal, runner.supportedSchema) + androidChecks() + filesChecks()).run()
-            log.i("doctor", "worst=${report.worst} ${report.results.filter { it.status != Status.OK }.joinToString { it.name + ':' + it.status }}")
-            if (boot.safeMode) Outcome.SafeMode(report, boot.attempts)
-            else {
-                if (report.healthy) guard.markHealthy()
-                Outcome.Ready(report, boot.attempts)
-            }
-        } catch (e: DowngradeRefusedException) {
-            Outcome.TooOld(e.stored, e.supported)
-        } catch (e: MigrationFailedException) {
-            log.e("migrate", "failed", e)
-            Outcome.Failed(e.message ?: "migration failed", null)
         } catch (t: Throwable) {
             log.e("startup", "failed", t)
             Outcome.Failed("${t.javaClass.simpleName}: ${t.message}", null)
         }
     }
 
-    fun leaveSafeMode() = guard.leaveSafeMode()
+    fun leaveSafeMode() = core.leaveSafeMode()
 
     private fun filesChecks(): List<Check> = dev.androkern.installer.files.FilesChecks.checks(
         { dev.androkern.app.files.FilesAccess.sharedDir(appContext) },
@@ -114,4 +117,6 @@ class Startup(context: Context, root: File = context.applicationContext.filesDir
             else CheckResult("compositor-lib", Status.OK, "version ${CompositorBridge.nativeVersion()}")
         },
     )
+
+    private companion object { const val HEALTHY_AFTER_MS = 10_000L }
 }

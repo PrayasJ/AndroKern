@@ -53,6 +53,23 @@ object SessionSnapshot {
         }?.let { cleanCwd(it) }
     }
 
+    private val shells = setOf("bash", "zsh", "sh", "dash", "fish", "ksh")
+
+    /**
+     * The guest directory of the shell running under [rootPid] (the proot process of a tab): the newest descendant that is a
+     * shell, its cwd read through [readLink] (`/proc/<pid>/cwd`) and mapped to a guest path. Null when it cannot be found.
+     */
+    fun shellCwd(layout: Layout, user: String, table: ProcessTable, rootPid: Int, readLink: (Int) -> String?): String? {
+        val all = table.list(); val kids = all.groupBy { it.ppid }
+        val seen = HashSet<Int>(); val stack = ArrayDeque(listOf(rootPid)); val found = ArrayList<ProcInfo>()
+        while (stack.isNotEmpty()) {
+            val pid = stack.removeLast()
+            for (c in kids[pid].orEmpty()) if (seen.add(c.pid)) { stack.add(c.pid); if (c.cmdline.firstOrNull()?.substringAfterLast('/')?.removePrefix("-") in shells) found += c }
+        }
+        val shell = found.maxByOrNull { it.startTicks } ?: return null
+        return readLink(shell.pid)?.let { toGuestPath(layout, user, it) }
+    }
+
     /** The directory to start in: the saved one if it still exists in the guest, else the home directory. */
     fun resolveCwd(layout: Layout, user: String, saved: String): String {
         val home = "/home/$user"

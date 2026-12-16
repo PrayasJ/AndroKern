@@ -6,7 +6,6 @@ import dev.androkern.installer.exec.Command
 import dev.androkern.installer.guest.DesktopSession
 import dev.androkern.installer.guest.ProotConfig
 import dev.androkern.installer.guest.Proot
-import dev.androkern.installer.tempRoot
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -109,7 +108,7 @@ class CrashRecoveryTest {
     @Test fun staleSocketsLocksAndFifosFromAKilledSessionAreRemoved() {
         val l = layout(); val xdg = DesktopSession.prepareSocketDir(l)
         val sock = File(xdg, "wayland-0")
-        ProcessBuilder("python3", "-I", "-c", "import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])", sock.path).start().waitFor()   // a real socket file stays behind after the process exits
+        ProcessBuilder("python3", "-I", "-c", "import socket; s=socket.socket(socket.AF_UNIX); s.bind('wayland-0')").directory(xdg).start().waitFor()   // a real socket file stays behind after the process exits
         assertTrue(sock.exists())
         File(xdg, "wayland-0.lock").writeText(""); File(xdg, "wayland-1").writeText("")
         ProcessBuilder("mkfifo", File(xdg, "androkern-audio.pcm").path).start().waitFor()
@@ -190,6 +189,16 @@ class CrashRecoveryTest {
         assertEquals("/usr/lib", SessionSnapshot.toGuestPath(l, "alice", File(l.rootfs, "usr/lib").path))
         assertEquals(null, SessionSnapshot.toGuestPath(l, "alice", "/data/other"))
         assertEquals(SessionSnapshot.MAX_TABS, SessionSnapshot.decode(SessionSnapshot.encode(List(40) { TabSnapshot("t$it", "/") })).size)
+    }
+
+    @Test fun theShellsDirectoryIsFoundUnderTheTabsProotProcess() {
+        val l = layout()
+        val t = FakeTable(listOf(ProcInfo(600, 500, 1, listOf("libproot.so")), ProcInfo(601, 600, 2, listOf("/bin/su", "-l", "alice")),
+            ProcInfo(602, 601, 3, listOf("-zsh")), ProcInfo(603, 602, 4, listOf("vim", "x")), ProcInfo(900, 1, 1, listOf("-zsh"))))
+        val cwd = SessionSnapshot.shellCwd(l, "alice", t, 600) { pid -> if (pid == 602) File(l.home, "alice/projects").path else null }
+        assertEquals("/home/alice/projects", cwd)
+        assertEquals(null, SessionSnapshot.shellCwd(l, "alice", t, 600) { null })
+        assertEquals(null, SessionSnapshot.shellCwd(l, "alice", t, 12345) { "/x" }, "an unrelated shell is never picked")
     }
 
     @Test fun theRestoredShellCommandQuotesTheDirectoryAndStartsALoginShell() {

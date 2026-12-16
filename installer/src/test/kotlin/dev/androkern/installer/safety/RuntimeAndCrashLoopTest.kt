@@ -4,7 +4,6 @@ import dev.androkern.installer.BootGuard
 import dev.androkern.installer.Journal
 import dev.androkern.installer.Layout
 import dev.androkern.installer.StateStore
-import dev.androkern.installer.tempRoot
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test

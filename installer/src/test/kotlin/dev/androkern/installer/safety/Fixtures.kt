@@ -17,6 +17,10 @@ import java.security.MessageDigest
  * `catalog/addons/gui-xfce.conf`, the state keys each runner writes, docs/migrations/HISTORY.md). A fixture is a function from
  * an empty [Layout] to a populated one, so the matrix can be run for every era without binary blobs in the repository.
  */
+/** Scratch directories under the module's build directory: the shared /tmp is swept by other tools on build machines, which turned long suites flaky. */
+private val scratch: File by lazy { File("build/tmp/safety-tests").absoluteFile.also { it.mkdirs() } }
+fun tempRoot(): File = Files.createTempDirectory(scratch.toPath(), "t").toFile()
+
 object Fixtures {
     val catalogDir: File = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "catalog") }.first { it.isDirectory }
     val catalog = Catalog { File(catalogDir, it).readText() }
@@ -191,7 +195,7 @@ object Fixtures {
         copy(from, to)
     }
 
-    fun snapshotOf(layout: Layout): Layout = Layout(Files.createTempDirectory("androkern-snap").toFile().also { it.deleteOnExit() }.resolve("data").also { snapshot(layout.root, it) })
+    fun snapshotOf(layout: Layout): Layout = Layout(tempRoot().resolve("data").also { snapshot(layout.root, it) })
 
     /** State keys except the ones the startup itself changes (crash counter, timestamps). */
     fun stableState(l: Layout): Map<String, String> = StateStore(l).load().values.filterKeys { !it.startsWith("boot.") && it != "created" }

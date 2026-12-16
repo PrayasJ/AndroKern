@@ -6,7 +6,6 @@ import dev.androkern.installer.Journal
 import dev.androkern.installer.Layout
 import dev.androkern.installer.StateStore
 import dev.androkern.installer.Status
-import dev.androkern.installer.tempRoot
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -40,6 +40,8 @@ class StartupCore(
     private val log: (level: Char, tag: String, msg: String) -> Unit = { _, _, _ -> },
     private val bootThreshold: Int = 3,
     private val onMigrationPoint: (String) -> Unit = {},
+    /** Platform recovery run once the start is allowed to write (not for newer/corrupt state): orphan guest processes. Must not throw. */
+    private val recover: () -> Unit = {},
 ) {
     private val runner = MigrationRunner(layout, store, journal, migrations, onPoint = onMigrationPoint)
     private val guard = BootGuard(store, bootThreshold)
@@ -73,6 +75,7 @@ class StartupCore(
         val boot = guard.begin()
         log('I', "startup", "boot attempt ${boot.attempts}, safeMode=${boot.safeMode}")
         val recovered = closeInterrupted()
+        try { recover() } catch (t: Throwable) { log('W', "recover", "${t.javaClass.simpleName}: ${t.message}") }
 
         if (boot.safeMode) {
             val back = try { runtimes.rollback() } catch (t: Throwable) { log('E', "runtime", "rollback failed: ${t.message}"); null }
