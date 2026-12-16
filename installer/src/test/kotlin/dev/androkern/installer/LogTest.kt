@@ -64,4 +64,14 @@ class LogTest {
         assertFalse(r.contains("SECRETVALUE")); assertFalse(r.contains("me@example.org"))
         assertTrue(r.contains("NOT sent anywhere"))
     }
+
+    @Test fun urlsHomePathsAndAccountNamesNeverReachAReport() {
+        val r = BugReport.build(
+            mapOf("note" to "opened https://example.org/cb?token=abc123 from /home/alice/.config and /storage/emulated/0/DCIM/x.jpg"),
+            null, AppState(1).with("account.user", "alice").with("account.shell", "zsh").with("boot.attempts", "0"),
+            "E open ftp://host/path as /home/alice/x",
+        )
+        for (bad in listOf("abc123", "example.org", "alice", "DCIM", "ftp://")) assertFalse(r.contains(bad), "$bad leaked:\n$r")
+        assertTrue(r.contains("boot.attempts=0") && r.contains("/home/<user>") && r.contains("<url>"))
+    }
 }

@@ -72,4 +72,34 @@ class HomeBackupTest {
         val hb = backup(b); hb.restore(ByteArrayInputStream(out.toByteArray()))
         assertTrue(hb.previousHome.exists()); hb.deletePreviousHome(); assertFalse(hb.previousHome.exists())
     }
+
+    @Test fun aWrongExpectedChecksumStopsTheRestoreBeforeAnythingChanges() {
+        val a = newLayout(); populate(a)
+        val out = ByteArrayOutputStream(); val res = backup(a).create(out)
+        val b = newLayout(); File(b.home, "keep.txt").writeText("keep")
+        val e = assertFailsWith<BackupException> { backup(b).restore(ByteArrayInputStream(out.toByteArray()), expectedSha256 = "0".repeat(64)) }
+        assertTrue("checksum" in e.message!!)
+        assertEquals("keep", File(b.home, "keep.txt").readText())
+        backup(b).restore(ByteArrayInputStream(out.toByteArray()), expectedSha256 = res.sha256.uppercase())
+        assertEquals("hello", File(b.home, "alice/docs/note.txt").readText())
+    }
+
+    @Test fun anArchiveThatWritesThroughItsOwnSymlinkIsRejectedAndNothingIsWritten() {
+        val work = tempRoot(); val outside = File(work, "outside").also { it.mkdirs() }
+        val src = File(work, "src").also { it.mkdirs() }
+        Files.createSymbolicLink(File(src, "esc").toPath(), outside.toPath())
+        val first = File(work, "a.tar"); val second = File(work, "b.tar")
+        File(work, "pay").mkdirs(); File(work, "pay/esc").mkdirs(); File(work, "pay/esc/evil.txt").writeText("pwn")
+        assertEquals(0, ProcessBuilder("tar", "-cf", first.path, "-C", src.path, "esc").start().waitFor())
+        assertEquals(0, ProcessBuilder("tar", "-cf", second.path, "-C", File(work, "pay").path, "esc/evil.txt").start().waitFor())
+        // concatenated tars without the end-of-archive blocks of the first: strip its trailing zero blocks
+        val a = first.readBytes(); var end = a.size; while (end >= 512 && a.copyOfRange(end - 512, end).all { it == 0.toByte() }) end -= 512
+        val evil = File(work, "evil.tar.gz")
+        java.util.zip.GZIPOutputStream(evil.outputStream()).use { it.write(a, 0, end); it.write(second.readBytes()) }
+        val b = newLayout(); File(b.home, "keep.txt").writeText("keep")
+        val e = assertFailsWith<BackupException> { backup(b).restore(evil.inputStream()) }
+        assertTrue("symlink" in e.message!!, e.message)
+        assertFalse(File(outside, "evil.txt").exists())
+        assertEquals("keep", File(b.home, "keep.txt").readText())
+    }
 }

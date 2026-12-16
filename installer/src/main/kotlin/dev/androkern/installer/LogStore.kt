@@ -63,11 +63,21 @@ class LogStore(
     }
 }
 
-/** Masks values of secret-looking keys and e-mail addresses. A safety net, not a license to log secrets. */
+/** Masks values of secret-looking keys, URLs (they may carry tokens or names), e-mail addresses and the user name in
+ *  home paths. A safety net, not a license to log secrets. */
 object Redactor {
     private val secretKv = Regex("""(?i)\b(password|passwd|passphrase|pwd|token|secret|api[_-]?key|authorization)\b(\s*[=:]\s*)(\S+)""")
     private val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
 
-    fun redact(text: String): String =
-        email.replace(secretKv.replace(text) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }, "<email>")
+    private val url = Regex("""(?i)\b[a-z][a-z0-9+.-]{1,15}://[^\s"'<>]+""")
+    private val homePath = Regex("""/home/[^/\s:"']+""")
+    private val sharedPath = Regex("""/storage/emulated/\d+/[^\s"']*""")
+
+    fun redact(text: String): String {
+        var t = secretKv.replace(text) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        t = url.replace(t, "<url>")
+        t = homePath.replace(t, "/home/<user>")
+        t = sharedPath.replace(t, "/storage/emulated/<n>/<path>")
+        return email.replace(t, "<email>")
+    }
 }

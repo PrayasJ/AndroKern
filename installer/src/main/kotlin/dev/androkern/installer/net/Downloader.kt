@@ -75,6 +75,8 @@ open class Downloader(
             c.setRequestProperty("Accept-Encoding", "identity") // exact bytes, so Range offsets and hashes are meaningful
             if (offset > 0) c.setRequestProperty("Range", "bytes=$offset-")
             val code = c.responseCode
+            // A redirect must not leave HTTPS (HttpURLConnection already refuses https -> http; this keeps it that way).
+            if (!allowInsecureForTests && c.url.protocol != "https") throw DownloadException("refusing a redirect to a non-https URL", retryable = false)
             when {
                 code == 206 -> {
                     val start = Regex("""bytes (\d+)-""").find(c.getHeaderField("Content-Range") ?: "")?.groupValues?.get(1)?.toLongOrNull()

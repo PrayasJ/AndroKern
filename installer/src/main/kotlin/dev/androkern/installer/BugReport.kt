@@ -21,7 +21,7 @@ object BugReport {
         appendLine(doctor?.toText() ?: "(not available)")
         appendLine()
         appendLine("== State (schema ${state?.schema ?: "?"})")
-        state?.values?.toSortedMap()?.forEach { (k, v) -> appendLine("$k=$v") }
+        state?.values?.toSortedMap()?.forEach { (k, v) -> appendLine("$k=${if (k.startsWith("account.")) "<hidden>" else v}") }
         appendLine()
         appendLine("== Log (newest last)")
         appendLine(logTail.ifBlank { "(empty)" })

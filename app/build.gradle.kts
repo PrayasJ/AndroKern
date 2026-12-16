@@ -19,7 +19,7 @@ android {
     }
     buildTypes {
         debug { isDebuggable = true }
-        release { isMinifyEnabled = false }
+        release { isMinifyEnabled = false; isDebuggable = false }
     }
     // proot and the compositor library are staged by scripts/stage-native.sh
     sourceSets["main"].jniLibs.srcDir("../build/native")

@@ -41,17 +41,27 @@ class HomeBackup(private val layout: Layout, private val journal: Journal, priva
         }
     }
 
-    fun restore(input: InputStream, sizeHint: Long? = null) {
+    /** [expectedSha256], when the user has the checksum shown at backup time, is verified BEFORE anything is extracted or swapped. */
+    fun restore(input: InputStream, sizeHint: Long? = null, expectedSha256: String? = null) {
         val op = "restore-${System.currentTimeMillis()}"
         journal.begin(op, "restore home")
         try {
             layout.tmp.mkdirs()
             incoming.delete()
-            incoming.outputStream().use { input.copyTo(it) }
+            val md = MessageDigest.getInstance("SHA-256")
+            DigestOutputStream(incoming.outputStream(), md).use { input.copyTo(it) }
+            if (expectedSha256 != null && md.digest().joinToString("") { "%02x".format(it) } != expectedSha256.trim().lowercase())
+                throw BackupException("The backup does not match the checksum you entered; it was not restored.")
             val free = layout.root.usableSpace
             if (free < incoming.length() * 3) throw BackupException("Not enough free space to restore (need about ${incoming.length() * 3 / 1_000_000} MB).")
 
             journal.step(op, "verify")
+            // Our own reader first: symlink escapes, device nodes and gzip bombs are refused before any file is written.
+            try {
+                incoming.inputStream().use { TarScan.scan(it, maxUnpackedBytes = (free - incoming.length()).coerceAtLeast(0) * 9 / 10) }
+            } catch (e: TarScan.Rejected) {
+                throw BackupException("The backup was rejected: ${e.message}")
+            }
             val listing = run(listOf(tar, "-tzf", incoming.absolutePath))
             if (listing.first != 0) throw BackupException("This is not a readable AndroKern backup (corrupt or not a tar.gz).")
             for (line in listing.second.lineSequence().filter { it.isNotBlank() }) {
