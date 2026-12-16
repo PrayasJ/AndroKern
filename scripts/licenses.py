@@ -147,6 +147,21 @@ def find_pom(g, a, v):
         for h in os.listdir(d):
             p = os.path.join(d, h, f"{a}-{v}.pom")
             if os.path.isfile(p): return p
+    return fetch_pom(g, a, v)
+
+# Artifacts published with Gradle module metadata may have no POM in a fresh Gradle cache (CI): fetch it from the repositories we build from.
+def fetch_pom(g, a, v):
+    import tempfile, urllib.request
+    dest = os.path.join(tempfile.gettempdir(), "androkern-poms", g, a, v, f"{a}-{v}.pom")
+    if os.path.isfile(dest): return dest
+    for base in ("https://dl.google.com/dl/android/maven2", "https://repo.maven.apache.org/maven2"):
+        try:
+            data = urllib.request.urlopen(f"{base}/{g.replace('.', '/')}/{a}/{v}/{a}-{v}.pom", timeout=30).read()
+        except Exception:
+            continue
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        open(dest, "wb").write(data)
+        return dest
     return None
 
 def strip_ns(root):
