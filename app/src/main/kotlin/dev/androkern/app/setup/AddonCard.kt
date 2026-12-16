@@ -28,12 +28,16 @@ import dev.androkern.app.ui.AkBar
 import dev.androkern.app.ui.AkButton
 import dev.androkern.app.ui.AkCard
 import dev.androkern.app.ui.BtnKind
+import dev.androkern.app.ui.HexState
+import dev.androkern.app.ui.HexStateMark
 import dev.androkern.app.ui.LogBox
 import dev.androkern.app.ui.MonoFamily
 import dev.androkern.app.ui.Pill
 import dev.androkern.app.ui.PillKind
 import dev.androkern.app.ui.StageRow
 import dev.androkern.app.ui.StageState
+import dev.androkern.app.ui.WorkBar
+import dev.androkern.installer.AddonRunner
 import dev.androkern.installer.AddonStage
 
 /** The optional desktop step: what it costs, install, progress, and removal (which never touches the user's files). */
@@ -42,7 +46,11 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
     val colors = Ak.colors
     var confirmRemove by remember { mutableStateOf(false) }
     val a = c.addon
-    val enoughSpace = c.freeMb >= a.diskMb + 200
+    // The apps picked before the desktop exists (Firefox is pre-selected, as it was before the choice) and the pending change once it does.
+    var chosen by remember { mutableStateOf(AddonRunner.DEFAULT_APPS) }
+    var desired by remember(c.selected) { mutableStateOf(c.selected) }
+    val setupMb = AppChoices.totalMb(a.diskMb, c.apps, chosen)
+    val enoughSpace = c.freeMb >= setupMb + 200
 
     // Embedded in the home screen's Desktop card: that card supplies the frame and the title.
     val frame: @Composable (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) -> Unit = { body ->
@@ -60,6 +68,7 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
         when (val p = c.phase) {
             InstallPhase.Running -> Working(c)
             is InstallPhase.Failed -> {
+                HexStateMark(HexState.Failed, 48.dp)
                 InfoNote(p.message, error = true, maxLines = 6)
                 Text("Nothing is lost; trying again continues where apt stopped.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
                 AkButton("OK", c::dismiss, Modifier.fillMaxWidth())
@@ -78,6 +87,7 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
                     AkButton("Update desktop", c::repair, Modifier.fillMaxWidth(), enabled = enoughForRepair)
                     if (!enoughForRepair) Text("Not enough free space.", color = colors.red, style = MaterialTheme.typography.bodySmall)
                 }
+                AppsSection(c, desired, { desired = it })
                 GpuSection(c.gpu)
                 AkButton("Remove desktop packages", { confirmRemove = true }, Modifier.fillMaxWidth(), kind = BtnKind.Tonal)
             } else {
@@ -85,13 +95,14 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (line in listOf("XFCE desktop and terminal", "X11 app support (Xwayland)", "Audio and fonts", "GPU libraries (Vulkan, Mesa)")) CheckLine(line)
                 }
+                AppChoicePicker(c.apps, chosen, { chosen = it })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile("${a.diskMb} MB", "download and disk", Modifier.weight(1f))
+                    StatTile("$setupMb MB", "download and disk", Modifier.weight(1f))
                     StatTile("${a.ramMb} MB", "memory while running", Modifier.weight(1f))
                 }
                 Text("${c.freeMb} MB free on this device", style = MaterialTheme.typography.bodySmall, color = if (enoughSpace) colors.muted else colors.red, fontFamily = MonoFamily)
                 InfoNote(if (desktopReady) "The desktop is early: touch and window handling are still being polished. Removing the packages later never touches your files." else "The desktop view is not available in this build: this installs the packages only. Removing them later never touches your files.")
-                AkButton("Set up desktop", c::install, Modifier.fillMaxWidth(), enabled = enoughSpace)
+                AkButton("Set up desktop", { c.install(chosen) }, Modifier.fillMaxWidth(), enabled = enoughSpace)
                 if (!enoughSpace) Text("Not enough free space.", color = colors.red, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -101,10 +112,35 @@ fun AddonCard(c: AddonController, modifier: Modifier = Modifier, embedded: Boole
         onDismissRequest = { confirmRemove = false },
         containerColor = colors.surf, titleContentColor = colors.text, textContentColor = colors.muted, shape = RoundedCornerShape(24.dp),
         title = { Text("Remove the desktop packages?") },
-        text = { Text("This frees roughly ${a.diskMb} MB. Your home folder, files and terminal stay as they are.") },
+        text = { Text("This frees roughly ${AppChoices.totalMb(a.diskMb, c.apps, c.selected)} MB, including the apps (${AppChoices.summary(c.apps, c.selected)}). Your home folder, files, browser profiles and terminal stay as they are.") },
         confirmButton = { AkButton("Remove", { confirmRemove = false; c.remove() }, Modifier.widthIn(min = 120.dp), kind = BtnKind.Danger) },
         dismissButton = { AkButton("Cancel", { confirmRemove = false }, Modifier.widthIn(min = 120.dp), kind = BtnKind.Tonal) },
     )
+}
+
+/** Installed desktop: which apps are there, and the same choice as at setup to add or remove some (applied with one button). */
+@Composable
+private fun AppsSection(c: AddonController, desired: Set<String>, onChange: (Set<String>) -> Unit) {
+    val colors = Ak.colors
+    val added = c.apps.filter { it.id in desired && it.id !in c.selected }
+    val dropped = c.apps.filter { it.id !in desired && it.id in c.selected }
+    val needMb = added.sumOf { it.diskMb } + 200
+    val enough = added.isEmpty() || c.freeMb >= needMb
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Apps", style = MaterialTheme.typography.titleMedium)
+        Text(AppChoices.summary(c.apps, c.selected), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        AppChoicePicker(c.apps, desired, onChange)
+        if (added.isNotEmpty() || dropped.isNotEmpty()) {
+            val parts = buildList {
+                if (added.isNotEmpty()) add("Adds ${added.joinToString(", ") { it.name }} (about ${added.sumOf { it.diskMb }} MB).")
+                if (dropped.isNotEmpty()) add("Removes ${dropped.joinToString(", ") { it.name }}; your profiles, settings and projects in your home folder are kept.")
+            }
+            InfoNote(parts.joinToString(" "))
+            AkButton("Apply changes", { c.applyApps(desired) }, Modifier.fillMaxWidth(), enabled = enough)
+            if (!enough) Text("Not enough free space.", color = colors.red, style = MaterialTheme.typography.bodySmall)
+            AkButton("Undo", { onChange(c.selected) }, Modifier.fillMaxWidth(), kind = BtnKind.Tonal)
+        }
+    }
 }
 
 @Composable
@@ -114,24 +150,26 @@ private fun Working(c: AddonController) {
     if (c.removing) {
         StageRow("Removing the desktop", StageState.Active, "apt marks the desktop packages for removal and cleans up")
     } else {
-        val stages = AddonStage.values()
+        // The download row only exists for jobs with a tarball app (Zed); the others come through apt in the packages row.
+        val stages = AddonStage.values().filter { it != AddonStage.APPS || c.hasAppDownload || c.stage == AddonStage.APPS }
         val current = c.stage?.ordinal ?: 0
-        Text(if (c.repairing) "Updating the desktop" else "Setting up the desktop", style = MaterialTheme.typography.titleSmall)
+        Text(when { c.changingApps -> "Changing apps"; c.repairing -> "Updating the desktop"; else -> "Setting up the desktop" }, style = MaterialTheme.typography.titleSmall)
         Column {
             for (s in stages) {
                 val state = when { s.ordinal < current -> StageState.Done; s.ordinal == current -> StageState.Active; else -> StageState.Pending }
                 val detail = when (s) {
                     AddonStage.PREFLIGHT -> "${c.freeMb} MB free"
-                    AddonStage.PACKAGES -> (if (c.repairing) c.missing else a.packages).let { l ->
+                    AddonStage.PACKAGES -> if (c.changingApps) "apt adds and removes only the apps' packages" else (if (c.repairing) c.missing else a.packages).let { l ->
                         if (l.size <= 2) l.joinToString(", ") else l.take(2).joinToString(", ") + ", and ${l.size - 2} more"
                     }
+                    AddonStage.APPS -> c.progress?.let { "${(it * 100).toInt()}%" }
                     AddonStage.FINALIZE -> null
                 }
-                StageRow(s.title, state, detail)
+                StageRow(if (c.changingApps && s == AddonStage.PACKAGES) "Installing and removing packages" else s.title, state, detail)
             }
         }
     }
-    AkBar(null)
+    WorkBar(if (c.stage == AddonStage.APPS) c.progress else null)
     if (c.lastLine.isNotEmpty()) LogBox(c.lastLine)
     Text("Keep AndroKern open until this finishes. If it is stopped, trying again continues where apt stopped.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
 }

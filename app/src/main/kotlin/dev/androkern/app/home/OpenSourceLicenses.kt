@@ -31,7 +31,7 @@ import dev.androkern.installer.LicenseData
 @Composable
 fun OpenSourceLicenses() {
     var open by remember { mutableStateOf(false) }
-    AkButton("Open source licenses", { open = true }, Modifier.fillMaxWidth(), BtnKind.Tonal)
+    AboutLink("Open-source licences", "GPL-3.0 and others") { open = true }
     if (open) Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) { LicensesScreen { open = false } }
 }
 
@@ -43,7 +43,7 @@ private fun LicensesScreen(onClose: () -> Unit) {
     var text by remember { mutableStateOf<String?>(null) }
     androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = c.bg) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Open source licenses", color = c.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Licences", color = c.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             AkButton(if (text == null) "Close" else "Back to the list", { if (text == null) onClose() else text = null }, Modifier.fillMaxWidth(), BtnKind.Tonal)
             if (data == null) Text("The license list is missing from this build.", color = c.muted, fontSize = 14.sp)
             else if (text != null) LazyColumn { items(text!!.lines()) { Text(it, color = c.text, fontFamily = MonoFamily, fontSize = 11.sp) } }

@@ -75,6 +75,7 @@ class ImeSession(private val sendEdit: (ImeEdit) -> Unit, private val sendKeys: 
     private var selStart = 0
     private var selEnd = 0
     private var composing = ""
+    private var useKeys = false
     private var batchDepth = 0
     private var pending: Pending? = null
 
@@ -90,6 +91,7 @@ class ImeSession(private val sendEdit: (ImeEdit) -> Unit, private val sendKeys: 
     /** A new snapshot of the field from the compositor. */
     fun onField(f: ImeField) {
         if (!f.active) { composing = ""; pending = null; batchDepth = 0; text = ""; selStart = 0; selEnd = 0; return }
+        useKeys = f.useKeys
         text = f.text
         selStart = minOf(f.anchor, f.cursor); selEnd = maxOf(f.anchor, f.cursor)
     }
@@ -104,7 +106,7 @@ class ImeSession(private val sendEdit: (ImeEdit) -> Unit, private val sendKeys: 
         val p = pend()
         val str = s.toString()
         p.commit = (p.commit ?: "") + str
-        if (composing.isNotEmpty() || !p.preedit.isNullOrEmpty()) p.preedit = ""
+        if (composing.isNotEmpty() || !p.preedit.isNullOrEmpty()) { p.preedit = ""; p.pb = 0; p.pe = 0 }
         // Keep our copy of the field in step until the client sends the real one.
         val a = selStart.coerceIn(0, text.length); val b = selEnd.coerceIn(a, text.length)
         text = text.substring(0, a) + str + text.substring(b)
@@ -126,7 +128,7 @@ class ImeSession(private val sendEdit: (ImeEdit) -> Unit, private val sendKeys: 
         if (composing.isEmpty()) return true
         val p = pend()
         p.commit = (p.commit ?: "") + composing
-        p.preedit = ""
+        p.preedit = ""; p.pb = 0; p.pe = 0
         val a = selStart.coerceIn(0, text.length)
         text = text.substring(0, a) + composing + text.substring(a)
         selStart = a + composing.length; selEnd = selStart
@@ -138,8 +140,12 @@ class ImeSession(private val sendEdit: (ImeEdit) -> Unit, private val sendKeys: 
     fun deleteSurroundingText(before: Int, after: Int): Boolean {
         if (before < 0 || after < 0) return false
         if (composing.isNotEmpty() && before > 0) {
-            // The keyboard edits the word it is composing: shorten the preedit instead of touching the field.
-            return setComposingText(composing.dropLast(minOf(before, composing.length)), 1)
+            // The keyboard edits the word it is composing: shorten the preedit instead of touching the field; whatever is
+            // left of [before] (and [after]) goes on to the text around it.
+            val cut = minOf(before, composing.length)
+            val rest = before - cut
+            setComposingText(composing.dropLast(cut), 1)
+            return if (rest > 0 || after > 0) deleteSurroundingText(rest, after) else true
         }
         if (pending?.touched() == true) flush() // a delete is relative to the text before the pending commit
         val a = selStart.coerceIn(0, text.length); val b = selEnd.coerceIn(a, text.length)
@@ -153,6 +159,28 @@ class ImeSession(private val sendEdit: (ImeEdit) -> Unit, private val sendKeys: 
         text = text.substring(0, from) + text.substring(to)
         selStart = from; selEnd = from
         return done()
+    }
+
+    /**
+     * The keyboard re-opens a word for editing (backspace into a word, tapping an autocorrected word). Text-input v3 cannot
+     * mark existing text as preedit, so a region that ends at the cursor is taken out of the field and re-sent as preedit
+     * (delete + preedit in one `done`). Anything else is ignored, which only costs the keyboard its suggestions.
+     */
+    fun setComposingRegion(start: Int, end: Int): Boolean {
+        val a = minOf(start, end); val b = maxOf(start, end)
+        if (a == b) return finishComposingText()
+        if (composing.isNotEmpty()) {
+            if (a == selStart && b == selStart + composing.length) return true // already that
+            finishComposingText() // coordinates are the same before and after the commit
+        }
+        if (useKeys || selStart != selEnd || b != selStart || a < 0 || b > text.length) return true
+        val word = text.substring(a, b)
+        if (word.any { it == '\n' }) return true
+        beginBatch()
+        deleteSurroundingText(b - a, 0)
+        setComposingText(word, 1)
+        endBatch()
+        return true
     }
 
     fun deleteSurroundingTextInCodePoints(before: Int, after: Int): Boolean {

@@ -194,9 +194,10 @@ class DesktopRunnerTest {
 }
 
 class WindowManagerChoiceTest {
-    @Test fun nestedIsTheDefaultAndTheSafeFallback() {
-        assertEquals(WmChoice.NESTED, WmChoice.resolve(null, null))
-        assertEquals(WmChoice.NESTED, WmChoice.resolve("", "  "))
+    @Test fun innerIsTheDefaultAndNestedTheFallbackForUnknownValues() {
+        assertEquals(WmChoice.INNER, WmChoice.resolve(null, null))
+        assertEquals(WmChoice.INNER, WmChoice.resolve("", "  "))
+        assertEquals(WmChoice.NESTED, WmChoice.resolve(null, "nested"))
         assertEquals(WmChoice.NESTED, WmChoice.resolve("bogus", "inner"), "an unrecognised env value does not fall through to the file")
     }
 
@@ -243,7 +244,11 @@ class ClipboardTest {
         val writes = mutableListOf<Pair<String, Boolean>>()
         var onChange: (() -> Unit)? = null
         override fun readText(): String? { reads++; return text }
-        override fun writeText(text: String, sensitive: Boolean) { writes += text to sensitive; this.text = text; onChange?.invoke() }
+        var accept = true
+        override fun writeText(text: String, sensitive: Boolean): Boolean {
+            if (!accept) return false
+            writes += text to sensitive; this.text = text; onChange?.invoke(); return true
+        }
         override fun listen(onChange: (() -> Unit)?) { this.onChange = onChange }
     }
 
@@ -293,8 +298,44 @@ class ClipboardTest {
         assertTrue(sent.isEmpty(), "our own write fires the change listener but is not sent back")
         b.onFocus(false); b.onFocus(true)
         assertTrue(sent.isEmpty())
-        b.onGuestText("from guest", false)
-        assertEquals(1, port.writes.size)
+    }
+
+    @Test fun copyingTheSameGuestTextAgainIsWrittenAgain() {
+        val (port, sent, b) = rig()
+        b.onFocus(true)
+        b.onGuestText("again", false)
+        port.text = null // Android cleared the clip (auto-clear) or another app replaced it
+        b.onGuestText("again", false)
+        assertEquals(2, port.writes.size)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun aClearedAndroidClipForgetsTheRememberedValue() {
+        val (port, sent, b) = rig()
+        b.onFocus(true)
+        port.text = "x"; port.onChange?.invoke()
+        port.text = ""; port.onChange?.invoke() // cleared
+        port.text = "x"; port.onChange?.invoke() // copied again: a real change
+        assertEquals(listOf("x", "x"), sent)
+    }
+
+    @Test fun anUnreadableClipboardChangesNothing() {
+        val (port, sent, b) = rig()
+        b.onFocus(true)
+        port.text = "x"; port.onChange?.invoke()
+        port.text = null; port.onChange?.invoke() // access denied
+        port.text = "x"; port.onChange?.invoke()
+        assertEquals(listOf("x"), sent)
+    }
+
+    @Test fun aRejectedWriteIsRetriedOnTheNextCopy() {
+        val (port, _, b) = rig()
+        port.accept = false
+        b.onGuestText("bg", false)
+        assertTrue(port.writes.isEmpty())
+        port.accept = true
+        b.onGuestText("bg", false)
+        assertEquals(listOf("bg" to false), port.writes)
     }
 
     @Test fun sensitiveFlagIsPassedToTheWriter() {

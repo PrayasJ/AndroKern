@@ -67,6 +67,8 @@ fun HomeScreen(
     account: GuestAccount, debianVersion: String, report: Report, tabs: List<Tab>, addon: AddonController, layout: Layout, wide: Boolean,
     onOpenTerminal: () -> Unit, onOpenTab: (Tab) -> Unit, onOpenSessions: () -> Unit,
     desktop: DesktopControls = DesktopControls(),
+    onBackup: () -> Unit = {},
+    roomy: Boolean = wide,
 ) {
     val c = Ak.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -79,6 +81,11 @@ fun HomeScreen(
             val (label, kind) = healthPill(report)
             Pill(label, kind)
         }
+        if (roomy) {
+            // Tablet boards: the promise under the title and the doctor's verdict as a line, not just a pill.
+            Text("Everything runs on this device. No account, no telemetry.", color = c.muted, fontSize = 14.sp)
+            Text(doctorHeadline(report), color = if (report.worst == Status.OK) c.acc else if (report.worst == Status.WARN) c.amber else c.red, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
         if (tabs.isNotEmpty()) SessionsSummary(tabs, account, onOpenTab, onOpenSessions)
         if (desktop.active) DesktopRunningCard(desktop)
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -88,7 +95,7 @@ fun HomeScreen(
             TerminalCard(account, onOpenTerminal)
             DesktopCard(addon, desktop)
         }
-        StorageCard(layout)
+        StorageCard(layout, account.user, debianVersion, roomy, onBackup)
     }
 }
 
@@ -174,14 +181,8 @@ private fun DesktopCard(addon: AddonController, desktop: DesktopControls) {
 
 private fun dirBytes(f: File): Long = if (!f.exists()) 0 else f.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) }.sumOf { if (it.isFile) it.length() else 0L }
 
-private fun human(b: Long): String = when {
-    b >= 1L shl 30 -> "%.1f GB".format(b / (1L shl 30).toDouble())
-    b >= 1L shl 20 -> "${b shr 20} MB"
-    else -> "${b shr 10} KB"
-}
-
 @Composable
-private fun StorageCard(layout: Layout) {
+private fun StorageCard(layout: Layout, user: String, debianVersion: String, roomy: Boolean, onBackup: () -> Unit) {
     val c = Ak.colors
     val sizes by produceState<Triple<Long, Long, Long>?>(null, layout) {
         value = withContext(Dispatchers.IO) { Triple(dirBytes(layout.runtimeRoot), dirBytes(layout.rootfs), dirBytes(layout.home)) }
@@ -190,9 +191,10 @@ private fun StorageCard(layout: Layout) {
     AkCard(Modifier.fillMaxWidth()) {
         val total = sizes?.let { it.first + it.second + it.third }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Storage", color = c.text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            Text(total?.let { human(it) } ?: "…", color = c.text, fontFamily = MonoFamily, fontSize = 14.sp)
+            Text(if (roomy) "Storage layers" else "Storage", color = c.text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text(total?.let { humanSize(it) } ?: "\u2026", color = c.text, fontFamily = MonoFamily, fontSize = 14.sp)
         }
+        if (roomy) Text("An app update replaces only the first layer.", color = c.muted, fontSize = 13.sp)
         Canvas(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(c.line).semantics { contentDescription = "Storage used by AndroKern" }) {
             val s = sizes
             if (s != null && total != null && total > 0) {
@@ -205,15 +207,35 @@ private fun StorageCard(layout: Layout) {
             }
         }
         sizes?.let { s ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val cols = listOf(c.blue, c.amber, c.acc)
+            if (roomy) {
+                // Board "Storage layers": name, what it holds, size, and whether an update touches it.
+                storageLayers(user, debianVersion, s.first, s.second, s.third).forEachIndexed { i, l ->
+                    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(cols[i]))
+                        Column(Modifier.weight(1f)) {
+                            Text(l.name, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(l.what, color = c.muted, fontSize = 13.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(humanSize(l.bytes), color = c.text, fontFamily = MonoFamily, fontSize = 14.sp)
+                            Text(l.note, color = if (l.kept) c.acc else c.muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 for ((label, v, col) in listOf(Triple("Runtime", s.first, c.blue), Triple("System", s.second, c.amber), Triple("Your files", s.third, c.acc))) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(col))
-                        Text("$label ${human(v)}", color = c.muted, fontSize = 13.sp)
+                        Text("$label ${humanSize(v)}", color = c.muted, fontSize = 13.sp)
                     }
                 }
             }
-            Text("${human(free)} free on this device", color = c.muted, fontSize = 13.sp)
+            Text("${humanSize(free)} free on this device", color = c.muted, fontSize = 13.sp)
+        }
+        if (roomy) {
+            Text("Back up your files before anything risky.", color = c.muted, fontSize = 13.sp)
+            AkButton("Back up now", onBackup, Modifier.fillMaxWidth(), BtnKind.Tonal)
         }
     }
 }

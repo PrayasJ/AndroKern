@@ -49,18 +49,18 @@ data class EnvSnapshot(
     }
 }
 
-/** Which window manager runs: the default (and the safe fallback) is nested labwc. */
+/** Which window manager runs: the default is our inner window manager; nested labwc is opt-in and the fallback for unrecognised values. */
 enum class WmChoice(val key: String) {
     NESTED("nested"), INNER("inner");
 
     companion object {
-        /** `ANDROKERN_WM` wins over the debug file `files/androkern-wm`; anything unrecognised means nested. */
+        /** `ANDROKERN_WM` wins over the debug file `files/androkern-wm`; anything unrecognised means nested; with neither set the default is inner. */
         fun resolve(env: String?, file: String?): WmChoice {
             for (v in listOf(env, file)) {
                 val k = v?.trim()?.lowercase()
                 if (!k.isNullOrEmpty()) return values().firstOrNull { it.key == k } ?: NESTED
             }
-            return NESTED
+            return INNER
         }
 
         fun resolve(context: Context): WmChoice = resolve(

@@ -45,7 +45,7 @@ class MigrateAppTest {
         assertTrue("2 tries" in MigrateText.errorFor(Outcome.Rejected(RejectCode.WRONG_CODE, "", 2))!!.body)
         assertEquals(ErrorKind.UpdateApp, MigrateText.errorFor(Outcome.Rejected(RejectCode.INCOMPATIBLE, "Update AndroKern on X first"))!!.kind)
         val space = MigrateText.errorFor(Outcome.Refused(RefuseCode.NO_SPACE, 5_000_000_000, 1_000_000_000, ""))!!
-        assertEquals(ErrorKind.NoSpace, space.kind); assertTrue("5.00 GB" in space.body && "1.00 GB" in space.body)
+        assertEquals(ErrorKind.NoSpace, space.kind); assertTrue("4.00 GB more" in space.body); assertEquals(5_000_000_000, space.needed); assertEquals(1_000_000_000, space.free)
         for (c in FailCode.entries) assertNotNull(MigrateText.errorFor(Outcome.Failed(c, "d")))
         assertEquals(ErrorKind.Network, MigrateText.errorFor(Outcome.Dropped("the other device stopped answering"))!!.kind)
     }
@@ -60,5 +60,21 @@ class MigrateAppTest {
         val bmp = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(n * scale, n * scale, px)))
         assertEquals(payload, PairingPayload.parse(QRCodeReader().decode(bmp).text))
         assertTrue(!NoScanner.available)
+    }
+
+    @Test fun doneScreenTextsAndStamps() {
+        assertEquals("5 min 41 s", MigrateText.duration(341)); assertEquals("41 s", MigrateText.duration(41)); assertEquals("1 h 2 min", MigrateText.duration(3750)); assertEquals("", MigrateText.duration(-1))
+        assertEquals("4.00 GB in 5 min 41 s \u00b7 checksum verified", MigrateText.doneLine(4_000_000_000, 341))
+        assertEquals("1.50 GB \u00b7 checksum verified".replace(" \u00b7", " \u00b7"), MigrateText.doneLine(1_500_000_000, -1))
+        assertEquals("41%  38.0 MB/s", MigrateText.speedLine(41, false, 38_000_000)); assertEquals("41%  paused", MigrateText.speedLine(41, true, 38_000_000))
+        val start = MigrateUi(step = Step.Confirm)
+        val running = MigrateUi(step = Step.Progress).stamped(start, 1_000)
+        assertEquals(1_000, running.startedMs)
+        val later = running.copy(done = 5, total = 10).stamped(running, 2_000)
+        assertEquals(1_000, later.startedMs, "the start is not moved by later events")
+        val done = MigrateUi(step = Step.Done).stamped(later, 342_000)
+        assertEquals(1_000, done.startedMs); assertEquals(341, done.durationSeconds)
+        assertEquals(0, MigrateUi().stamped(done, 9_000).startedMs, "a fresh flow forgets the old transfer")
+        assertEquals(50, later.percent)
     }
 }

@@ -132,6 +132,9 @@ class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
     }
 
     private fun down(o: TouchOp, t: Long, out: MutableList<Op>) {
+        // A second "down" for a finger we already track means we missed its lift: start from a clean slate rather than
+        // leave a button or ctrl held under a gesture that no longer matches the hardware.
+        if (fingers.containsKey(o.pointerId)) { finish(out); fingers.clear(); phase = Phase.Idle }
         fingers[o.pointerId] = Pt(o.x, o.y, o.x, o.y)
         when (fingers.size) {
             1 -> {
@@ -271,8 +274,23 @@ class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
  */
 class TouchRouter(val recognizer: GestureRecognizer = GestureRecognizer(), var mode: PointerEmulation = PointerEmulation.Full) {
     private var primary: Int? = null
+    /** Raw touches the compositor has been told are down (None and Hover), so a mode switch or cancel can lift them. */
+    private val rawDown = LinkedHashMap<Int, TouchOp>()
 
-    fun onTouch(ops: List<TouchOp>, t: Long): List<Op> = when (mode) {
+    private fun trackRaw(o: TouchOp) {
+        when (o.action) {
+            0, 2 -> rawDown[o.pointerId] = o
+            1 -> rawDown.remove(o.pointerId)
+            else -> rawDown.clear()
+        }
+    }
+
+    fun onTouch(ops: List<TouchOp>, t: Long): List<Op> {
+        if (mode != PointerEmulation.Full) ops.forEach { trackRaw(it) }
+        return route(ops, t)
+    }
+
+    private fun route(ops: List<TouchOp>, t: Long): List<Op> = when (mode) {
         PointerEmulation.None -> ops.map { Op.Touch(it) }
         PointerEmulation.Hover -> ops.flatMap { o ->
             if (o.action == 0 && primary == null) primary = o.pointerId
@@ -290,9 +308,17 @@ class TouchRouter(val recognizer: GestureRecognizer = GestureRecognizer(), var m
     /** Switching modes in the middle of a gesture must not leave a button or ctrl held. */
     fun setMode(m: PointerEmulation): List<Op> {
         if (m == mode) return emptyList()
-        val out = recognizer.cancel()
-        primary = null
+        val out = cancel()
         mode = m
+        return out
+    }
+
+    /** Drops everything in flight: gesture state (button, ctrl) and raw touches still down in the compositor. */
+    fun cancel(): List<Op> {
+        val out = recognizer.cancel().toMutableList()
+        rawDown.values.firstOrNull()?.let { out += Op.Touch(TouchOp(3, it.pointerId, it.x, it.y)) }
+        rawDown.clear()
+        primary = null
         return out
     }
 }

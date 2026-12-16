@@ -11,28 +11,41 @@ import dev.androkern.installer.Journal
 import dev.androkern.installer.Layout
 import dev.androkern.installer.StateStore
 import dev.androkern.installer.catalog.Addon
+import dev.androkern.installer.catalog.App
 import dev.androkern.installer.catalog.Catalog
 import dev.androkern.installer.exec.ProcessRunner
 import java.io.File
 
-/** Installs or removes the optional desktop add-on on a worker thread; progress is Compose state. */
+/** Installs or removes the optional desktop add-on and its apps (browsers, editors) on a worker thread; progress is Compose state. */
 class AddonController(context: Context, private val layout: Layout) {
     private val app = context.applicationContext
     private val catalog = Catalog { app.assets.open("catalog/$it").bufferedReader().readText() }
     val addon: Addon get() = catalog.guiXfce
+
+    /** Every optional app the catalog offers, in display order. */
+    val apps: List<App> get() = catalog.apps
 
     var installed by mutableStateOf(StateStore(layout).load().get("addon.${catalog.guiXfce.id}") == "done"); private set
     var phase: InstallPhase by mutableStateOf(InstallPhase.Idle); private set
     var stage: AddonStage? by mutableStateOf(null); private set
     var lastLine by mutableStateOf(""); private set
     var removing by mutableStateOf(false); private set
+    /** True while an app is being added or removed (not the whole desktop). */
+    var changingApps by mutableStateOf(false); private set
+    /** Download progress of the running job's tarball app, 0..1, or null when there is nothing to measure. */
+    var progress by mutableStateOf<Float?>(null); private set
+    /** Whether the running job has a download stage (a tarball app such as Zed is part of it). */
+    var hasAppDownload by mutableStateOf(false); private set
 
     val freeMb: Long get() = layout.root.usableSpace / (1024 * 1024)
 
     /** The optional GPU stack (private Mesa) that goes on top of the desktop; it has its own install, update and removal. */
     val gpu = GpuController(app, layout, catalog)
 
-    /** Packages a newer catalog asks for that this install does not have (empty when up to date). */
+    /** The apps that are installed (or, before the desktop exists, none). */
+    var selected by mutableStateOf<Set<String>>(emptySet()); private set
+
+    /** Packages (and app versions) a newer catalog asks for that this install does not have (empty when up to date). */
     var missing by mutableStateOf<List<String>>(emptyList()); private set
     /** True when [missing] is only "unknown" (an install from before the package list was recorded). */
     var repairUnverified by mutableStateOf(false); private set
@@ -42,7 +55,12 @@ class AddonController(context: Context, private val layout: Layout) {
     init { refreshRepair() }
 
     private fun refreshRepair() {
-        try { val r = runner(); missing = r.missingPackages(); repairUnverified = r.repairIsUnverified() } catch (_: Exception) {}
+        try {
+            val r = runner()
+            missing = r.missingPackages() + r.staleTarballApps().map { it.name }
+            repairUnverified = r.repairIsUnverified()
+            selected = if (r.isInstalled) r.selectedApps() else emptySet()
+        } catch (_: Exception) {}
     }
 
     private fun runner(): AddonRunner {
@@ -55,15 +73,17 @@ class AddonController(context: Context, private val layout: Layout) {
             object : AddonEvents {
                 override fun stageStarted(stage: AddonStage) { this@AddonController.stage = stage }
                 override fun line(text: String) { if (text.isNotBlank()) lastLine = text.trim().take(160) }
-            })
+                override fun progress(done: Long, total: Long) { this@AddonController.progress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null }
+            }, apps = catalog.apps)
     }
 
     /** Rewrites the add-on's guest scripts when this app version carries newer ones (no package reinstall). */
     fun syncScripts() { Thread({ try { runner().syncFiles() } catch (_: Exception) {} }, "addon-sync").start() }
 
-    private fun launch(isRemove: Boolean, isRepair: Boolean = false, work: (AddonRunner) -> Unit) {
+    private fun launch(isRemove: Boolean, isRepair: Boolean = false, isApps: Boolean = false, download: Boolean = false, work: (AddonRunner) -> Unit) {
         if (phase is InstallPhase.Running) return
-        phase = InstallPhase.Running; removing = isRemove; repairing = isRepair; stage = null; lastLine = ""
+        phase = InstallPhase.Running; removing = isRemove; repairing = isRepair; changingApps = isApps; hasAppDownload = download
+        stage = null; lastLine = ""; progress = null
         Thread({
             try {
                 val r = runner(); work(r)
@@ -76,9 +96,12 @@ class AddonController(context: Context, private val layout: Layout) {
         }, "androkern-addon").start()
     }
 
-    fun install() = launch(false) { it.install() }
+    /** Sets up the desktop with [chosen] apps (default: Firefox, as before the choice existed). */
+    fun install(chosen: Set<String> = AddonRunner.DEFAULT_APPS) = launch(false, download = AppChoices.hasDownload(apps, chosen)) { it.install(chosen) }
     fun remove() = launch(true) { it.remove() }
-    /** Installs the packages a newer app version added to the desktop (only those), then refreshes the scripts. */
+    /** Installs the packages a newer app version added to the desktop (only those, and only for the chosen apps), then refreshes the scripts. */
     fun repair() = launch(false, isRepair = true) { it.repair() }
+    /** Makes the installed apps exactly [desired]: installs the new ones, removes the dropped ones. The user's home is never touched. */
+    fun applyApps(desired: Set<String>) = launch(false, isApps = true, download = AppChoices.hasDownload(apps, desired - selected)) { it.setApps(desired) }
     fun dismiss() { if (phase !is InstallPhase.Running) phase = InstallPhase.Idle }
 }

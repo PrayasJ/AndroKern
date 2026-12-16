@@ -46,7 +46,7 @@ class MigrateController(context: Context, private val layout: Layout, private va
     @Volatile private var generation = 0
     private val lock = Any()
 
-    private fun update(f: (MigrateUi) -> MigrateUi) { synchronized(lock) { ui = f(ui) } }
+    private fun update(f: (MigrateUi) -> MigrateUi) { synchronized(lock) { val prev = ui; ui = f(prev).stamped(prev, System.currentTimeMillis()) } }
     private fun fail(o: Outcome) { MigrateText.errorFor(o)?.let { e -> update { it.copy(step = Step.Error, error = e) } } ?: update { it.copy(step = Step.ChooseRole, role = null) } }
 
     val deviceInfo: DeviceInfo by lazy {
@@ -63,6 +63,9 @@ class MigrateController(context: Context, private val layout: Layout, private va
     fun cancel() { sender?.cancel(); receiver?.cancel(); cancelInternal(); update { MigrateUi() } }
     fun acceptPlan(ok: Boolean) { receiver?.acceptPlan(ok); if (!ok) { cancel() } else update { it.copy(step = Step.Progress) } }
     fun select(sel: Selection): String? { val e = sender?.select(sel); if (e == null) update { it.copy(selection = sel, step = Step.Progress) }; return e }
+    @Volatile private var keptFiles: List<File> = emptyList()
+    /** Deletes what the receive kept aside (e.g. home.before-restore); the done screen asks first. */
+    fun deleteKept() { val f = keptFiles; keptFiles = emptyList(); Thread({ f.forEach { it.deleteRecursively() }; update { it.copy(keptPrevious = emptyList()) } }, "androkern-migrate-delete").start() }
     fun discardPartial() { receiver?.discardPartial() ?: ReceiverSession(deviceInfo, layout, Journal(File(layout.state, "journal.log")), PairTarget.Code("")).discardPartial() }
 
     private fun cancelInternal() {
@@ -161,7 +164,7 @@ class MigrateController(context: Context, private val layout: Layout, private va
                         fail(Outcome.Dropped("Could not reach the other device")); break
                     }
                     when (val o = r.run(ch)) {
-                        Outcome.Done -> { update { it.copy(step = Step.Done, keptPrevious = r.keptPrevious().map { f -> f.name }) }; applyImportedSettings(); break }
+                        Outcome.Done -> { keptFiles = r.keptPrevious(); update { it.copy(step = Step.Done, keptPrevious = keptFiles.map { f -> f.name }) }; applyImportedSettings(); break }
                         is Outcome.Dropped -> if (r.resumable && attempt++ < MAX_RECONNECTS) { update { it.copy(step = Step.Interrupted, reconnectAttempt = attempt) }; Thread.sleep(3000) } else { fail(o); break }
                         else -> { if (gen == generation) fail(o); break }
                     }

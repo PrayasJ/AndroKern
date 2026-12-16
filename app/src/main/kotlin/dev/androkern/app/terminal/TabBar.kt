@@ -35,8 +35,12 @@ import dev.androkern.app.ui.MonoFamily
 @Composable
 fun TabBar(tabs: List<Tab>, selectedId: Int, onSelect: (Tab) -> Unit, onClose: (Tab) -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
     val c = Ak.colors
+    // Tablet design: a quiet note at the right end of the strip while a physical keyboard is attached.
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val keyboardNote = cfg.screenWidthDp >= 600 && hardwareKeyboardAttached(cfg.keyboard, cfg.hardKeyboardHidden)
+    Row(modifier.fillMaxWidth().background(c.deep).padding(end = 12.dp), verticalAlignment = Alignment.Bottom) {
     Row(
-        modifier.fillMaxWidth().background(c.deep).horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom,
     ) {
         for (t in tabs) {
@@ -61,4 +65,12 @@ fun TabBar(tabs: List<Tab>, selectedId: Int, onSelect: (Tab) -> Unit, onClose: (
             contentAlignment = Alignment.Center,
         ) { Text("+", color = c.muted, fontSize = 20.sp) }
     }
+    if (keyboardNote) Box(Modifier.heightIn(min = 48.dp).padding(start = 8.dp), contentAlignment = Alignment.Center) {
+        Text("Hardware keyboard connected", color = c.muted, fontFamily = MonoFamily, fontSize = 12.sp)
+    }
+    }
 }
+
+/** True when a physical keyboard is present and not folded away (`Configuration.keyboard` / `hardKeyboardHidden`). */
+fun hardwareKeyboardAttached(keyboard: Int, hardKeyboardHidden: Int): Boolean =
+    keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_YES

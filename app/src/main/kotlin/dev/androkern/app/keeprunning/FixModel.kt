@@ -27,6 +27,14 @@ enum class FixEffect { Apply, Undo, Verify }
 data class Step(val state: FixState, val effect: FixEffect? = null)
 
 object FixModel {
+    /** The three lines of the "Applying" screen for the running [step] (0 raise, 1 monitor, 2 read back). */
+    fun stages(step: Int, undoing: Boolean): List<Pair<String, dev.androkern.app.ui.StageState>> {
+        val titles = if (undoing) listOf("Put the process limit back", "Put the process monitor back", "Read the values back")
+        else listOf("Raise the process limit", "Stop the process monitor", "Read the values back")
+        return titles.mapIndexed { i, t -> t to (if (i < step) dev.androkern.app.ui.StageState.Done else if (i == step) dev.androkern.app.ui.StageState.Active else dev.androkern.app.ui.StageState.Pending) }
+    }
+
+
     /** [saved] is the persisted snapshot of an earlier apply, or null. */
     fun initial(avail: ShizukuAvail, saved: Snapshot?, denied: Boolean = false): FixState =
         if (avail != ShizukuAvail.Granted) FixState.Unavailable(avail, denied)

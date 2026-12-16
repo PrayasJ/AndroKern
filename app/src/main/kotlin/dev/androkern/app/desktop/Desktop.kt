@@ -32,7 +32,7 @@ object Desktop {
     }
 
     /** Window manager of the current/next run (see [WmChoice]); set by [DesktopService.start]. */
-    @Volatile var wm: WmChoice = WmChoice.NESTED
+    @Volatile var wm: WmChoice = WmChoice.INNER
 
     /**
      * The density the compositor is told. Nested labwc gets 160 dpi (scale 1, labwc scales itself); the inner window

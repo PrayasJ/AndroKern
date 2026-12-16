@@ -41,6 +41,10 @@ object CompositorHost {
     )
     /** true = inner window manager, false = nested labwc. Ignored once a window exists, so call it right after [nativeStart]. */
     @JvmStatic external fun nativeSetWindowManager(h: Long, inner: Boolean)
+    /** Look Studio: window chrome theme as `chrome.v1` key=value text (docs/PHASE9-CHROME.md). Empty = the built-in look. Applies on the next frame. */
+    @JvmStatic external fun nativeSetChromeTheme(h: Long, kv: String)
+    /** Look Studio: draws two demo windows with real chrome plus a snap overlay while no (or one) client window exists. Off by default; starts the inner window manager itself if none is selected. */
+    @JvmStatic external fun nativeChromePreview(h: Long, enabled: Boolean)
     /** [action]: 0 toggle the switcher, 1 close, 2 minimize, 3 maximize/restore, 4 next window. */
     @JvmStatic external fun nativeWmAction(h: Long, action: Int)
     @JvmStatic external fun nativeStop(h: Long)

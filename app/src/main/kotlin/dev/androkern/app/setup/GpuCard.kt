@@ -22,11 +22,14 @@ import dev.androkern.app.ui.Ak
 import dev.androkern.app.ui.AkBar
 import dev.androkern.app.ui.AkButton
 import dev.androkern.app.ui.BtnKind
+import dev.androkern.app.ui.HexState
+import dev.androkern.app.ui.HexStateMark
 import dev.androkern.app.ui.LogBox
 import dev.androkern.app.ui.Pill
 import dev.androkern.app.ui.PillKind
 import dev.androkern.app.ui.StageRow
 import dev.androkern.app.ui.StageState
+import dev.androkern.app.ui.WorkBar
 
 /**
  * "GPU acceleration" inside the Desktop card (shown once the desktop is installed): install, update and remove the private
@@ -53,6 +56,7 @@ fun GpuSection(g: GpuController, modifier: Modifier = Modifier) {
         when (val p = g.phase) {
             InstallPhase.Running -> GpuWorking(g)
             is InstallPhase.Failed -> {
+                HexStateMark(HexState.Failed, 48.dp)
                 InfoNote(p.message, error = true, maxLines = 6)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AkButton("Try again", { g.dismiss(); if (g.removing) g.remove() else g.install() }, Modifier.weight(1f))
@@ -89,7 +93,7 @@ private fun GpuWorking(g: GpuController) {
     val colors = Ak.colors
     if (g.removing) {
         StageRow("Removing GPU acceleration", StageState.Active, null)
-        AkBar(null)
+        WorkBar(null)
         return
     }
     val stages = GpuStage.values()
@@ -105,7 +109,7 @@ private fun GpuWorking(g: GpuController) {
             StageRow(s.title, state, detail)
         }
     }
-    AkBar(if (g.stage == GpuStage.DOWNLOAD && g.bytesTotal > 0) g.bytesDone.toFloat() / g.bytesTotal else null)
+    WorkBar(if (g.stage == GpuStage.DOWNLOAD && g.bytesTotal > 0) g.bytesDone.toFloat() / g.bytesTotal else null)
     if (g.lastLine.isNotEmpty()) LogBox(g.lastLine)
     Text("Keep AndroKern open until this finishes. If it is stopped, trying again continues where it stopped.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
 }

@@ -49,7 +49,11 @@ class MainActivity : ComponentActivity() {
     private var backupController: dev.androkern.app.setup.BackupController? = null
     private val pickBackupTarget = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/gzip")) { uri -> uri?.let { backupController?.backupTo(it) } }
     private val pickBackupSource = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let { backupController?.restoreFrom(it) } }
-    private val notificationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    private val notificationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { welcomeState?.refresh() }
+    private var welcomeState: dev.androkern.app.setup.WelcomeState? = null
+
+    /** Back from Android's permission or battery screens: the welcome rows show the new state. */
+    override fun onResume() { super.onResume(); welcomeState?.refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,7 +87,7 @@ class MainActivity : ComponentActivity() {
                         // show the "starting" screen at least briefly so it never just flashes.
                         val t0 = System.currentTimeMillis()
                         val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { startup.run() }
-                        startLines = listOf("checking layout ✓", "running doctor ✓")
+                        startLines = listOf("checking layout ✓", "running doctor ✓", "starting Debian")
                         kotlinx.coroutines.delay((650 - (System.currentTimeMillis() - t0)).coerceAtLeast(0))
                         outcomeOrNull = result
                     }
@@ -100,6 +104,19 @@ class MainActivity : ComponentActivity() {
                     val addonController = remember { dev.androkern.app.setup.AddonController(this@MainActivity, startup.layout).also { it.syncScripts() } }
                     val backup = remember { dev.androkern.app.setup.BackupController(this@MainActivity, startup.layout).also { backupController = it } }
                     val installer = remember { dev.androkern.app.setup.InstallController(this@MainActivity, startup.layout) }
+                    val welcome = remember { dev.androkern.app.setup.WelcomeState(this@MainActivity, startup.layout, installer.needMb).also { w ->
+                        w.requestNotifications = { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                        welcomeState = w
+                    } }
+                    var p10kOffer by remember { mutableStateOf(false) }
+                    // Look Studio ("Make it yours"): offered once when the desktop add-on finished installing in this run, and reachable
+                    // from Settings. Needs a backend (LookBackends.factory); without one nothing here shows.
+                    var lookOpen by remember { mutableStateOf(false) }
+                    var lookOffered by remember { mutableStateOf(false) }
+                    val addonWasInstalled = remember { addonController.installed }
+                    androidx.compose.runtime.LaunchedEffect(addonController.installed) {
+                        if (!addonWasInstalled && addonController.installed && !lookOffered && dev.androkern.app.setup.look.LookBackends.offerDue(startup.layout)) { lookOffered = true; lookOpen = true }
+                    }
                     val current = tabs.firstOrNull { it.id == selectedId } ?: tabs.lastOrNull()
                     fun newTab() { account?.let { selectedId = SessionRegistry.open(this@MainActivity, startup.layout, it).id } }
                     if (showDesktop) {
@@ -113,6 +130,10 @@ class MainActivity : ComponentActivity() {
                     }
                     if (showTerminal && current != null) {
                         BackHandler { showTerminal = false } // the sessions keep running
+                        if (p10kOffer) dev.androkern.app.setup.P10kOfferDialog(
+                            onRun = { p10kOffer = false; dev.androkern.app.setup.markP10kOffered(startup.layout); current.session.write(dev.androkern.app.setup.SetupModel.p10kCommand(dev.androkern.installer.guest.GuestScripts.P10K_WIZARD)) },
+                            onSkip = { p10kOffer = false; dev.androkern.app.setup.markP10kOffered(startup.layout) },
+                        )
                         androidx.compose.runtime.key(current.id) {
                             TerminalScreen(current.session, current.client, TerminalSessions.typeface(startup.layout),
                                 header = { TabBar(tabs, current.id, { selectedId = it.id }, { SessionRegistry.close(it) }, ::newTab) })
@@ -120,20 +141,32 @@ class MainActivity : ComponentActivity() {
                     } else {
                         showTerminal = false
                         if (account == null && outcome is Startup.Outcome.Ready) {
-                            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                                dev.androkern.app.setup.SetupScreen(installer, onDone = { setupVersion++ })
-                            }
+                            dev.androkern.app.setup.SetupScreen(
+                                installer, onDone = { setupVersion++ }, welcome = welcome,
+                                desktopOffer = dev.androkern.app.setup.DesktopOffer(addonController.addon.diskMb, addonController.addon.ramMb, onSetUp = { addonController.install() }),
+                                onShareReport = { shareReport(outcome) },
+                            )
                             return@Surface
                         }
                         if (outcome !is Startup.Outcome.Ready || account == null) {
-                            dev.androkern.app.home.OutcomeScreen(outcome, onLeaveSafeMode = { startup.leaveSafeMode(); outcomeOrNull = startup.run() }, onShareReport = { shareReport(outcome) })
+                            dev.androkern.app.home.OutcomeScreen(outcome, onLeaveSafeMode = { startup.leaveSafeMode(); outcomeOrNull = startup.run() }, onShareReport = { shareReport(outcome) },
+                                onCheckUpdate = { runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(dev.androkern.app.home.RELEASES_URL))) } },
+                                onBackup = { pickBackupTarget.launch("androkern-home-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.tar.gz") })
+                            return@Surface
+                        }
+                        if (lookOpen) {
+                            dev.androkern.app.setup.look.LookStudioHost(startup.layout, addonController, onClose = { lookOpen = false })
                             return@Surface
                         }
                         val openTerminal = {
                             if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             if (tabs.isEmpty()) account.let { selectedId = SessionRegistry.restoreOrOpen(this@MainActivity, startup.layout, it).id }
                             showTerminal = true
+                            if (dev.androkern.app.setup.shouldOfferP10k(startup.layout, account.user, account.shell)) p10kOffer = true
                         }
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            dev.androkern.app.setup.look.LocalLookStudioLauncher provides (if (addonController.installed && dev.androkern.app.setup.look.LookBackends.available) ({ lookOpen = true }) else null),
+                        ) {
                         dev.androkern.app.home.HomeShell(
                             account = account,
                             debianVersion = remember(outcome, setupVersion) { runCatching { dev.androkern.installer.StateStore(startup.layout).load().get("component.debian") }.getOrNull()?.substringBefore('.') ?: "13" },
@@ -157,6 +190,7 @@ class MainActivity : ComponentActivity() {
                                 onStop = { dev.androkern.app.desktop.DesktopService.stop(this@MainActivity) },
                             ),
                         )
+                        }
                     }
                 }
             }

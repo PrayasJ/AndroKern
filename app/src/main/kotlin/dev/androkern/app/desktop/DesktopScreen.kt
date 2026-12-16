@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +63,8 @@ import dev.androkern.app.ui.AkButton
 import dev.androkern.app.ui.AkCard
 import dev.androkern.app.ui.BtnKind
 import dev.androkern.app.ui.HexLoader
+import dev.androkern.app.ui.LoaderPolicy
+import kotlinx.coroutines.delay
 import dev.androkern.app.ui.MonoFamily
 
 /**
@@ -74,37 +77,82 @@ private class DesktopSurfaceView(context: Context) : SurfaceView(context) {
     var field = ImeField()
     /** Clipboard bridge: reads Android's clipboard only when this window gains focus. */
     var clipboard: ClipboardBridge? = null
+    /** Embedded view-only preview (Look Studio): never takes focus or the soft keyboard. Set before the view is attached. */
+    var preview = false
     init {
         isFocusable = true; isFocusableInTouchMode = true
         // No stylus-handwriting toolbar from the keyboard: this view is a key target, not a text field.
         if (android.os.Build.VERSION.SDK_INT >= 34) setAutoHandwritingEnabled(false)
+        // Nothing here for autofill or content capture to read: a text-editor view that says so makes the system offer both.
+        importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        importantForContentCapture = IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
     }
-    override fun onCheckIsTextEditor() = true
+    override fun onCheckIsTextEditor() = !preview
+    // The compositor draws the cursor itself (the guest's cursor image), so hide Android's pointer over the desktop; otherwise a
+    // mouse or trackpad shows two cursors.
+    private val hiddenPointer = android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_NULL)
+    override fun onResolvePointerIcon(event: android.view.MotionEvent, pointerIndex: Int) = hiddenPointer
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        post { if (!hasFocus()) requestFocus() }
+        if (!preview) post { if (!hasFocus()) requestFocus() }
     }
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
+        if (preview) return
         // Keys (hardware, adb, IME) only reach the desktop while this view holds focus.
         if (hasWindowFocus && !hasFocus()) requestFocus()
         if (!hasWindowFocus) input?.releaseAll()
         clipboard?.onFocus(hasWindowFocus)
     }
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        if (android.os.Build.VERSION.SDK_INT >= 33) outAttrs.setStylusHandwritingEnabled(false)
+        // Enter is forwarded as a key (never an IME action), the keyboard has no extract/fullscreen UI.
+        outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION or
+            EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_ACCESSORY_ACTION
+        outAttrs.setStylusHandwritingEnabled(false)
         val i = input
         val f = field
         if (i == null || !f.active) {
             outAttrs.inputType = InputType.TYPE_NULL
-            return BaseInputConnection(this, false)
+            return KeyTextConnection(this, i)
         }
         outAttrs.inputType = ImeKind.inputType(f.purpose, f.hint)
+        if (f.purpose == ImeKind.PURPOSE_PASSWORD || f.purpose == ImeKind.PURPOSE_PIN || f.hint and 0x80 != 0) {
+            outAttrs.imeOptions = outAttrs.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
         outAttrs.initialSelStart = f.cursor
         outAttrs.initialSelEnd = f.anchor
         return DesktopInputConnection(this, i)
     }
+}
+
+/**
+ * The connection while no desktop text field is active (TYPE_NULL): everything becomes key presses. Android's own
+ * `BaseInputConnection` would hand words to the view as `ACTION_MULTIPLE` events, which the key path drops, so swipe typing,
+ * suggestions and pasted-in text never arrived; here committed text is typed through [TextKeys] and deletes become
+ * Backspace/Delete.
+ */
+private class KeyTextConnection(view: View, private val input: DesktopInput?) : BaseInputConnection(view, false) {
+    private var composing = ""
+    private fun send(events: List<Pair<Int, Boolean>>) { for ((k, down) in events) Desktop.host.key(k, down, 0) }
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean { composing = ""; send(TextKeys.events(text)); return true }
+    // A TYPE_NULL keyboard should not compose; if one does, the word is typed when it is committed or finished.
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { composing = text.toString(); return true }
+    override fun setComposingRegion(start: Int, end: Int) = true
+    override fun finishComposingText(): Boolean { val c = composing; composing = ""; send(TextKeys.events(c)); return true }
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+        if (beforeLength < 0 || afterLength < 0) return false
+        val drop = minOf(beforeLength, composing.length); composing = composing.dropLast(drop)
+        send(TextKeys.deletes(beforeLength - drop, afterLength)); return true
+    }
+    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) = deleteSurroundingText(beforeLength, afterLength)
+    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = ""
+    override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
+    override fun getSelectedText(flags: Int): CharSequence? = null
+    override fun getCursorCapsMode(reqModes: Int) = 0
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+    override fun setSelection(start: Int, end: Int) = true
+    override fun sendKeyEvent(event: KeyEvent): Boolean = input?.onKey(event) == true || super.sendKeyEvent(event)
+    override fun performEditorAction(editorAction: Int): Boolean { send(listOf(TextKeys.KEY_ENTER to true, TextKeys.KEY_ENTER to false)); return true }
 }
 
 /** The Android InputConnection of a focused desktop text field: every call goes to the pure [ImeSession]. */
@@ -121,6 +169,12 @@ private class DesktopInputConnection(view: View, private val input: DesktopInput
     override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = s.textBeforeCursor(n)
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = s.textAfterCursor(n)
     override fun getSelectedText(flags: Int): CharSequence? = s.selectedText()
+    override fun setComposingRegion(start: Int, end: Int) = s.setComposingRegion(start, end)
+    override fun getCursorCapsMode(reqModes: Int) = 0
+    override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
+        val before = s.textBeforeCursor(beforeLength); val sel = s.selectedText() ?: ""; val after = s.textAfterCursor(afterLength)
+        return android.view.inputmethod.SurroundingText(before + sel + after, before.length, before.length + sel.length, -1)
+    }
     override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
     override fun requestCursorUpdates(cursorUpdateMode: Int) = true
     override fun sendKeyEvent(event: KeyEvent): Boolean = input.onKey(event)
@@ -142,9 +196,22 @@ private class ImeController(private val sv: DesktopSurfaceView, private val inpu
     private val imm = sv.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     private val hide = Runnable { onTimer() }
 
-    fun start() = Desktop.host.setImeListener { f -> handler.post { onField(f) } }
+    private var imeSeen = false
+
+    fun start() {
+        Desktop.host.setImeListener { f -> handler.post { onField(f) } }
+        // The user dismissing the keyboard must not leave the visibility model thinking it is still up (the next field
+        // would never show it). Only a hide after the keyboard was seen visible counts: insets also arrive before it shows.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(sv) { v, insets ->
+            val visible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (visible) imeSeen = true
+            else if (imeSeen) { imeSeen = false; visibility.onDismissed() }
+            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
+        }
+    }
 
     fun stop() {
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(sv, null)
         Desktop.host.setImeListener(null)
         handler.removeCallbacksAndMessages(null)
     }
@@ -276,7 +343,10 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
         )
         when (val s = state) {
             DesktopState.Starting, DesktopState.Stopped -> Column(Modifier.fillMaxSize().background(c.bg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                HexLoader(96.dp)
+                // PULSE while connecting, CHASE once it is clearly a long wait (LoaderPolicy).
+                var waitedMs by remember { mutableStateOf(0L) }
+                LaunchedEffect(Unit) { delay(LoaderPolicy.DESKTOP_PULSE_MS); waitedMs = LoaderPolicy.DESKTOP_PULSE_MS }
+                HexLoader(96.dp, LoaderPolicy.desktopStarting(waitedMs), description = "Starting the desktop")
                 Text("Starting the desktop…", color = c.text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp))
                 Text("This can take a few seconds the first time.", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             }
@@ -298,6 +368,37 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
     }
 }
 
+/**
+ * The desktop as a small, view-only surface inside another screen (the Look Studio preview). No keyboard, no focus, no touch
+ * forwarding, no clipboard: the host composable puts its own gestures on top. The compositor is given this surface at the
+ * device's scale times the surface's share of the screen width, so the preview shows the whole desktop in miniature, as the
+ * full-screen view would lay it out. Leaving the composition detaches the surface; [DesktopScreen] attaches its own again.
+ */
+@Composable
+fun DesktopPreviewSurface(modifier: Modifier = Modifier) {
+    AndroidView(
+        modifier = modifier.semantics { contentDescription = "Live desktop preview" },
+        factory = { ctx ->
+            DesktopSurfaceView(ctx).also { sv ->
+                sv.preview = true
+                sv.isFocusable = false; sv.isFocusableInTouchMode = false
+                sv.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                sv.holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(h: SurfaceHolder) {}
+                    override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
+                        val dm = sv.resources.displayMetrics
+                        val hz = sv.display?.refreshRate ?: 60f
+                        val dpi = (Desktop.compositorDpi(sv.context).toLong() * w / dm.widthPixels.coerceAtLeast(1)).toInt().coerceAtLeast(40)
+                        Desktop.host.setSurface(SurfaceConfig(h.surface, w, hgt, dpi, hz))
+                        Desktop.host.resize(w, hgt, dpi)
+                    }
+                    override fun surfaceDestroyed(h: SurfaceHolder) { Desktop.host.setSurface(null) }
+                })
+            }
+        },
+    )
+}
+
 private fun Modifier.fillMaxWidthCompat(): Modifier = this.then(Modifier.fillMaxWidth())
 
 /**
@@ -305,9 +406,10 @@ private fun Modifier.fillMaxWidthCompat(): Modifier = this.then(Modifier.fillMax
  * Back to home and Stop desktop; tapping outside the sheet closes it.
  */
 @Composable
-private fun DesktopMenu(stats: String, onStop: () -> Unit, onBack: () -> Unit, onKeyboard: () -> Unit) {
+internal fun DesktopMenu(stats: String, onStop: () -> Unit, onBack: () -> Unit, onKeyboard: () -> Unit) {
     val c = Ak.colors
     var open by remember { mutableStateOf(false) }
+    var help by remember { mutableStateOf(false) }
     val summary = StatsSummary.summary(stats)
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (!open) {
@@ -322,20 +424,29 @@ private fun DesktopMenu(stats: String, onStop: () -> Unit, onBack: () -> Unit, o
                     .background(c.text.copy(alpha = .28f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
             }
         } else {
-            Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { open = false })
+            Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { open = false; help = false })
             Column(
                 Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).width(216.dp)
                     .background(c.surf.copy(alpha = .96f), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
                     .border(1.dp, c.line, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                    .padding(vertical = 8.dp),
+                    .androidScroll().padding(vertical = 8.dp),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text("Desktop", color = c.text, style = MaterialTheme.typography.titleSmall)
+                    Text(if (help) "Touch gestures" else "Desktop", color = c.text, style = MaterialTheme.typography.titleSmall)
                     if (summary.isNotBlank()) Text(summary, color = c.muted, fontFamily = MonoFamily, fontSize = 12.sp)
                 }
-                MenuRow("Keyboard", c.text) { onKeyboard(); open = false }
-                MenuRow("Back to home", c.text) { open = false; onBack() }
-                MenuRow("Stop desktop", c.red) { open = false; onStop() }
+                if (help) {
+                    for (r in GestureHelp.touch) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Text(r.gesture, color = c.text, fontSize = 14.sp)
+                        Text(r.action, color = c.muted, fontSize = 12.sp)
+                    }
+                    MenuRow("Back", c.text) { help = false }
+                } else {
+                    MenuRow("Keyboard", c.text) { onKeyboard(); open = false }
+                    MenuRow("Gestures", c.text) { help = true }
+                    MenuRow("Back to home", c.text) { open = false; onBack() }
+                    MenuRow("Stop desktop", c.red) { open = false; onStop() }
+                }
             }
         }
     }
@@ -347,6 +458,10 @@ private fun MenuRow(label: String, color: androidx.compose.ui.graphics.Color, on
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).androidClickable(onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp))
 }
+
+/** A sheet taller than a landscape phone scrolls instead of being cut off. */
+@Composable
+private fun Modifier.androidScroll(): Modifier = this.then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
 
 private fun Modifier.androidClickable(onClick: () -> Unit): Modifier =
     this.then(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick))

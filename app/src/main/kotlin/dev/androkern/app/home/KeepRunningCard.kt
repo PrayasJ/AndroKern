@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -66,12 +67,12 @@ fun KeepRunningCard() {
 
     AkCard {
         Text("Keep Linux running", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text("Android can stop background programs to save power. These settings make long installs and open terminals more reliable.",
+        Text("Android can stop background programs to save power. These settings keep terminals and installs alive.",
             color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Notification", color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text("Lets the app show that sessions are running, which keeps them alive.", color = c.muted, fontSize = 13.sp)
+                Text("Shows that sessions are running, which keeps them alive.", color = c.muted, fontSize = 13.sp)
             }
             if (notifOk) Pill("On") else { Pill("Off", PillKind.Warn) }
         }
@@ -81,7 +82,7 @@ fun KeepRunningCard() {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Battery", color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text("Choose \"Unrestricted\" or allow background use for AndroKern.", color = c.muted, fontSize = 13.sp)
+                Text("Choose \u201cUnrestricted\u201d for AndroKern.", color = c.muted, fontSize = 13.sp)
             }
             if (battOk) Pill("Unrestricted") else Pill("Optimized", PillKind.Warn)
         }
@@ -89,14 +90,30 @@ fun KeepRunningCard() {
             ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }, Modifier.fillMaxWidth(), BtnKind.Tonal)
         Text("Background process limit", color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
-        Text("Android 12 and later stops background child processes once the whole device has more than 32. The desktop and big builds can hit this. " +
-            "Pick one way to lift the limit: Shizuku (one tap, no computer), the Developer options toggle, or the adb command. " +
-            "On Android 14 and later you can turn on \"Disable child process restrictions\" in Developer options. " +
-            "Otherwise run this once from a computer with USB or wireless debugging (it is not needed for a plain terminal):",
-            color = c.muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("Android 12 and later stops background child processes once the device has more than 32. The desktop and big builds can hit this " +
+            "(it is not needed for a plain terminal). Pick one way to lift the limit:", color = c.muted, fontSize = 13.sp, lineHeight = 19.sp)
+        WayRow("Shizuku", "One tap, no computer. Needs Shizuku running.", "Easiest")
+        WayRow("Developer options", "On Android 14 and later: turn on \u201cDisable child process restrictions\u201d.", null)
+        if (Build.VERSION.SDK_INT >= 34) AkButton("Open developer options", {
+            runCatching { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }, Modifier.fillMaxWidth(), BtnKind.Tonal)
+        WayRow("adb command", "Run it once from a computer with USB or wireless debugging. Copy it from here.", null)
         dev.androkern.app.keeprunning.ShizukuFixSection()
         Text(PHANTOM_FIX, color = c.text, fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 17.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.deep).padding(14.dp))
-        AkButton("Copy command", { clipboard.setText(AnnotatedString(PHANTOM_FIX)) }, Modifier.fillMaxWidth(), BtnKind.Tonal)
+        AkButton("Copy the adb command", { clipboard.setText(AnnotatedString(PHANTOM_FIX)) }, Modifier.fillMaxWidth(), BtnKind.Tonal)
+    }
+}
+
+/** One of the "three ways" of the design: a title (with an optional pill) and one line of help. */
+@Composable
+private fun WayRow(title: String, sub: String, pill: String?) {
+    val c = Ak.colors
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surf2).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(sub, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        if (pill != null) Pill(pill)
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.Executors
@@ -18,6 +19,10 @@ class ShizukuFixController(context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var removeListener: (() -> Unit)? = null
+
+    /** Which of the three steps (raise the limit, stop the monitor, read back) is running; see [FixModel.stages]. */
+    var progressStep by mutableIntStateOf(0)
+        private set
 
     var state: FixState by mutableStateOf(FixModel.initial(ShizukuAvail.NotInstalled, null))
         private set
@@ -47,10 +52,11 @@ class ShizukuFixController(context: Context) {
         state = step.state
         val effect = step.effect ?: return
         val snap = saved()
+        progressStep = 0
         io.execute {
             val outcome = try {
                 ShizukuFixBridge.withShell(ctx) { sh ->
-                    val r = FixRunner(sh)
+                    val r = FixRunner(sh).also { it.onStep = { i -> main.post { progressStep = i } } }
                     when (effect) {
                         FixEffect.Apply -> r.apply(snap)
                         FixEffect.Undo -> r.restore(snap ?: Snapshot(Reading.Unset, Reading.Unset))

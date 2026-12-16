@@ -45,6 +45,7 @@ import dev.androkern.app.files.XferState
 import dev.androkern.app.setup.InfoNote
 import dev.androkern.app.ui.Ak
 import dev.androkern.app.ui.AkBar
+import dev.androkern.app.ui.WorkBar
 import dev.androkern.app.ui.AkButton
 import dev.androkern.app.ui.AkCard
 import dev.androkern.app.ui.BtnKind
@@ -101,7 +102,7 @@ fun FilesCard(layout: Layout) {
         when (val s = xfer.state) {
             is XferState.Running -> {
                 Text(s.label, color = c.text, fontSize = 14.sp)
-                AkBar(s.fraction)
+                WorkBar(s.fraction)
                 if (s.detail.isNotEmpty()) Text(s.detail, color = c.muted, fontFamily = MonoFamily, fontSize = 12.sp)
                 AkButton("Cancel", xfer::cancel, Modifier.fillMaxWidth(), BtnKind.Outline)
             }

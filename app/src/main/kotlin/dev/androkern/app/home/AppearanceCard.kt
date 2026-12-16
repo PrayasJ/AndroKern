@@ -62,11 +62,10 @@ fun AppearanceCard() {
                 }
             }
         }
-        Text(
-            "Dark is the default. Follow system switches with Android's setting" + if (ctl.setting == ThemeSetting.SYSTEM) " (Android is in ${if (systemDark) "dark" else "light"} mode now)." else ".",
-            color = c.muted, fontSize = 14.sp, lineHeight = 20.sp,
-        )
-        Text("Changes apply at once and only to this app, not to the Linux desktop or the terminal colors.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        Text("Dark is the default. Follow system switches with Android\u2019s setting.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
+        Text(appearanceBlurb(ctl.setting), color = c.text, fontSize = 14.sp, lineHeight = 20.sp)
+        if (ctl.setting == ThemeSetting.SYSTEM) Text(appearanceNote(ctl.setting, systemDark), color = c.acc, fontSize = 14.sp, lineHeight = 20.sp)
+        Text(APPEARANCE_SCOPE, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 

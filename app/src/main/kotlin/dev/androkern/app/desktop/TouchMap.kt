@@ -13,14 +13,30 @@ object TouchMap {
      * Turns one MotionEvent into compositor operations. Down/up apply to the one pointer that changed; move and cancel
      * apply to every pointer. Pointer ids are Android's, so a finger keeps its id for its whole gesture.
      */
-    fun ops(action: Int, actionIndex: Int, ids: IntArray, xs: FloatArray, ys: FloatArray): List<TouchOp> {
+    fun ops(
+        action: Int, actionIndex: Int, ids: IntArray, xs: FloatArray, ys: FloatArray,
+        /** Tool type per pointer ([TOOL_PALM] pointers are dropped); null = all fingers. */
+        tools: IntArray? = null,
+        /** MotionEvent.FLAG_CANCELED: a lift that is really a cancel (palm or accidental touch the system rejected). */
+        canceled: Boolean = false,
+    ): List<TouchOp> {
         val n = ids.size
-        return when (action and MASK) {
-            DOWN, POINTER_DOWN -> listOf(TouchOp(0, ids[actionIndex], xs[actionIndex], ys[actionIndex]))
-            UP, POINTER_UP -> listOf(TouchOp(1, ids[actionIndex], xs[actionIndex], ys[actionIndex]))
-            MOVE -> List(n) { TouchOp(2, ids[it], xs[it], ys[it]) }
+        fun palm(i: Int) = tools != null && i < tools.size && tools[i] == TOOL_PALM
+        val a = action and MASK
+        if ((a == DOWN || a == POINTER_DOWN || a == UP || a == POINTER_UP) && actionIndex !in 0 until n) return emptyList()
+        return when (a) {
+            DOWN, POINTER_DOWN -> if (palm(actionIndex)) emptyList() else listOf(TouchOp(0, ids[actionIndex], xs[actionIndex], ys[actionIndex]))
+            UP, POINTER_UP -> when {
+                palm(actionIndex) -> emptyList()
+                canceled -> listOf(TouchOp(3, ids[actionIndex], xs[actionIndex], ys[actionIndex]))
+                else -> listOf(TouchOp(1, ids[actionIndex], xs[actionIndex], ys[actionIndex]))
+            }
+            MOVE -> (0 until n).filter { !palm(it) }.map { TouchOp(2, ids[it], xs[it], ys[it]) }
             CANCEL -> List(n) { TouchOp(3, ids[it], xs[it], ys[it]) }
             else -> emptyList()
         }
     }
+
+    /** android.view.MotionEvent.TOOL_TYPE_PALM (API 29). */
+    const val TOOL_PALM = 5
 }

@@ -126,9 +126,10 @@ fun AkBar(fraction: Float?, modifier: Modifier = Modifier) {
     val c = Ak.colors
     val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "bar")
     val sweep by infinite.animateFloat(initialValue = 0f, targetValue = 1f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "sweep")
+    val still = rememberReducedMotion()
     Canvas(modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(c.line)) {
         if (fraction != null) drawRoundRect(c.acc, size = Size(size.width * fraction.coerceIn(0f, 1f), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-        else { val w = size.width * .3f; drawRoundRect(c.acc, Offset((size.width + w) * sweep - w, 0f), Size(w, size.height), androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
+        else { val w = size.width * .3f; drawRoundRect(c.acc, Offset(if (still) 0f else (size.width + w) * sweep - w, 0f), Size(w, size.height), androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
     }
 }
 
@@ -152,20 +153,6 @@ fun HexMark(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** The logo as a loader: the outline with a green arc chasing around it and the core breathing (design: "starting the system"). */
+/** The logo as a loader (CHASE loop). Kept for older callers; new code picks a [HexLoopVariant] via [LoaderPolicy]. */
 @Composable
-fun HexLoader(size: Dp, modifier: Modifier = Modifier) {
-    val c = Ak.colors
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "hexloader")
-    val chase by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "chase")
-    val breathe by t.animateFloat(1f, 1.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "breathe")
-    Canvas(modifier.size(size).semantics { contentDescription = "Loading" }) {
-        val s = this.size.width / 96f
-        val p = Path().apply { moveTo(48 * s, 8 * s); lineTo(82 * s, 27 * s); lineTo(82 * s, 65 * s); lineTo(48 * s, 84 * s); lineTo(14 * s, 65 * s); lineTo(14 * s, 27 * s); close() }
-        drawPath(p, c.line, style = Stroke(7 * s, join = StrokeJoin.Round))
-        val len = android.graphics.PathMeasure(p.asAndroidPath(), true).length
-        val dash = len * .22f
-        drawPath(p, c.acc, style = Stroke(7 * s, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, len - dash), -chase * len)))
-        drawCircle(c.amber, 13 * s * breathe, Offset(48 * s, 46 * s))
-    }
-}
+fun HexLoader(size: Dp, modifier: Modifier) = HexLoader(size, HexLoopVariant.Chase, modifier)

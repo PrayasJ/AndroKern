@@ -27,9 +27,12 @@ object PointerMap {
      */
     fun effectiveButtons(toolType: Int, buttonState: Int, inContact: Boolean): Int = when (toolType) {
         TOOL_MOUSE -> buttonState and 0x1f
-        TOOL_STYLUS -> (if (inContact) BUTTON_PRIMARY else 0) or
-            (if (buttonState and BUTTON_STYLUS_PRIMARY != 0) BUTTON_SECONDARY else 0) or
-            (if (buttonState and BUTTON_STYLUS_SECONDARY != 0) BUTTON_TERTIARY else 0)
+        TOOL_STYLUS -> {
+            val barrel = (if (buttonState and BUTTON_STYLUS_PRIMARY != 0) BUTTON_SECONDARY else 0) or
+                (if (buttonState and BUTTON_STYLUS_SECONDARY != 0) BUTTON_TERTIARY else 0)
+            // A barrel button replaces the tip's left button (tip + barrel = right click, not left and right together).
+            if (barrel != 0) barrel else if (inContact) BUTTON_PRIMARY else 0
+        }
         TOOL_ERASER -> if (inContact) BUTTON_TERTIARY else 0
         else -> 0
     }

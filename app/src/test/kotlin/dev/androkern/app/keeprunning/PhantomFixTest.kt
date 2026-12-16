@@ -199,3 +199,11 @@ class FixModelTest {
         assertEquals(FixEffect.Apply, step(f, FixEvent.ApplyTapped).effect)
     }
 }
+
+class FixStagesTest {
+    @org.junit.Test fun stagesAdvance() {
+                assertEquals(listOf(dev.androkern.app.ui.StageState.Active, dev.androkern.app.ui.StageState.Pending, dev.androkern.app.ui.StageState.Pending), FixModel.stages(0, false).map { it.second })
+        assertEquals(listOf(dev.androkern.app.ui.StageState.Done, dev.androkern.app.ui.StageState.Done, dev.androkern.app.ui.StageState.Active), FixModel.stages(2, false).map { it.second })
+        assertEquals("Put the process limit back", FixModel.stages(0, true).first().first)
+    }
+}

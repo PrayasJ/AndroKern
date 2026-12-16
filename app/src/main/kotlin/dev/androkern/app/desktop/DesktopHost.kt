@@ -22,6 +22,8 @@ class DesktopHost : CompositorApi {
     @Volatile private var handle = 0L
     @Volatile private var pending: SurfaceConfig? = null
     @Volatile private var env: EnvSnapshot? = null
+    @Volatile private var chromeTheme: String? = null
+    @Volatile private var chromePreview: Boolean = false
 
     /** Window manager for the next start: true = inner, false = nested labwc (the default). */
     @Volatile var innerWm: Boolean = false
@@ -39,6 +41,9 @@ class DesktopHost : CompositorApi {
         if (h == 0L) return false
         handle = h
         guard { CompositorHost.nativeSetWindowManager(h, innerWm) }
+        // The preview may start its own inner window manager, so it goes after the explicit choice above.
+        chromeTheme?.let { t -> guard { CompositorHost.nativeSetChromeTheme(h, t) } }
+        if (chromePreview) guard { CompositorHost.nativeChromePreview(h, true) }
         env?.let { applyEnv(it) }
         pending?.let { applySurface(it) }
         return true
@@ -82,6 +87,23 @@ class DesktopHost : CompositorApi {
             CompositorHost.nativeSetEnvironment(h, e.rotation, e.insetLeft, e.insetTop, e.insetRight, e.insetBottom, e.imePx,
                 e.mouse, e.hwKeyboard, e.windowMode.code, e.posture.code, e.hinge[0], e.hinge[1], e.hinge[2], e.hinge[3])
         }
+    }
+
+    /**
+     * Look Studio: the window chrome theme (`chrome.v1` text, see docs/PHASE9-CHROME.md). Remembered, so it is re-applied
+     * when the compositor (re)starts or the surface is recreated; an empty string selects the built-in look. Applies live.
+     */
+    fun setChromeTheme(kv: String) {
+        if (kv == chromeTheme) return
+        chromeTheme = kv
+        val h = handle; if (h != 0L) guard { CompositorHost.nativeSetChromeTheme(h, kv) }
+    }
+
+    /** Look Studio: demo windows with real chrome before a session runs (off by default; remembered across restarts). */
+    fun setChromePreview(enabled: Boolean) {
+        if (enabled == chromePreview) return
+        chromePreview = enabled
+        val h = handle; if (h != 0L) guard { CompositorHost.nativeChromePreview(h, enabled) }
     }
 
     /** Inner window manager action (see [WmAction]). */

@@ -11,6 +11,8 @@ sealed interface FixOutcome {
 
 /** The procedures. Only commands that pass [PhantomFix.isAllowed] are ever issued. */
 class FixRunner(private val shell: Shell) {
+    /** Called with 0 (raise), 1 (monitor), 2 (read back) as each step starts, for the progress screen. */
+    var onStep: (Int) -> Unit = {}
     private fun run(argv: List<String>): ShellResult {
         check(PhantomFix.isAllowed(argv)) { "command not on the allow list" }
         return shell.run(argv)
@@ -34,13 +36,16 @@ class FixRunner(private val shell: Shell) {
     } catch (e: Exception) { FixOutcome.Failed(e.message ?: "Shizuku command failed") }
 
     private fun applyWrites(snap: Snapshot): FixOutcome {
+        onStep(0)
         val a = run(PhantomFix.putMax())
         if (a.exit != 0) return FixOutcome.Failed("The first command failed (${a.output.trim().take(120)}). Nothing was changed.")
+        onStep(1)
         val b = run(PhantomFix.putMonitor())
         if (b.exit != 0) {
             val back = rollback(snap)
             return FixOutcome.Failed("The second command failed (${b.output.trim().take(120)}). " + back)
         }
+        onStep(2)
         val m = readMax(); val s = readMonitor()
         if (!atTarget(m, s)) {
             val back = rollback(snap)
@@ -64,7 +69,7 @@ class FixRunner(private val shell: Shell) {
             is Reading.Set -> if (v.value == "true" || v.value == "false") PhantomFix.putMonitor(v.value) else PhantomFix.deleteMonitor()
             else -> PhantomFix.deleteMonitor()
         }
-        val ra = run(a); val rb = run(b)
+        onStep(0); val ra = run(a); onStep(1); val rb = run(b); onStep(2)
         if (ra.exit != 0 || rb.exit != 0) FixOutcome.Failed("Could not put the earlier values back (${(if (ra.exit != 0) ra else rb).output.trim().take(120)}).")
         else FixOutcome.Restored(readMax(), readMonitor())
     } catch (e: Exception) { FixOutcome.Failed(e.message ?: "Shizuku command failed") }

@@ -30,7 +30,7 @@ import dev.androkern.installer.Layout
 
 /** The card in Settings and Backups; opens the transfer flow as a full-screen sheet over the app. */
 @Composable
-fun MigrateCard(layout: Layout, sessionsOpen: Boolean = false) {
+fun MigrateCard(layout: Layout, sessionsOpen: Boolean = false, hooks: MigrateHooks = MigrateHooks()) {
     val c = Ak.colors
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
@@ -38,14 +38,14 @@ fun MigrateCard(layout: Layout, sessionsOpen: Boolean = false) {
     AkCard {
         Text("Move to another device", color = c.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text("Bring your files, settings and (optionally) the whole system to a new phone or tablet over Wi-Fi. No cloud, no account.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
-        AkButton("Transfer to or from a device", { open = true }, Modifier.fillMaxWidth(), BtnKind.Tonal)
+        AkButton("Send or receive a setup", { open = true }, Modifier.fillMaxWidth(), BtnKind.Tonal)
     }
     if (open) {
         DisposableEffect(Unit) { onDispose { if (controller.ui.step != Step.Progress) controller.back() } }
         Dialog({ if (controller.ui.step == Step.ChooseRole || controller.ui.step == Step.Done || controller.ui.step == Step.Error) { controller.back(); open = false } }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
             Box(Modifier.fillMaxSize().background(c.bg).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-                    MigrateFlow(controller, onClose = { open = false })
+                    MigrateFlow(controller, onClose = { open = false }, hooks = hooks)
                 }
             }
         }

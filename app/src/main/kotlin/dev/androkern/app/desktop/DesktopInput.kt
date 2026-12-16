@@ -78,7 +78,8 @@ class DesktopInput(private val host: DesktopHost, private val view: View, densit
         if (PointerMap.isPointerTool(tool)) return onPointer(e, tool)
         used(InputDevice.Touch, e.eventTime)
         val n = e.pointerCount
-        val ops = TouchMap.ops(e.actionMasked, e.actionIndex, IntArray(n) { e.getPointerId(it) }, FloatArray(n) { e.getX(it) }, FloatArray(n) { e.getY(it) })
+        val ops = TouchMap.ops(e.actionMasked, e.actionIndex, IntArray(n) { e.getPointerId(it) }, FloatArray(n) { e.getX(it) }, FloatArray(n) { e.getY(it) },
+            tools = IntArray(n) { e.getToolType(it) }, canceled = e.flags and MotionEvent.FLAG_CANCELED != 0)
         apply(router.onTouch(ops, e.eventTime))
         reschedule()
         if (e.actionMasked == MotionEvent.ACTION_UP) view.performClick()
@@ -108,6 +109,7 @@ class DesktopInput(private val host: DesktopHost, private val view: View, densit
                 apply(listOf(Op.Move(e.x, e.y)))
                 PointerMap.scroll(e.getAxisValue(MotionEvent.AXIS_HSCROLL), e.getAxisValue(MotionEvent.AXIS_VSCROLL))?.let { apply(listOf(it)) }
             }
+            MotionEvent.ACTION_HOVER_EXIT -> apply(pointer.releaseAll())
             else -> return false
         }
         return true
@@ -126,7 +128,7 @@ class DesktopInput(private val host: DesktopHost, private val view: View, densit
 
     /** Lets go of whatever is held: the window lost focus, the app paused or the desktop stopped. */
     fun releaseAll() {
-        apply(router.recognizer.cancel() + pointer.releaseAll() + keys.releaseAll())
+        apply(router.cancel() + pointer.releaseAll() + keys.releaseAll())
         handler.removeCallbacks(timer)
     }
 }
