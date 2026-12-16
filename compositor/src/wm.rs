@@ -13,6 +13,27 @@ pub const MIN_CONTENT: (i32, i32) = (160, 120);
 /// Gap between tiles.
 pub const TILE_GAP: i32 = 2;
 
+/// What a client negotiated through xdg-decoration.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Deco {
+    /// The client never bound the decoration protocol (GTK3 and GTK4 draw their own header bar and never do).
+    #[default]
+    Unbound,
+    Server,
+    Client,
+}
+
+/// Whether the window manager draws a title bar: when the client asked for or accepted server-side decoration, never
+/// when it chose client-side, and for a client that does not speak the protocol only if it gives no sign of drawing its
+/// own decoration (a window geometry smaller than the surface, or an interactive move or resize request).
+pub fn wants_chrome(deco: Deco, has_window_geometry: bool, started_move_or_resize: bool) -> bool {
+    match deco {
+        Deco::Server => true,
+        Deco::Client => false,
+        Deco::Unbound => !(has_window_geometry || started_move_or_resize),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Win {
     pub id: WinId,
@@ -23,6 +44,10 @@ pub struct Win {
     pub minimized: bool,
     /// The user maximized this window while floating.
     pub maximized: bool,
+    /// Whether the window manager draws a title bar for it (false for windows that draw their own header bar).
+    pub chrome: bool,
+    /// Covers the whole output, without title bar.
+    pub fullscreen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +67,9 @@ pub struct Placement {
     pub visible: bool,
     pub state: PlaceState,
     pub activated: bool,
+    /// Height of the title bar at the top of the frame (0: no server-side chrome).
+    pub title: i32,
+    pub fullscreen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -178,7 +206,62 @@ impl Wm {
             min: None,
             minimized: false,
             maximized: false,
+            chrome: true,
+            fullscreen: false,
         });
+    }
+
+    fn title_of(&self, w: &Win) -> i32 {
+        if w.chrome && !w.fullscreen {
+            self.layout.chrome.title_h.max(0)
+        } else {
+            0
+        }
+    }
+
+    /// Whether the window manager draws a title bar for the window.
+    pub fn has_chrome(&self, id: WinId) -> bool {
+        self.win(id).is_some_and(|w| w.chrome)
+    }
+
+    /// Switches the server-side title bar on or off, keeping the content size (the frame grows or shrinks by the bar).
+    pub fn set_chrome(&mut self, id: WinId, on: bool) {
+        let t = self.layout.chrome.title_h.max(0);
+        let u = self.layout.usable;
+        let Some(w) = self.win_mut(id) else { return };
+        if w.chrome == on {
+            return;
+        }
+        w.chrome = on;
+        let mut f = w.floating;
+        if on {
+            f.y -= t;
+            f.h += t;
+        } else {
+            f.y += t;
+            f.h = (f.h - t).max(1);
+        }
+        w.floating = clamp_rect(f, u);
+    }
+
+    pub fn is_maximized(&self, id: WinId) -> bool {
+        self.win(id).is_some_and(|w| w.maximized)
+    }
+
+    pub fn set_maximized(&mut self, id: WinId, on: bool) {
+        if let Some(w) = self.win_mut(id) {
+            w.maximized = on;
+        }
+    }
+
+    pub fn is_fullscreen(&self, id: WinId) -> bool {
+        self.win(id).is_some_and(|w| w.fullscreen)
+    }
+
+    pub fn set_fullscreen(&mut self, id: WinId, on: bool) {
+        if let Some(w) = self.win_mut(id) {
+            w.fullscreen = on;
+        }
     }
 
     pub fn remove(&mut self, id: WinId) {
@@ -266,8 +349,8 @@ impl Wm {
         }
     }
 
-    fn content_of(&self, frame: Rect) -> Rect {
-        let t = self.layout.chrome.title_h.min(frame.h - 1).max(0);
+    fn content_of(frame: Rect, title: i32) -> Rect {
+        let t = title.min(frame.h - 1).max(0);
         Rect::new(frame.x, frame.y + t, frame.w, frame.h - t)
     }
 
@@ -299,13 +382,22 @@ impl Wm {
                     WmMode::Floating => (clamp_rect(w.floating, u), PlaceState::Floating, true),
                 }
             };
+            let (frame, state) = if w.fullscreen && !w.minimized {
+                let (lw, lh) = self.layout.logical;
+                (Rect::new(0, 0, lw, lh), PlaceState::Maximized)
+            } else {
+                (frame, state)
+            };
+            let title = self.title_of(w).min(frame.h - 1).max(0);
             out.push(Placement {
                 id: w.id,
                 frame,
-                content: self.content_of(frame),
+                content: Self::content_of(frame, title),
                 visible,
                 state,
                 activated: Some(w.id) == active,
+                title,
+                fullscreen: w.fullscreen && !w.minimized,
             });
         }
         out
@@ -384,7 +476,7 @@ impl Wm {
             if !f.contains(x, y) {
                 continue;
             }
-            if self.layout.chrome.title_h > 0 && y < (f.y + self.layout.chrome.title_h) as f64 {
+            if p.title > 0 && y < (f.y + p.title) as f64 {
                 let (c, m, n) = self.button_rects(f);
                 if c.contains(x, y) {
                     return Hit::Close(p.id);
@@ -464,7 +556,6 @@ impl Wm {
     pub fn drag_to(&mut self, x: f64, y: f64) -> bool {
         let Some(d) = self.drag else { return false };
         let u = self.layout.usable;
-        let t = self.layout.chrome.title_h;
         let (id, new) = match d {
             Drag::Move { id, grab, start } => {
                 let dx = (x - grab.0).round() as i32;
@@ -481,6 +572,7 @@ impl Wm {
                 start,
             } => {
                 let (mw, mh) = self.min_content(id);
+                let t = self.win(id).map_or(0, |w| self.title_of(w));
                 let (minw, minh) = (mw, mh + t);
                 let dx = (x - from.0).round() as i32;
                 let dy = (y - from.1).round() as i32;
@@ -797,6 +889,100 @@ mod tests {
         assert!(wm.is_empty());
         assert_eq!(wm.focused(), None);
         wm.remove(2);
+    }
+
+    #[test]
+    fn decoration_negotiation_decides_the_title_bar() {
+        assert!(wants_chrome(Deco::Server, true, true));
+        assert!(!wants_chrome(Deco::Client, false, false));
+        assert!(
+            wants_chrome(Deco::Unbound, false, false),
+            "a plain client gets a bar"
+        );
+        assert!(
+            !wants_chrome(Deco::Unbound, true, false),
+            "GTK sets a window geometry"
+        );
+        assert!(!wants_chrome(Deco::Unbound, false, true));
+    }
+
+    #[test]
+    fn a_window_without_chrome_has_no_title_bar_and_no_buttons() {
+        let l = layout(2880, 1840, 320);
+        let mut wm = Wm::new(l);
+        wm.add(1, Some((300, 200)));
+        wm.add(2, Some((300, 200)));
+        let before = wm.place().into_iter().find(|p| p.id == 2).unwrap();
+        assert_eq!(before.title, l.chrome.title_h);
+        wm.set_chrome(2, false);
+        assert!(!wm.has_chrome(2));
+        let p = wm.place().into_iter().find(|p| p.id == 2).unwrap();
+        assert_eq!(p.title, 0);
+        assert_eq!(p.content, p.frame, "the client fills the frame");
+        assert_eq!(p.content.h, before.content.h, "content size is kept");
+        assert_eq!(
+            (p.content.w, p.content.x),
+            (before.content.w, before.content.x)
+        );
+        assert_eq!(p.content.y, before.content.y);
+        // the area where the title bar would be belongs to the client
+        let f = p.frame;
+        assert_eq!(
+            wm.hit((f.x + f.w / 2) as f64, (f.y + 3) as f64 + 4.0),
+            Hit::Content(2)
+        );
+        assert!(window_chrome_is_empty(&wm, &p));
+        wm.set_chrome(2, true);
+        let p = wm.place().into_iter().find(|p| p.id == 2).unwrap();
+        assert_eq!(p, before);
+    }
+
+    fn window_chrome_is_empty(wm: &Wm, p: &Placement) -> bool {
+        crate::chrome::window_chrome(wm, wm.layout(), p, [1.0; 4]).is_empty()
+    }
+
+    #[test]
+    fn fullscreen_covers_the_output_without_a_title_bar() {
+        let l = layout(1152, 736, 400);
+        let mut wm = Wm::new(l);
+        wm.add(1, Some((300, 200)));
+        wm.set_fullscreen(1, true);
+        let p = wm.place().remove(0);
+        assert_eq!(p.frame, Rect::new(0, 0, l.logical.0, l.logical.1));
+        assert_eq!(p.title, 0);
+        assert_eq!(p.content, p.frame);
+        wm.set_fullscreen(1, false);
+        assert_eq!(wm.place()[0].title, l.chrome.title_h);
+    }
+
+    #[test]
+    fn maximize_and_fullscreen_flags_round_trip() {
+        let mut wm = Wm::new(layout(1152, 736, 400));
+        wm.add(1, None);
+        assert!(!wm.is_maximized(1) && !wm.is_fullscreen(1));
+        wm.set_maximized(1, true);
+        assert!(wm.is_maximized(1));
+        wm.set_maximized(1, false);
+        assert!(!wm.is_maximized(1));
+    }
+
+    #[test]
+    fn resizing_a_window_without_chrome_uses_the_bare_minimum() {
+        let l = layout(2880, 1840, 320);
+        let mut wm = Wm::new(l);
+        wm.add(1, Some((400, 300)));
+        wm.set_chrome(1, false);
+        wm.set_min(1, Some((200, 150)));
+        let f = wm.place()[0].frame;
+        let e = Edges {
+            right: true,
+            bottom: true,
+            ..Default::default()
+        };
+        assert!(wm.begin_resize(1, e, f.right() as f64, f.bottom() as f64));
+        wm.drag_to(0.0, 0.0);
+        let small = wm.place()[0].frame;
+        assert_eq!((small.w, small.h), (200, 150));
     }
 
     #[test]
