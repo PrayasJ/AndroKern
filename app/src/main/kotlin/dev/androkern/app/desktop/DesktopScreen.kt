@@ -30,6 +30,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -285,30 +289,52 @@ fun DesktopScreen(onBack: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit) {
 
 private fun Modifier.fillMaxWidthCompat(): Modifier = this.then(Modifier.fillMaxWidth())
 
-/** The small pill at the middle of the right edge (the top right holds window buttons); opens Stop desktop, Back to home and the keyboard toggle. */
+/**
+ * A thin handle on the right edge: nearly invisible until used. Tap it for a compact sheet with the keyboard toggle,
+ * Back to home and Stop desktop; tapping outside the sheet closes it.
+ */
 @Composable
 private fun DesktopMenu(stats: String, onStop: () -> Unit, onBack: () -> Unit, onKeyboard: () -> Unit) {
     val c = Ak.colors
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(4.dp), contentAlignment = if (open) Alignment.TopEnd else Alignment.CenterEnd) {
+    val summary = StatsSummary.summary(stats)
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (!open) {
-            Text("⋯", color = c.text, fontSize = 22.sp, textAlign = TextAlign.Center,
-                modifier = Modifier
+            // 28 dp touch target, 4 dp visible bar.
+            Box(
+                Modifier.align(Alignment.CenterEnd).width(28.dp).height(88.dp)
                     .semantics { contentDescription = "Desktop menu" }
-                    .background(c.surf.copy(alpha = .6f), androidx.compose.foundation.shape.CircleShape)
-                    .androidClickable { open = true }
-                    .padding(horizontal = 18.dp, vertical = 10.dp))
+                    .androidClickable { open = true },
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(Modifier.padding(end = 3.dp).width(4.dp).height(44.dp)
+                    .background(c.text.copy(alpha = .28f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+            }
         } else {
-            AkCard(Modifier.widthIn(max = 280.dp)) {
-                Text("Desktop", color = c.text, style = MaterialTheme.typography.titleSmall)
-                if (stats.isNotBlank()) Text(stats, color = c.muted, fontFamily = MonoFamily, fontSize = 12.sp)
-                AkButton("Show keyboard", { onKeyboard(); open = false }, Modifier.fillMaxWidthCompat(), BtnKind.Tonal)
-                AkButton("Back to home", { open = false; onBack() }, Modifier.fillMaxWidthCompat(), BtnKind.Tonal)
-                AkButton("Stop desktop", { open = false; onStop() }, Modifier.fillMaxWidthCompat(), BtnKind.Danger)
-                AkButton("Close menu", { open = false }, Modifier.fillMaxWidthCompat(), BtnKind.Outline)
+            Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { open = false })
+            Column(
+                Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).width(216.dp)
+                    .background(c.surf.copy(alpha = .96f), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                    .border(1.dp, c.line, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                    .padding(vertical = 8.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Desktop", color = c.text, style = MaterialTheme.typography.titleSmall)
+                    if (summary.isNotBlank()) Text(summary, color = c.muted, fontFamily = MonoFamily, fontSize = 12.sp)
+                }
+                MenuRow("Keyboard", c.text) { onKeyboard(); open = false }
+                MenuRow("Back to home", c.text) { open = false; onBack() }
+                MenuRow("Stop desktop", c.red) { open = false; onStop() }
             }
         }
     }
+}
+
+@Composable
+private fun MenuRow(label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Text(label, color = color, fontSize = 15.sp,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).androidClickable(onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp))
 }
 
 private fun Modifier.androidClickable(onClick: () -> Unit): Modifier =

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import dev.androkern.app.MainActivity
+import dev.androkern.app.R
 import dev.androkern.app.terminal.TerminalSessions
 import dev.androkern.installer.Layout
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +40,7 @@ class DesktopService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // startForeground must follow startForegroundService promptly, whatever the intent says.
-        startForeground(NOTIFICATION_ID, notification("Starting the desktop…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        startForeground(NOTIFICATION_ID, notification("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         if (intent?.action == ACTION_STOP) { Desktop.runner.stop(); finish(); return START_NOT_STICKY }
         val layout = Desktop.layout
         val account = layout?.let { TerminalSessions.account(it) }
@@ -63,7 +64,7 @@ class DesktopService : Service() {
                     DesktopState.Running -> {
                         val stats = Desktop.host.stats()
                         Desktop.stats.value = stats
-                        notify(if (stats.isBlank()) "Desktop running" else "Desktop running · $stats")
+                        notify(StatsSummary.summary(stats).ifBlank { "Running" })
                     }
                     DesktopState.Starting -> {}
                     DesktopState.Stopped, is DesktopState.Failed -> { Desktop.stats.value = ""; finish(); return@launch }
@@ -97,12 +98,19 @@ class DesktopService : Service() {
             Intent(this, DesktopService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("AndroKern desktop")
+            .setSmallIcon(R.drawable.ic_stat_androkern)
+            .setColor(0xFF3DDC97.toInt())
+            .setContentTitle("Desktop")
             .setContentText(text)
-            .setContentIntent(open)
+            .setSubText("AndroKern")
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop desktop", stop).build())
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Open", open).build())
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
     }
 
