@@ -39,8 +39,10 @@ do_app() {
   step "app: debug APKs (github and fdroid flavors) and the instrumented-test APK (compiled, not run)"
   ./gradlew --no-daemon :app:assembleDebug :app:assembleGithubDebugAndroidTest
   local apk=app/build/outputs/apk/github/debug/app-github-debug.apk
-  unzip -l "$apk" | grep -q 'lib/arm64-v8a/libproot.so' || { echo "libproot.so missing from the APK" >&2; exit 1; }
-  unzip -l "$apk" | grep -q 'lib/arm64-v8a/libandrokern_compositor.so' || { echo "compositor lib missing from the APK" >&2; exit 1; }
+  # List once, then grep the text: `grep -q` closing the pipe early would SIGPIPE unzip and fail under pipefail.
+  local listing; listing=$(unzip -l "$apk")
+  grep -q 'lib/arm64-v8a/libproot.so' <<<"$listing" || { echo "libproot.so missing from the APK" >&2; exit 1; }
+  grep -q 'lib/arm64-v8a/libandrokern_compositor.so' <<<"$listing" || { echo "compositor lib missing from the APK" >&2; exit 1; }
   do_manifests
 }
 do_manifests() {
