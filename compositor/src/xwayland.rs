@@ -74,6 +74,15 @@ pub struct Xwl {
     pub clipboard: Box<dyn XClipboard>,
 }
 
+/// A stopped compositor must not leave the marker behind: the doctor reports leftovers of a stopped session.
+impl Drop for Xwl {
+    fn drop(&mut self) {
+        if let Some(m) = &self.ready_marker {
+            let _ = std::fs::remove_file(m);
+        }
+    }
+}
+
 impl Xwl {
     pub fn new(dh: &DisplayHandle) -> Self {
         Self {
