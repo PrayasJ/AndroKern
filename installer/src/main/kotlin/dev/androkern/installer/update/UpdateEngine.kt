@@ -138,9 +138,9 @@ class UpdateEngine(
         } catch (e: DownloadCancelledException) {
             return fire(UpdateEvent.Failure(FailReason.CANCELLED))
         } catch (e: DownloadException) {
-            return fire(UpdateEvent.Failure(FailReason.DOWNLOAD_INTERRUPTED, e.message ?: ""))
+            return fire(UpdateEvent.Failure(FailReason.DOWNLOAD_INTERRUPTED)) // no detail: it is an internal exception text, not something to show
         } catch (e: java.io.IOException) {
-            return fire(UpdateEvent.Failure(FailReason.DOWNLOAD_INTERRUPTED, e.message ?: ""))
+            return fire(UpdateEvent.Failure(FailReason.DOWNLOAD_INTERRUPTED))
         }
         fire(UpdateEvent.DownloadFinished)
         return verifyFile(m, out)
