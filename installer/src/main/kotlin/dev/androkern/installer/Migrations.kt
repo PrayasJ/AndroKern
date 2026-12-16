@@ -19,6 +19,9 @@ object Migrations {
             values.putIfAbsent("created", System.currentTimeMillis().toString())
         },
     )
+
+    /** The schema this build writes. */
+    val CURRENT_SCHEMA: Int get() = all.maxOf { it.to }
 }
 
 class MigrationRunner(
@@ -27,6 +30,12 @@ class MigrationRunner(
     private val journal: Journal,
     private val migrations: List<Migration> = Migrations.all,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Test seam: called at every point where a process death would leave a distinct on-disk state
+     * (`begin`, `before:<name>`, `ran:<name>` = migration done but schema not saved, `saved:<name>`, `end` = all saved, journal open).
+     * The upgrade-matrix tests snapshot the data directory here and resume from each snapshot. Production passes nothing.
+     */
+    private val onPoint: (String) -> Unit = {},
 ) {
     init {
         require(migrations.map { it.to } == migrations.map { it.to }.sorted().distinct()) { "migrations must have strictly increasing targets" }
@@ -52,19 +61,24 @@ class MigrationRunner(
         val backup = backupState(state.schema)
         val opId = "migrate-${clock()}"
         journal.begin(opId, "migrate ${state.schema}->$supportedSchema")
+        onPoint("begin")
         var current = state
         try {
             for (m in migrations.filter { it.to > state.schema }) {
                 journal.step(opId, m.name)
+                onPoint("before:${m.name}")
                 val values = LinkedHashMap(current.values)
                 try {
                     m.run(layout, values)
                 } catch (t: Throwable) {
                     throw MigrationFailedException(m.name, t)
                 }
+                onPoint("ran:${m.name}")
                 current = AppState(m.to, values)
                 store.save(current)
+                onPoint("saved:${m.name}")
             }
+            onPoint("end")
             journal.commit(opId)
         } catch (t: Throwable) {
             journal.abort(opId, t.message ?: t.javaClass.simpleName)
@@ -79,7 +93,11 @@ class MigrationRunner(
         val dest = File(layout.backups, "state-schema$schema-${clock()}.properties")
         AtomicFile.write(dest, layout.stateFile.readBytes())
         // keep the 10 newest backups
-        layout.backups.listFiles { f -> f.name.startsWith("state-schema") }?.sortedByDescending { it.name }?.drop(10)?.forEach { it.delete() }
+        // Newest by the timestamp at the end of the name. (Sorting the names as text ranks "schema9" above "schema10" and
+        // would delete the newest backups once the schema reaches two digits.)
+        layout.backups.listFiles { f -> f.name.startsWith("state-schema") }
+            ?.sortedByDescending { it.name.substringAfterLast('-').substringBefore('.').toLongOrNull() ?: 0L }
+            ?.drop(10)?.forEach { it.delete() }
         return dest
     }
 }

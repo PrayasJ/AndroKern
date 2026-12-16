@@ -14,6 +14,9 @@ open class DownloadException(message: String, val retryable: Boolean, cause: Thr
 class ChecksumMismatchException(val expected: String, val actual: String) :
     DownloadException("sha256 mismatch: expected $expected, got $actual", retryable = false)
 class DownloadCancelledException : DownloadException("download cancelled", retryable = false)
+/** The disk filled up while writing: retrying cannot help, so this is not retried and the message says what to do. */
+class DiskFullException(cause: Throwable? = null) :
+    DownloadException("Not enough free storage to finish the download. Free some space and try again; the part already downloaded is kept.", retryable = false, cause = cause)
 
 /**
  * Resumable, checksum-verified HTTPS download.
@@ -41,19 +44,26 @@ open class Downloader(
         val part = File(dest.path + ".part")
 
         var attempt = 0
+        var freshRetryUsed = false
+        var resumedFromPart = false
         while (true) {
             if (cancelled()) throw DownloadCancelledException()
             attempt++
             try {
-                fetchOnce(url, part, size, progress, cancelled)
+                resumedFromPart = fetchOnce(url, part, size, progress, cancelled) > 0
                 finish(part, dest, sha256, size)
                 return
             } catch (e: ChecksumMismatchException) {
-                part.delete(); throw e
+                part.delete()
+                // A partial file left by an earlier run can be damaged (power loss leaves zero-filled blocks in data that was
+                // never synced). Do not fail the install for that: throw it away and fetch once from the start.
+                if (resumedFromPart && !freshRetryUsed) { freshRetryUsed = true; continue }
+                throw e
             } catch (e: DownloadException) {
                 if (!e.retryable || attempt >= maxAttempts) throw e
                 sleep(backoffMs(attempt))
             } catch (e: IOException) {
+                if (isDiskFull(e)) throw DiskFullException(e)
                 if (attempt >= maxAttempts) throw DownloadException("download failed after $attempt attempts: ${e.message}", retryable = false, cause = e)
                 sleep(backoffMs(attempt))
             }
@@ -62,10 +72,12 @@ open class Downloader(
 
     private fun backoffMs(attempt: Int) = minOf(30_000L, 500L shl (attempt - 1))
 
-    private fun fetchOnce(url: String, part: File, size: Long?, progress: (Long, Long) -> Unit, cancelled: () -> Boolean) {
+    /** Returns the byte offset the data was appended from (0 = a fresh download, more = resumed from a partial file). */
+    private fun fetchOnce(url: String, part: File, size: Long?, progress: (Long, Long) -> Unit, cancelled: () -> Boolean): Long {
         var offset = if (part.isFile) part.length() else 0L
+        var startedAt = 0L
         if (size != null && offset > size) { part.delete(); offset = 0 }
-        if (size != null && offset == size) return // already complete, verify in finish()
+        if (size != null && offset == size) return offset // already complete, verify in finish()
 
         val c = open(URL(url))
         try {
@@ -85,6 +97,7 @@ open class Downloader(
                 code == 429 || code >= 500 -> throw DownloadException("HTTP $code", retryable = true)
                 else -> throw DownloadException("HTTP $code for $url", retryable = false)
             }
+            startedAt = offset
             val remaining = c.contentLengthLong
             val total = size ?: if (remaining >= 0) offset + remaining else -1L
             RandomAccessFile(part, "rw").use { out ->
@@ -104,6 +117,7 @@ open class Downloader(
                 }
                 if (remaining >= 0 && done != offset + remaining) throw DownloadException("short body: got ${done - offset} of $remaining bytes", retryable = true)
             }
+            return startedAt
         } finally {
             c.disconnect()
         }
@@ -121,6 +135,12 @@ open class Downloader(
     }
 
     companion object {
+        /** True for the I/O error the kernel reports when the volume is full (ENOSPC) or the quota is used up (EDQUOT). */
+        fun isDiskFull(e: IOException): Boolean {
+            val m = e.message ?: return false
+            return m.contains("No space left", ignoreCase = true) || m.contains("ENOSPC") || m.contains("Disk quota exceeded", ignoreCase = true)
+        }
+
         fun sha256Of(f: File): String {
             val md = MessageDigest.getInstance("SHA-256")
             f.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }

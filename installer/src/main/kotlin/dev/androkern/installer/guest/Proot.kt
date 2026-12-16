@@ -52,9 +52,13 @@ object Proot {
     }
 
     /** Interactive login shell of [user] (what a terminal session runs): `su -l` starts a clean login environment. */
-    fun loginShell(cfg: ProotConfig, user: String): Command {
+    fun loginShell(cfg: ProotConfig, user: String, startDir: String? = null): Command {
         cfg.layout.tmp.resolve("shm").mkdirs(); File(cfg.layout.home, user).mkdirs()
-        return Command(base(cfg, user, "/home/$user") + envArgs("/root", "root", "/bin/bash", cfg.extraEnv) + listOf("/bin/su", "-l", user), hostEnv(cfg))
+        // `su -l` always starts in the home directory (that is what a login does), so a directory to return to (terminal
+        // restore) is applied by the shell it starts: cd there if it still exists, then become the login shell again.
+        val tail = if (startDir == null) emptyList()
+        else listOf("-c", "cd '" + startDir.replace("'", "'\\''") + "' 2>/dev/null; exec \"\$SHELL\" -l")
+        return Command(base(cfg, user, "/home/$user") + envArgs("/root", "root", "/bin/bash", cfg.extraEnv) + listOf("/bin/su", "-l", user) + tail, hostEnv(cfg))
     }
 
     /** Runs a script as [user] via `su -l` (shell setup, p10k, ...). The script is one argv element: no shell re-parsing on our side. */

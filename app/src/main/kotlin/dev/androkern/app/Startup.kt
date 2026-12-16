@@ -23,7 +23,7 @@ import java.io.File
 class Startup(context: Context, root: File = context.applicationContext.filesDir) {
     private val appContext = context.applicationContext
     val layout = Layout(root)
-    val store = StateStore(layout)
+    val store = StateStore.forApp(layout)
     val journal = Journal(layout.journalFile)
     private val runner = MigrationRunner(layout, store, journal)
     private val guard = BootGuard(store)

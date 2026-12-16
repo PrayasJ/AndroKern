@@ -64,6 +64,13 @@ class Layout(val root: File) {
     fun installedRuntimes(): List<String> =
         runtimeRoot.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && it.name != currentLink.name }?.map { it.name }?.sorted() ?: emptyList()
 
+    /** Removes `.current.tmp-*` links a process death left between creating the link and renaming it over `current`. */
+    fun cleanupStaleLinks(): Int {
+        var n = 0
+        runtimeRoot.listFiles { f -> f.name.startsWith(".current.tmp-") }?.forEach { if (it.delete()) n++ }
+        return n
+    }
+
     fun clearTmp() {
         tmp.listFiles()?.forEach { it.deleteRecursively() }
     }

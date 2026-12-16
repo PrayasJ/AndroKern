@@ -10,10 +10,14 @@ import dev.androkern.installer.catalog.ShellProfile
 object GuestScripts {
     private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-    /** `apt-get update` then install [packages] without recommends. */
+    /**
+     * `dpkg --configure -a`, `apt-get update`, then install [packages] without recommends. The first step finishes a package
+     * installation that an earlier kill cut off: without it apt refuses ("dpkg was interrupted") and a resumed install or
+     * repair can never succeed.
+     */
     fun aptInstall(packages: List<String>): String {
         require(packages.all { Regex("^[a-z0-9][a-z0-9+.-]*$").matches(it) }) { "bad package name" }
-        return "set -eu\nexport DEBIAN_FRONTEND=noninteractive\napt-get update\n" +
+        return "set -eu\nexport DEBIAN_FRONTEND=noninteractive\ndpkg --configure -a || true\napt-get update\n" +
             "apt-get install -y --no-install-recommends ${packages.joinToString(" ")}\napt-get clean\n"
     }
 

@@ -21,8 +21,24 @@ data class AppState(val schema: Int = 0, val values: Map<String, String> = empty
     }
 }
 
-class StateStore(private val file: File) {
+/**
+ * [maxWritableSchema] is the downgrade guard: a store made with [forApp] (the app's shared store) refuses to WRITE state
+ * whose schema is newer than this build understands, so even code that forgot to check cannot damage data a newer
+ * build wrote. Reading stays allowed (the recovery UI reads it).
+ */
+class StateStore(private val file: File, private val maxWritableSchema: Int = Int.MAX_VALUE) {
     constructor(layout: Layout) : this(layout.stateFile)
+
+    companion object {
+        /** The store the app and its runners share: refuses to write state that a newer build produced. */
+        fun forApp(layout: Layout, supportedSchema: Int = Migrations.CURRENT_SCHEMA) = StateStore(layout.stateFile, supportedSchema)
+    }
+
+    /** Throws [DowngradeRefusedException] when the stored schema is newer than this build supports. Call before starting multi-step writes. */
+    fun requireWritable(supported: Int = minOf(maxWritableSchema, Migrations.CURRENT_SCHEMA)) {
+        val s = load()
+        if (s.schema > supported) throw DowngradeRefusedException(s.schema, supported)
+    }
 
     /** Missing file means a fresh install (schema 0). A present but unparsable file is an error, never silently reset. */
     fun load(): AppState {
@@ -39,6 +55,7 @@ class StateStore(private val file: File) {
     }
 
     fun save(state: AppState) {
+        if (state.schema > maxWritableSchema) throw DowngradeRefusedException(state.schema, maxWritableSchema)
         val sb = StringBuilder("# AndroKern state. Do not edit while the app runs.\n")
         sb.append(AppState.SCHEMA_KEY).append('=').append(state.schema).append('\n')
         for (k in state.values.keys.sorted()) sb.append(esc(k)).append('=').append(esc(state.values.getValue(k))).append('\n')
