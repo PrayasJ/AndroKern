@@ -4,46 +4,80 @@
 
 <h1 align="center">AndroKern</h1>
 
-A single Android app that installs Debian **without root** and gives you a terminal session plus an optional **GPU-accelerated, touch-first Linux desktop** (XFCE) that adapts to phones and tablets.
+<p align="center">Debian on Android without root, with an optional GPU-accelerated Linux desktop.</p>
 
-> **Status: early development.** The installer, terminal and a first GPU-accelerated desktop work on a test tablet (Snapdragon 8s Gen 3, Android 16). There is no public release yet, and input, window management and a few integrations are still in progress. See [Status](#status).
+AndroKern is one Android app that installs Debian 13 (arm64) into its own private storage using proot, so it needs no root and no
+other app. You get a terminal with tabs and a hardware keyboard, and optionally a full **XFCE desktop** drawn by our own Rust
+Wayland compositor, with the GPU (Turnip for Vulkan and Zink for OpenGL on Adreno) doing the rendering.
 
-## Goals
+> **Status: v0.1.0, first public release.** The terminal, installer, backups, updater and a GPU desktop work and were tested on a
+> Snapdragon 8s Gen 3 tablet. The desktop is still early: touch gestures, the soft keyboard and window handling are being polished,
+> and it has only been tested on a few devices. See [Status](#status) and [Known limits](#known-limits).
 
-- **One app, simple setup.** Install, create an account, choose a shell (zsh by default, with Oh My Zsh and optional Powerlevel10k, or bash), and get a Debian terminal. The desktop is a separate, optional add-on step.
-- **Smooth GPU desktop.** Turnip (Vulkan on Adreno) plus Zink (OpenGL), presented through our own Rust Wayland compositor.
-- **Touch first, responsive.** A continuous responsive layout for phones and tablets (size classes, rotation, split screen, hardware keyboard and mouse), not fixed display modes.
-- **Update-safe.** An app update never breaks the installation or loses data: layered storage, schema-versioned migrations, safe mode, prompted backups. Later, signed updates through GitHub Releases.
-- **Private.** No telemetry. Data stays in app-private storage.
+## Install
+
+1. Download `androkern-X.Y.Z.apk` from the [latest release](https://github.com/PrayasJ/AndroKern/releases/latest). Check it against
+   the `.sha256` file next to it if you like.
+2. Allow your browser or file manager to install unknown apps, open the APK and install it.
+3. Open AndroKern, pick a username, password and shell (zsh or bash) and tap Install. The base system is about 300 MB and the
+   install resumes where it stopped if you leave the app.
+4. Optional: on the Home screen, set up the desktop (about 850 MB) and then the GPU acceleration (about 9 MB download).
+
+Requirements: Android 13 or newer (minSdk 33), an arm64 device, and a few GB of free storage. The GPU path targets Qualcomm Adreno
+GPUs; on other GPUs the desktop uses software rendering. Releases are signed with a permanent key (certificate SHA-256
+`6F:22:E1:EC:3A:74:29:F9:95:C0:25:3F:0B:94:8D:80:DC:7B:E2:4D:0E:33:FA:DA:00:65:B6:86:CD:85:B1:D7`). Later versions update from
+inside the app (Settings, Updates), verified by checksum and that signing key. Debug builds use another key and cannot be updated
+to a release build in place.
+
+## What you get
+
+| Area | Details |
+|---|---|
+| Setup | Username, password, zsh (Oh My Zsh, plugins, Powerlevel10k theme) or bash. Resumable, checksum-verified downloads. |
+| Terminal | Tabs, extra-keys row, hardware keyboard, a foreground service so sessions survive leaving the app. |
+| Desktop | XFCE with Xwayland for X11 apps, sound, Firefox, shared folders and link hand-off to the Android browser. A thin handle on the right edge opens the desktop menu (keyboard, back to home, stop). |
+| GPU | Mesa Turnip + Zink, a separate download installed and checked by the app. Without it the desktop falls back to software rendering. |
+| Touch | Tap is click, long press is right click, long press then drag is drag, two fingers scroll and pinch, two-finger tap is middle click. |
+| Safe by design | Updates never touch your files: runtime, root filesystem, home and state live in separate layers with versioned migrations, plus a doctor, safe mode after repeated bad starts, and prompted backups. |
+| Backup and restore | `home/` to a file you choose, with its SHA-256; restore keeps the previous files. |
+| Private | No telemetry and no accounts. Data stays in app-private storage. The only network use is downloads you start (Debian, packages, GPU package) and the update check. |
+
+### Two desktop modes
+
+- **Nested labwc (default):** the compositor hosts a labwc session. Stable, but the clipboard is not shared with Android and
+  scales above 1x are slow.
+- **Inner window manager (experimental):** our compositor manages windows itself, with touch-friendly title bars, snapping and
+  resizing, a working clipboard bridge in both directions, and a faster path at high scales. Turn it on by putting the word `inner`
+  in `files/androkern-wm` in the app's private storage (`adb shell run-as dev.androkern`); delete the file to go back.
+
+## Known limits
+
+- Desktop touch and the soft keyboard are still rough. Keys from `adb input` only reach the desktop after the window is tapped once.
+- Rounded display corners are handled by an inset, which has been checked on one tablet only.
+- Android may kill background processes; the in-app handling of the phantom-process limit is designed but not shipped.
+- Device-to-device migration exists but needs a second device to be tested; rate limiting and low-storage handling are only tested
+  on the host.
+- Not yet tested beyond one tablet and one phone; a Snapdragon 8 Elite phone is planned.
 
 ## Status
 
-Progress by phase (details in [`PLAN.md`](PLAN.md)): Phase 0 spikes, Phase 1 foundations, Phase 2 installer and terminal, and Phase 3 compositor and GPU desktop are done and verified on the tablet. Phase 4 (touch gestures, IME) and Phase 5 (responsive window manager) are in progress.
+The project follows a phased plan ([`PLAN.md`](PLAN.md)). Spikes, foundations, installer and terminal, the compositor and GPU
+desktop, audio, clipboard, files, Firefox, safety, the updater and migration are built. Remaining work is mostly polish and
+testing, listed in [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
-The Phase 0 proof-of-concept spikes ran on a Snapdragon 8s Gen 3 tablet (Adreno 735, Android 16):
+Measurements from the Phase 0 spikes (Snapdragon 8s Gen 3 tablet, Adreno 735, Android 16):
 
 | Spike | Result |
 |---|---|
-| Run Debian arm64 under proot from app storage, no root | Works, incl. `apt` over the network |
+| Debian arm64 under proot from app storage, no root | Works, including `apt` over the network |
 | Vulkan 1.4 and OpenGL 4.6 / GLES 3.2 in the guest (Turnip + Zink) | Works |
 | Smithay 0.7 compositor in an Android app rendering guest Wayland clients | Works |
-| Frame path (CPU copy): full-screen 2880x1840 | 60 FPS at 60 Hz, about 100 FPS at 120 Hz (touch active) |
+| Frame path (CPU copy), full-screen 2880x1840 | 60 FPS at 60 Hz, about 100 FPS at 120 Hz with touch active |
 | proot overhead | None for compute; 13x to 22x slower on syscall-heavy file work |
 
-The app now does more than the spikes:
-
-| Area | State |
-|---|---|
-| First-run setup | Username, password, zsh (Oh My Zsh, plugins, Powerlevel10k) or bash; resumable, checksum-verified install of Debian |
-| Terminal | Tabs, extra-keys row, hardware keyboard, foreground service so sessions survive leaving the app |
-| Desktop add-on | Installs the XFCE packages and removes them cleanly; the desktop view (our Rust compositor in the app) opens from the Desktop card in Settings; the Desktop scale setting (Auto, 1x, 2x, 3x) applies the next time the desktop starts |
-| GPU component | Mesa (Turnip and Zink) is a separate download installed and checked by the app (Settings, Desktop); without it the desktop falls back to software rendering |
-| Backup and restore | `home/` to a file you choose, SHA-256 shown, restore with the previous files kept |
-| Look and feel | Shared theme from the design boards (dark and light, Inter and JetBrains Mono), Appearance setting (Dark by default, Light, or Follow system, applied at once), animated launch splash, home screen with bottom bar (phone) or rail (tablet) |
-
-Desktop performance on the tablet (Phase 3, nested compositor): window drag runs at about 112 FPS with a 8 to 14 ms frame time, an idle desktop renders no frames, and Turnip with Zink uses about half the CPU of software rendering for the same frame rate. At desktop scales above 1x the nested window manager is the limit (about 47, 31 and 23 FPS at 2x, 2.5x and 3x); the planned inner window manager removes it. Details: [`docs/PHASE3-PROGRESS.md`](docs/PHASE3-PROGRESS.md).
-
-Not done yet: desktop touch gestures and soft-keyboard input (in progress), the responsive inner window manager (in progress), audio, clipboard and Android file access, the in-app fix for the phantom-process limit (designed), device-to-device migration, the update mechanism, and testing on other devices (a Snapdragon 8 Elite phone is planned). See the progress notes under [Documents](#documents).
+Desktop performance (nested compositor): window drag at about 112 FPS with 8 to 14 ms frames, no frames rendered while idle, and
+Turnip with Zink uses about half the CPU of software rendering at the same frame rate. Details:
+[`docs/PHASE3-PROGRESS.md`](docs/PHASE3-PROGRESS.md).
 
 ## Documents
 
@@ -51,14 +85,15 @@ Not done yet: desktop touch gestures and soft-keyboard input (in progress), the 
 |---|---|
 | [`PLAN.md`](PLAN.md) | Phases 0 to 8 with tasks, exit criteria and verification |
 | [`BASELINE.md`](BASELINE.md) | Architecture, feasibility and decisions, update-safe design |
-| [`RESEARCH.md`](RESEARCH.md) | Survey of Local Desktop, Termux:X11, Tessera, tawc, Andronix, AVF and others; measured device facts |
-| [`docs/PHASE0-SUMMARY.md`](docs/PHASE0-SUMMARY.md) | Spike results and go/no-go |
-| [`docs/PHASE1-PROGRESS.md`](docs/PHASE1-PROGRESS.md) | Phase 1: storage layers, migrations, doctor, safe mode, verification |
-| [`docs/PHASE2-PROGRESS.md`](docs/PHASE2-PROGRESS.md) | Phase 2: catalog, downloader, proot launcher, account and shell setup, install orchestrator |
-| [`docs/PHASE3-PROGRESS.md`](docs/PHASE3-PROGRESS.md) | Phase 3: compositor, GPU path, measurements and pacing analysis |
-| [`docs/PHASE3-SESSION.md`](docs/PHASE3-SESSION.md) | The guest desktop session (labwc, XFCE, GPU environment) |
-| [`design/`](design/) | Logo, loader, splash and 71 screen boards for phone and tablet, plus the generator tools |
-| [`docs/spikes/`](docs/spikes/) | One write-up per spike (S1 to S4) |
+| [`RESEARCH.md`](RESEARCH.md) | Survey of related projects and measured device facts |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed in each release |
+| [`docs/HANDOFF.md`](docs/HANDOFF.md) | Current state, open problems and test-device notes |
+| [`docs/RELEASING.md`](docs/RELEASING.md) | Versioning, signing, the release workflow |
+| [`docs/SECURITY.md`](docs/SECURITY.md) | Threat model and security and licensing review |
+| `docs/PHASE0-SUMMARY.md` to `docs/PHASE7C-MIGRATE.md` | Per-phase notes: storage and safety, installer, compositor and session, input, window manager, Xwayland, audio, clipboard, files, Firefox, Shizuku, updates, migration |
+| [`docs/migrations/`](docs/migrations/) | Add-on and schema migration history |
+| [`design/`](design/) | Logo, loader, splash and screen boards for phone and tablet, plus generator tools |
+| [`docs/spikes/`](docs/spikes/) | One write-up per Phase 0 spike |
 
 ## Architecture
 
@@ -118,7 +153,7 @@ The spikes also need a Debian arm64 rootfs asset and the Mesa package pushed to 
 
 ## Contributing
 
-The project is in active early development and the APK is debug-signed for development devices only. Issues and discussion are welcome. Before sending a change, run `scripts/ci.sh all` (formatting, lint, unit tests) and describe how you tested it on a device. Read [`PLAN.md`](PLAN.md) first so a change fits the current phase. The app has two build flavors (`github` with the in-app updater, `fdroid` without); `./gradlew :app:installDebug` installs the github debug build and `:app:assembleDebug` builds both, see [`docs/RELEASING.md`](docs/RELEASING.md).
+The project is in active early development. Issues and discussion are welcome. Before sending a change, run `scripts/ci.sh all` (formatting, lint, unit tests) and describe how you tested it on a device. Read [`PLAN.md`](PLAN.md) and [`docs/HANDOFF.md`](docs/HANDOFF.md) first so a change fits the current work. The app has two build flavors (`github` with the in-app updater, `fdroid` without); `./gradlew :app:installDebug` installs the github debug build and `:app:assembleDebug` builds both. Releases are built only by the tag-triggered workflow, see [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## License
 
