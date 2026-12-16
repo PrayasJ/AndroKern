@@ -36,7 +36,7 @@ class DesktopInput(private val host: DesktopHost, private val view: View, densit
     val inputMode: StateFlow<InputMode> = _mode
 
     /** Manual override of the mode; null returns to automatic. */
-    fun setModeOverride(m: InputMode?) { detector.override = m; _mode.value = detector.mode }
+    fun setModeOverride(m: InputMode?) { detector.override = m; publishMode() }
 
     /** How touch is delivered (see [PointerEmulation]). */
     var touchMode: PointerEmulation
@@ -52,7 +52,12 @@ class DesktopInput(private val host: DesktopHost, private val view: View, densit
 
     fun setScreen(width: Int, height: Int) = router.recognizer.setScreen(width, height)
 
-    private fun used(d: InputDevice, t: Long) { _mode.value = detector.onInput(d, t) }
+    private fun used(d: InputDevice, t: Long) { detector.onInput(d, t); publishMode() }
+
+    private fun publishMode() {
+        _mode.value = detector.mode
+        DesktopEnvironment.setPointerActive(detector.mode == InputMode.Pointer)
+    }
 
     private fun apply(ops: List<Op>) {
         for (op in ops) when (op) {

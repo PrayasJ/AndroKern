@@ -72,6 +72,17 @@ enum class WmChoice(val key: String) {
 
 /** Collects the Android facts and pushes them to the compositor whenever they change. */
 object DesktopEnvironment {
+    /** True while pointer input (a mouse, trackpad or stylus hover) was the last-used device, even without a mouse device Android lists. */
+    @Volatile private var pointerActive = false
+    private var pushNow: (() -> Unit)? = null
+
+    /** Called by the input layer when the last-used device flips between touch and pointer; the compositor then shows or hides the cursor. */
+    fun setPointerActive(active: Boolean) {
+        if (pointerActive == active) return
+        pointerActive = active
+        pushNow?.invoke()
+    }
+
     /** Starts watching [view] (the desktop surface); the returned function stops it. */
     fun attach(view: View): () -> Unit {
         val ctx = view.context
@@ -84,7 +95,7 @@ object DesktopEnvironment {
                 rotation = view.display?.rotation ?: 0,
                 insetLeft = bars?.left ?: 0, insetTop = bars?.top ?: 0, insetRight = bars?.right ?: 0, insetBottom = bars?.bottom ?: 0,
                 imePx = EnvSnapshot.imeHeight(insets?.isVisible(WindowInsetsCompat.Type.ime()) == true, ime?.bottom ?: 0),
-                mouse = hasMouse(),
+                mouse = hasMouse() || pointerActive,
                 hwKeyboard = ctx.resources.configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS,
                 windowMode = EnvSnapshot.windowMode(activity?.isInPictureInPictureMode == true, activity?.isInMultiWindowMode == true),
             )
@@ -99,8 +110,10 @@ object DesktopEnvironment {
             override fun onInputDeviceChanged(id: Int) {}
         }
         im.registerInputDeviceListener(deviceListener, null)
+        pushNow = ::push
         push()
         return {
+            pushNow = null
             if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
             im.unregisterInputDeviceListener(deviceListener)
         }
