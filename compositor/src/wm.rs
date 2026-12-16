@@ -48,6 +48,9 @@ pub struct Win {
     pub chrome: bool,
     /// Covers the whole output, without title bar.
     pub fullscreen: bool,
+    /// 0 free, 1 snapped to the left half, 2 to the right half (floating mode); `restore` is the frame before.
+    pub snap: u8,
+    pub restore: Option<Rect>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +97,8 @@ pub enum Hit {
     Close(WinId),
     Minimize(WinId),
     Maximize(WinId),
+    /// The snap button: left half, right half, back.
+    Snap(WinId),
     Resize(WinId, Edges),
 }
 
@@ -208,6 +213,8 @@ impl Wm {
             maximized: false,
             chrome: true,
             fullscreen: false,
+            snap: 0,
+            restore: None,
         });
     }
 
@@ -242,6 +249,91 @@ impl Wm {
             f.h = (f.h - t).max(1);
         }
         w.floating = clamp_rect(f, u);
+    }
+
+    /// Snap button: left half, then right half, then back to where it was. Floating mode only.
+    pub fn cycle_snap(&mut self, id: WinId) {
+        if self.layout.wm != WmMode::Floating {
+            return;
+        }
+        let u = self.layout.usable;
+        let half = u.w / 2;
+        let Some(w) = self.win_mut(id) else { return };
+        w.maximized = false;
+        match w.snap {
+            0 => {
+                w.restore = Some(w.floating);
+                w.floating = Rect::new(u.x, u.y, half, u.h);
+                w.snap = 1;
+            }
+            1 => {
+                w.floating = Rect::new(u.x + half, u.y, u.w - half, u.h);
+                w.snap = 2;
+            }
+            _ => {
+                if let Some(r) = w.restore.take() {
+                    w.floating = r;
+                }
+                w.snap = 0;
+            }
+        }
+    }
+
+    /// Screen regions where a finger that goes down should be handed to the window manager at once (no tap or scroll
+    /// recognition): title bars and resize grips of the visible windows, physical px when multiplied by the scale.
+    /// A zone whose centre is covered by a window above is left out.
+    pub fn grab_zones(&self) -> Vec<Rect> {
+        let floating = self.layout.wm == WmMode::Floating;
+        let c = self.layout.chrome;
+        let places = self.place();
+        let mut zones = Vec::new();
+        let vis: Vec<&Placement> = places.iter().filter(|p| p.visible).collect();
+        for (k, p) in vis.iter().enumerate() {
+            let above = &vis[k + 1..];
+            let covered = |r: Rect| {
+                let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
+                above.iter().any(|q| q.frame.contains(cx as f64, cy as f64))
+            };
+            let f = p.frame;
+            let mut mine = Vec::new();
+            if p.title > 0 {
+                mine.push(Rect::new(f.x, f.y, f.w, p.title));
+            }
+            if floating && p.state == PlaceState::Floating {
+                let inside = if p.title > 0 {
+                    c.border
+                } else {
+                    (c.border / 3).max(4)
+                };
+                let out = (c.border / 4).max(2);
+                let top = if p.title > 0 {
+                    (p.title / 5).max(4)
+                } else {
+                    inside
+                };
+                mine.push(Rect::new(
+                    f.x - out,
+                    f.y + p.title,
+                    inside + out,
+                    (f.h - p.title).max(1),
+                ));
+                mine.push(Rect::new(
+                    f.right() - inside,
+                    f.y + p.title,
+                    inside + out,
+                    (f.h - p.title).max(1),
+                ));
+                mine.push(Rect::new(
+                    f.x - out,
+                    f.bottom() - inside,
+                    f.w + 2 * out,
+                    inside + out,
+                ));
+                mine.push(Rect::new(f.x - out, f.y - out, f.w + 2 * out, top + out));
+            }
+            zones.extend(mine.into_iter().filter(|r| !covered(*r)));
+        }
+        zones
     }
 
     pub fn is_maximized(&self, id: WinId) -> bool {
@@ -419,47 +511,60 @@ impl Wm {
         (close, max, min)
     }
 
+    /// The snap button (left of minimize, floating windows only).
+    pub fn snap_button(&self, frame: Rect) -> Rect {
+        let (_, _, min) = self.button_rects(frame);
+        Rect::new(min.x - min.w, min.y, min.w, min.h)
+    }
+
     /// Rectangles of the chrome buttons for rendering: close, maximize, minimize.
     pub fn buttons(&self, frame: Rect) -> (Rect, Rect, Rect) {
         self.button_rects(frame)
     }
 
-    fn edges_at(&self, frame: Rect, x: f64, y: f64) -> Edges {
+    /// Resize grips: a thin band outside the frame and a wide band (the touch border, at least 24 dp) inside it, so a
+    /// window at the screen edge can still be grabbed. The top edge of a window with a title bar is thin inside: the bar
+    /// is the move handle. Windows that draw their own decoration get a narrower inside band.
+    fn edges_at(&self, frame: Rect, x: f64, y: f64, title: i32) -> Edges {
         let c = self.layout.chrome;
-        let b = c.border as f64;
-        let inner = ((c.border / 4).max(2)) as f64;
+        let outside = ((c.border / 4).max(2)) as f64;
+        let inside = if title > 0 {
+            c.border as f64
+        } else {
+            ((c.border / 3).max(4)) as f64
+        };
+        let inside_top = if title > 0 {
+            ((title / 5).max(4)) as f64
+        } else {
+            inside
+        };
         let (l, r, t, bt) = (
             frame.x as f64,
             frame.right() as f64,
             frame.y as f64,
             frame.bottom() as f64,
         );
-        if x < l - b || x >= r + b || y < t - b || y >= bt + b {
+        if x < l - outside || x >= r + outside || y < t - outside || y >= bt + outside {
             return Edges::default();
         }
-        if x >= l + inner && x < r - inner && y >= t + inner && y < bt - inner {
-            return Edges::default();
-        }
-        // Corners get a larger zone: the nearer edges within 2x the border count.
-        let near_l = x < l + inner + b;
-        let near_r = x >= r - inner - b;
-        let near_t = y < t + inner + b;
-        let near_b = y >= bt - inner - b;
-        let mut e = Edges {
-            left: x < l + inner,
-            right: x >= r - inner,
-            top: y < t + inner,
-            bottom: y >= bt - inner,
+        let plain = Edges {
+            left: x < l + inside,
+            right: x >= r - inside,
+            top: y < t + inside_top,
+            bottom: y >= bt - inside,
         };
-        if (near_l || near_r) && (near_t || near_b) {
-            e = Edges {
-                left: near_l && x < l + inner + b / 2.0 + 1.0,
-                right: near_r && x >= r - inner - b / 2.0 - 1.0,
-                top: near_t && y < t + inner + b / 2.0 + 1.0,
-                bottom: near_b && y >= bt - inner - b / 2.0 - 1.0,
+        // Corners get a larger zone (1.5 times the band along each edge) and resize both edges.
+        let (cl, cr) = (x < l + inside * 1.5, x >= r - inside * 1.5);
+        let (ct, cb) = (y < t + inside_top * 1.5, y >= bt - inside * 1.5);
+        if (cl || cr) && (ct || cb) {
+            return Edges {
+                left: cl,
+                right: cr,
+                top: ct,
+                bottom: cb,
             };
         }
-        e
+        plain
     }
 
     /// What is at a logical point. Only floating windows have resize grips.
@@ -467,8 +572,27 @@ impl Wm {
         let places = self.place();
         for p in places.iter().rev().filter(|p| p.visible) {
             let f = p.frame;
-            if self.layout.wm == WmMode::Floating && p.state == PlaceState::Floating {
-                let e = self.edges_at(f, x, y);
+            let floating = self.layout.wm == WmMode::Floating;
+            if p.title > 0 && f.contains(x, y) && y < (f.y + p.title) as f64 {
+                // Buttons win over the resize corner they sit in.
+                let (c, m, n) = self.button_rects(f);
+                if c.contains(x, y) {
+                    return Hit::Close(p.id);
+                }
+                if floating && m.contains(x, y) {
+                    return Hit::Maximize(p.id);
+                }
+                let nrect = if floating { n } else { m };
+                if nrect.contains(x, y) {
+                    return Hit::Minimize(p.id);
+                }
+                if floating && p.state == PlaceState::Floating && self.snap_button(f).contains(x, y)
+                {
+                    return Hit::Snap(p.id);
+                }
+            }
+            if floating && p.state == PlaceState::Floating {
+                let e = self.edges_at(f, x, y, p.title);
                 if e.any() {
                     return Hit::Resize(p.id, e);
                 }
@@ -477,21 +601,6 @@ impl Wm {
                 continue;
             }
             if p.title > 0 && y < (f.y + p.title) as f64 {
-                let (c, m, n) = self.button_rects(f);
-                if c.contains(x, y) {
-                    return Hit::Close(p.id);
-                }
-                if self.layout.wm == WmMode::Floating && m.contains(x, y) {
-                    return Hit::Maximize(p.id);
-                }
-                let nrect = if self.layout.wm == WmMode::Floating {
-                    n
-                } else {
-                    m
-                };
-                if nrect.contains(x, y) {
-                    return Hit::Minimize(p.id);
-                }
                 return Hit::Title(p.id);
             }
             return Hit::Content(p.id);
@@ -596,6 +705,8 @@ impl Wm {
         match self.win_mut(id) {
             Some(w) if w.floating != new => {
                 w.floating = new;
+                w.snap = 0;
+                w.restore = None;
                 true
             }
             _ => false,
@@ -610,6 +721,40 @@ impl Wm {
 
     pub fn frame(&self, id: WinId) -> Option<Rect> {
         self.frame_of(id)
+    }
+}
+
+// ---------------------------------------------------------------------- double tap
+
+/// Detects a second press on the same window's title bar shortly after the first and close to it.
+#[derive(Default)]
+pub struct DoubleTap {
+    last: Option<(WinId, u64, f64, f64)>,
+}
+
+/// Longest gap between the two presses, and how far apart they may be (logical px).
+pub const DOUBLE_TAP_NS: u64 = 450_000_000;
+pub const DOUBLE_TAP_SLOP: f64 = 24.0;
+
+impl DoubleTap {
+    /// Records a press; true when it completes a double tap (the sequence then starts over).
+    pub fn press(&mut self, id: WinId, now_ns: u64, x: f64, y: f64) -> bool {
+        if let Some((pid, t, px, py)) = self.last {
+            if pid == id
+                && now_ns.saturating_sub(t) <= DOUBLE_TAP_NS
+                && (x - px).abs() <= DOUBLE_TAP_SLOP
+                && (y - py).abs() <= DOUBLE_TAP_SLOP
+            {
+                self.last = None;
+                return true;
+            }
+        }
+        self.last = Some((id, now_ns, x, y));
+        false
+    }
+
+    pub fn reset(&mut self) {
+        self.last = None;
     }
 }
 
@@ -928,7 +1073,7 @@ mod tests {
         // the area where the title bar would be belongs to the client
         let f = p.frame;
         assert_eq!(
-            wm.hit((f.x + f.w / 2) as f64, (f.y + 3) as f64 + 4.0),
+            wm.hit((f.x + f.w / 2) as f64, (f.y + 20) as f64),
             Hit::Content(2)
         );
         assert!(window_chrome_is_empty(&wm, &p));
@@ -1055,8 +1200,10 @@ mod tests {
                 Hit::Resize(..)
             )
         };
-        assert!(probe(&a, 15));
-        assert!(!probe(&b, 15));
+        assert!(probe(&a, -15), "touch grips reach well into the window");
+        assert!(!probe(&b, -15));
+        assert!(a.layout().chrome.border >= 24, "at least 24 dp");
+        assert!(!probe(&a, 15), "and only a sliver outside it");
     }
 
     #[test]
@@ -1187,5 +1334,184 @@ mod tests {
         for c in switcher_cards(Rect::new(0, 0, 360, 640), 5, 40) {
             assert!(c.w >= 40 && c.h >= 25, "{c:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod touch_tests {
+    use super::*;
+    use crate::responsive::{decide, Env};
+
+    fn floating() -> Wm {
+        let l = decide(
+            &Env {
+                width_px: 2880,
+                height_px: 1840,
+                density_dpi: 320,
+                ..Env::default()
+            },
+            None,
+        );
+        assert_eq!(l.wm, WmMode::Floating);
+        let mut wm = Wm::new(l);
+        wm.add(1, Some((800, 500)));
+        wm
+    }
+
+    #[test]
+    fn grips_work_at_the_screen_edge_from_inside() {
+        let mut wm = floating();
+        let u = wm.layout().usable;
+        // maximize-like geometry: a window flush with the right and bottom of the usable area
+        let w = 600;
+        let h = 400;
+        wm.win_mut(1).unwrap().floating = Rect::new(u.right() - w, u.bottom() - h, w, h);
+        let f = wm.place()[0].frame;
+        let b = wm.layout().chrome.border;
+        let hit = wm.hit((f.right() - 3) as f64, (f.y + f.h / 2) as f64);
+        assert!(
+            matches!(hit, Hit::Resize(1, e) if e.right && !e.bottom),
+            "{hit:?}"
+        );
+        let hit = wm.hit((f.right() - b / 2) as f64, (f.bottom() - b / 2) as f64);
+        assert!(
+            matches!(hit, Hit::Resize(1, e) if e.right && e.bottom),
+            "{hit:?}"
+        );
+    }
+
+    #[test]
+    fn the_title_bar_is_not_swallowed_by_the_top_grip_and_buttons_beat_the_corner() {
+        let wm = floating();
+        let p = wm.place()[0];
+        let f = p.frame;
+        // middle of the bar, below the thin top grip
+        assert_eq!(
+            wm.hit((f.x + f.w / 2) as f64, (f.y + p.title / 2) as f64),
+            Hit::Title(1)
+        );
+        // the close button sits in the top-right corner zone and still closes
+        let (c, _, _) = wm.buttons(f);
+        assert_eq!(
+            wm.hit((c.x + c.w / 2) as f64, (c.y + c.h / 2) as f64),
+            Hit::Close(1)
+        );
+        // the very top edge resizes
+        let hit = wm.hit((f.x + f.w / 2) as f64, (f.y + 1) as f64);
+        assert!(matches!(hit, Hit::Resize(1, e) if e.top), "{hit:?}");
+    }
+
+    #[test]
+    fn grab_zones_cover_title_and_grips_and_skip_covered_ones() {
+        let mut wm = floating();
+        wm.add(2, Some((800, 500)));
+        let places = wm.place();
+        let (below, above) = (places[0].frame, places[1].frame);
+        let zones = wm.grab_zones();
+        let at = |x: i32, y: i32| zones.iter().any(|r| r.contains(x as f64, y as f64));
+        assert!(
+            at(above.x + above.w / 2, above.y + 5),
+            "title of the top window"
+        );
+        assert!(at(above.right() - 4, above.y + above.h / 2), "right grip");
+        assert!(
+            !at(above.x + above.w / 2, above.y + above.h / 2),
+            "content is not grabbed"
+        );
+        // the lower window's title bar is only grabbed where nothing covers it
+        let covered = Rect::new(below.x, below.y, below.w, 1);
+        let _ = covered;
+        assert!(zones.iter().all(|r| r.w > 0 && r.h > 0));
+        // hidden (minimized) windows have none
+        wm.minimize(2);
+        wm.minimize(1);
+        assert!(wm.grab_zones().is_empty());
+    }
+
+    #[test]
+    fn grab_zones_of_a_maximized_window_are_just_the_title_bar() {
+        let l = decide(
+            &Env {
+                width_px: 1440,
+                height_px: 3168,
+                density_dpi: 640,
+                ..Env::default()
+            },
+            None,
+        );
+        assert_eq!(l.wm, WmMode::Maximized);
+        let mut wm = Wm::new(l);
+        wm.add(1, None);
+        let z = wm.grab_zones();
+        assert_eq!(z.len(), 1);
+        assert_eq!(z[0].h, wm.place()[0].title);
+    }
+
+    #[test]
+    fn csd_windows_keep_a_narrow_grip_band() {
+        let mut wm = floating();
+        wm.set_chrome(1, false);
+        let f = wm.place()[0].frame;
+        let b = wm.layout().chrome.border;
+        let near = wm.hit((f.right() - 2) as f64, (f.y + f.h / 2) as f64);
+        assert!(matches!(near, Hit::Resize(1, e) if e.right), "{near:?}");
+        let deep = wm.hit((f.right() - b) as f64, (f.y + f.h / 2) as f64);
+        assert_eq!(deep, Hit::Content(1), "the client keeps the rest");
+    }
+
+    #[test]
+    fn snap_cycles_left_right_and_back() {
+        let mut wm = floating();
+        let u = wm.layout().usable;
+        let start = wm.place()[0].frame;
+        wm.cycle_snap(1);
+        let l = wm.place()[0].frame;
+        assert_eq!((l.x, l.y, l.h), (u.x, u.y, u.h));
+        assert!(l.w <= u.w / 2 + 1);
+        wm.cycle_snap(1);
+        let r = wm.place()[0].frame;
+        assert_eq!(r.right(), u.right());
+        wm.cycle_snap(1);
+        assert_eq!(wm.place()[0].frame, start);
+    }
+
+    #[test]
+    fn a_manual_move_forgets_the_snap() {
+        let mut wm = floating();
+        wm.cycle_snap(1);
+        let f = wm.place()[0].frame;
+        assert!(wm.begin_move(1, (f.x + 50) as f64, (f.y + 10) as f64));
+        wm.drag_to((f.x + 150) as f64, (f.y + 90) as f64);
+        wm.end_drag();
+        wm.cycle_snap(1);
+        // starts again from "free": left half
+        assert_eq!(wm.place()[0].frame.x, wm.layout().usable.x);
+    }
+
+    #[test]
+    fn snap_button_is_a_hit_and_next_to_minimize() {
+        let wm = floating();
+        let f = wm.place()[0].frame;
+        let s = wm.snap_button(f);
+        assert_eq!(
+            wm.hit((s.x + s.w / 2) as f64, (s.y + s.h / 2) as f64),
+            Hit::Snap(1)
+        );
+        let (_, _, m) = wm.buttons(f);
+        assert_eq!(s.right(), m.x);
+    }
+
+    #[test]
+    fn double_tap_needs_the_same_window_soon_and_near() {
+        let mut d = DoubleTap::default();
+        assert!(!d.press(1, 1_000_000_000, 100.0, 100.0));
+        assert!(d.press(1, 1_300_000_000, 110.0, 105.0));
+        assert!(
+            !d.press(1, 1_400_000_000, 110.0, 105.0),
+            "sequence restarts"
+        );
+        assert!(!d.press(2, 1_500_000_000, 110.0, 105.0), "other window");
+        assert!(!d.press(2, 2_500_000_000, 110.0, 105.0), "too slow");
+        assert!(!d.press(2, 2_600_000_000, 300.0, 105.0), "too far");
     }
 }

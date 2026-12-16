@@ -93,6 +93,12 @@ class DesktopHost : CompositorApi {
         val h = handle; if (h != 0L) guard { CompositorHost.nativeTouch(h, action, pointerId, x, y) }
     }
 
+    /** True when a touch here (physical px) belongs to a window title bar or resize grip. Safe on any thread. */
+    fun gripAt(x: Float, y: Float): Boolean {
+        val h = handle
+        return h != 0L && (guard { CompositorHost.nativeGripAt(h, x, y) } ?: false)
+    }
+
     fun key(evdev: Int, down: Boolean, metaState: Int) {
         val h = handle; if (h != 0L) guard { CompositorHost.nativeKey(h, evdev, down, metaState) }
     }

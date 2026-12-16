@@ -232,6 +232,6 @@ class EnvSnapshotTest {
     @Test fun codesMatchTheNativeContract() {
         assertEquals(listOf(0, 1, 2, 3), WinMode.values().map { it.code })
         assertEquals(listOf(0, 1, 2), FoldPosture.values().map { it.code })
-        assertEquals(listOf(0, 1, 2, 3, 4), WmAction.values().map { it.code })
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), WmAction.values().map { it.code })
     }
 }

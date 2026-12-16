@@ -68,9 +68,10 @@ data class GestureConfig(
  * - two-finger tap: middle click
  * - three or more fingers, or a finger left over from a two-finger gesture: ignored until all lift
  * - touches that start at the left, right or bottom edge: reserved, reported as [Op.EdgeSwipe]
+ * - touches that start where [grabAt] says (title bars, resize grips): press-and-drag with the left button, before the edge rule
  */
 class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
-    private enum class Phase { Idle, One, Long, Drag, Hover, Two, Scroll, Pinch, Edge, Ignore }
+    private enum class Phase { Idle, One, Long, Drag, Hover, Two, Scroll, Pinch, Edge, Ignore, Grab }
 
     private class Pt(var x: Float, var y: Float, val downX: Float, val downY: Float)
 
@@ -81,6 +82,13 @@ class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
     private var edge: Edge? = null
     private var screenW = 0f
     private var screenH = 0f
+
+    /**
+     * Asked when a finger goes down: true where the window manager wants the touch at once (a window's title bar or
+     * resize grip). Such a touch presses the left button immediately and follows the finger, with no tap, long press,
+     * scroll or edge-swipe recognition, so moving and resizing windows by touch is a plain press-and-drag.
+     */
+    var grabAt: (Float, Float) -> Boolean = { _, _ -> false }
 
     // Two-finger baseline.
     private var c0x = 0f; private var c0y = 0f; private var d0 = 0f
@@ -129,13 +137,18 @@ class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
             1 -> {
                 downT = t
                 val e = edgeOf(o.x, o.y)
-                if (e != null) { phase = Phase.Edge; edge = e } else {
+                if (grabAt(o.x, o.y)) {
+                    phase = Phase.Grab
+                    out += Op.Move(o.x, o.y)
+                    out += Op.Button(Btn.LEFT, true)
+                } else if (e != null) { phase = Phase.Edge; edge = e } else {
                     phase = Phase.One
                     out += Op.Move(o.x, o.y)
                 }
             }
             2 -> {
                 if (phase == Phase.Edge) { phase = Phase.Ignore; return }
+                if (phase == Phase.Grab) { out += Op.Button(Btn.LEFT, false); phase = Phase.Ignore; return }
                 if (phase == Phase.Drag) out += Op.Button(Btn.LEFT, false)
                 phase = Phase.Two
                 twoT = t
@@ -156,6 +169,7 @@ class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
                 out += Op.Move(p.downX, p.downY); out += Op.Button(Btn.RIGHT, true); out += Op.Button(Btn.RIGHT, false)
             }
             Phase.Drag -> out += Op.Button(Btn.LEFT, false)
+            Phase.Grab -> { out += Op.Move(x, y); out += Op.Button(Btn.LEFT, false) }
             Phase.Two -> {
                 if (t - twoT <= config.twoFingerTapMs) {
                     out += Op.Button(Btn.MIDDLE, true); out += Op.Button(Btn.MIDDLE, false)
@@ -184,7 +198,7 @@ class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
                     out += Op.Move(p.x, p.y)
                 }
             }
-            Phase.Drag -> fingers.values.first().let { out += Op.Move(it.x, it.y) }
+            Phase.Drag, Phase.Grab -> fingers.values.first().let { out += Op.Move(it.x, it.y) }
             Phase.Two -> {
                 val (cx, cy, d) = metrics()
                 val travel = hypot(cx - c0x, cy - c0y)
@@ -230,7 +244,7 @@ class GestureRecognizer(var config: GestureConfig = GestureConfig()) {
         when (phase) {
             Phase.Scroll -> out += Op.Scroll(0, 0, stop = true)
             Phase.Pinch -> { out += Op.Scroll(0, 0, stop = true); out += Op.Key(KEY_LEFTCTRL, false) }
-            Phase.Drag -> out += Op.Button(Btn.LEFT, false)
+            Phase.Drag, Phase.Grab -> out += Op.Button(Btn.LEFT, false)
             else -> {}
         }
     }

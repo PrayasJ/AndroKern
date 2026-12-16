@@ -76,6 +76,8 @@ pub struct Shared {
     cmds: Mutex<VecDeque<Cmd>>,
     wake: OwnedFd,
     pub stats: Arc<Mutex<FrameStats>>,
+    /// Touch-grab zones published by the inner window manager, read by `nativeGripAt`.
+    pub grips: Arc<Mutex<Vec<[i32; 4]>>>,
     pub clients: Arc<AtomicUsize>,
     pub windows: AtomicUsize,
     pub thread: Mutex<Option<JoinHandle<()>>>,
@@ -109,6 +111,7 @@ impl Shared {
             cmds: Mutex::new(VecDeque::new()),
             wake: new_eventfd()?,
             stats: Arc::new(Mutex::new(FrameStats::new())),
+            grips: Arc::new(Mutex::new(Vec::new())),
             clients: Arc::new(AtomicUsize::new(0)),
             windows: AtomicUsize::new(0),
             thread: Mutex::new(None),

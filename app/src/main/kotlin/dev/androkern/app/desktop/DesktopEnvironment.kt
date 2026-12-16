@@ -16,7 +16,7 @@ enum class WinMode(val code: Int) { FULLSCREEN(0), SPLIT_SCREEN(1), FREEFORM(2),
 enum class FoldPosture(val code: Int) { FLAT(0), TABLETOP(1), BOOK(2) }
 
 /** Inner window manager actions for [DesktopHost.wmAction] (the Rust `ACTION_*` codes). */
-enum class WmAction(val code: Int) { SWITCHER(0), CLOSE(1), MINIMIZE(2), MAXIMIZE(3), NEXT(4) }
+enum class WmAction(val code: Int) { SWITCHER(0), CLOSE(1), MINIMIZE(2), MAXIMIZE(3), NEXT(4), SNAP(5) }
 
 /** Everything the compositor's responsive engine needs besides the surface size and density. Plain data: unit tested. */
 data class EnvSnapshot(

@@ -70,3 +70,19 @@ Enable with `adb shell run-as dev.androkern sh -c 'echo inner > files/androkern-
   set/unset_maximized, set_minimized, set/unset_fullscreen are honoured. `show_window_menu` is ignored (maximize,
   minimize and close stay in the switcher and the Kotlin `nativeWmAction`).
 - Not verified on a device yet.
+
+## Popups and touch resizing (inner mode)
+
+- **Popups.** `popup.rs`: the xdg_positioner is resolved against the parent's real on-screen position (layer surface,
+  toplevel geometry origin, or nested popup) and kept inside the output with the client's flip/slide/resize flags.
+  Layer-shell popups (xfdesktop, the panel) get their placement and initial configure when the layer-shell handler
+  learns the parent. All popups of all roots are drawn and hit-tested above every layer and window, below the cursor.
+- **Touch resize/move.** Floating windows have resize bands that are at least the touch border (24 dp) wide *inside*
+  the frame (a thin sliver outside), larger corners, a thin top grip so the title bar stays the move handle; CSD windows
+  get a narrow inside band and otherwise rely on `xdg_toplevel.resize`. A bottom-right handle is drawn on decorated
+  floating windows. Double tap on a title bar toggles maximize; a snap button (left half, right half, back) sits left
+  of minimize (`nativeWmAction(5)` does the same for the focused window).
+- **Gesture hand-off.** The compositor publishes title-bar and grip rectangles (`State.grips`, physical px);
+  `nativeGripAt` lets the Kotlin `GestureRecognizer` (`grabAt`) press the left button at once for a touch that
+  starts there (before the screen-edge rule), so move and resize are plain press-and-drag.
+- Phones (compact) keep one maximized window: there is nothing to resize, no split option.

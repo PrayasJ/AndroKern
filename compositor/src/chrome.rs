@@ -93,6 +93,43 @@ pub fn minimize_glyph(b: Rect) -> Vec<Quad> {
     vec![q(b.x + (b.w - w) / 2, b.y + b.h * 6 / 10, w, t, GLYPH)]
 }
 
+/// Snap button: a window outline with its left half filled.
+pub fn snap_glyph(b: Rect) -> Vec<Quad> {
+    let w = (b.w * 4 / 10).max(6);
+    let h = (w * 3 / 4).max(4);
+    let t = (w / 8).max(1);
+    let (x, y) = (b.x + (b.w - w) / 2, b.y + (b.h - h) / 2);
+    vec![
+        q(x, y, w, t, GLYPH),
+        q(x, y + h - t, w, t, GLYPH),
+        q(x, y, t, h, GLYPH),
+        q(x + w - t, y, t, h, GLYPH),
+        q(x, y, w / 2, h, GLYPH),
+    ]
+}
+
+/// The visible resize handle: a triangle of small squares in the bottom-right corner, inside the frame.
+pub fn resize_handle(f: Rect, border: i32) -> Vec<Quad> {
+    let d = (border / 8).max(2);
+    let gap = d;
+    let step = d + gap;
+    let mut v = Vec::new();
+    for i in 0..3 {
+        for j in 0..3 {
+            if i + j >= 2 {
+                v.push(q(
+                    f.right() - 3 - (i + 1) * step + gap,
+                    f.bottom() - 3 - (j + 1) * step + gap,
+                    d,
+                    d,
+                    GLYPH,
+                ));
+            }
+        }
+    }
+    v
+}
+
 /// Everything drawn around a window's content: title bar, accent stripe, buttons, a thin border when floating.
 pub fn window_chrome(wm: &Wm, layout: &Layout, p: &Placement, accent: Color) -> Vec<Quad> {
     let t = p.title;
@@ -123,10 +160,14 @@ pub fn window_chrome(wm: &Wm, layout: &Layout, p: &Placement, accent: Color) -> 
     if floating {
         v.extend(maximize_glyph(max, p.state == PlaceState::Maximized));
         v.extend(minimize_glyph(min));
+        if p.state == PlaceState::Floating {
+            v.extend(snap_glyph(wm.snap_button(f)));
+        }
     } else {
         v.extend(minimize_glyph(max));
     }
     if p.state == PlaceState::Floating {
+        v.extend(resize_handle(f, layout.chrome.border));
         // 1 logical px outline around the frame (below the title bar the content covers the inside).
         let c = BORDER;
         v.push(q(f.x, f.bottom() - 1, f.w, 1, c));
@@ -152,6 +193,20 @@ mod tests {
         for n in ["", "x", "org.xfce.Thunar", "ünï"] {
             let c = accent_for(n);
             assert!(c.iter().all(|v| (0.0..=1.0).contains(v)), "{n} {c:?}");
+        }
+    }
+
+    #[test]
+    fn resize_handle_and_snap_glyph_stay_inside_their_area() {
+        let f = Rect::new(100, 100, 400, 300);
+        for q in resize_handle(f, 24) {
+            assert!(inside(q.rect, f), "{:?}", q.rect);
+            assert!(q.rect.x > f.right() - 30 && q.rect.y > f.bottom() - 30);
+        }
+        assert_eq!(resize_handle(f, 24).len(), 6);
+        let b = Rect::new(10, 10, 40, 40);
+        for q in snap_glyph(b) {
+            assert!(inside(q.rect, b));
         }
     }
 

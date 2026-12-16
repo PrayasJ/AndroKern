@@ -475,4 +475,48 @@ class ImeTest {
         assertTrue(term and 0x80000 != 0 && term and 0xff0 == 0x90, "terminal: no suggestions, visible password")
         assertFalse(ImeKind.inputType(0, 0) and 0x80000 != 0)
     }
+
+    // ---- window grab zones (title bars, resize grips)
+
+    private fun grabRec(zone: (Float, Float) -> Boolean) =
+        GestureRecognizer(GestureConfig()).also { it.setScreen(1000, 800); it.grabAt = zone }
+
+    @Test fun aTouchOnAGripPressesAtOnceAndFollowsTheFinger() {
+        val g = grabRec { x, y -> x in 600f..700f && y in 300f..400f }
+        assertEquals(listOf(Op.Move(650f, 350f), Op.Button(Btn.LEFT, true)), g.onTouch(listOf(down(0, 650f, 350f)), 0))
+        assertNull(g.deadline(), "no long-press timer")
+        assertEquals(listOf(Op.Move(700f, 420f)), g.onTouch(listOf(mv(0, 700f, 420f)), 20))
+        assertEquals(listOf(Op.Move(710f, 430f), Op.Button(Btn.LEFT, false)), g.onTouch(listOf(up(0, 710f, 430f)), 40))
+    }
+
+    @Test fun aGripBeatsTheReservedScreenEdge() {
+        // a window flush with the right edge: its grip is inside the edge strip
+        val g = grabRec { x, _ -> x > 900f }
+        val ops = g.onTouch(listOf(down(0, 995f, 400f)), 0)
+        assertEquals(listOf(Op.Move(995f, 400f), Op.Button(Btn.LEFT, true)), ops)
+        g.onTouch(listOf(mv(0, 900f, 400f)), 10)
+        assertTrue(g.onTouch(listOf(up(0, 900f, 400f)), 20).contains(Op.Button(Btn.LEFT, false)))
+    }
+
+    @Test fun outsideTheZonesNothingChanges() {
+        val g = grabRec { _, _ -> false }
+        assertEquals(listOf(Op.Move(300f, 300f)), g.onTouch(listOf(down(0, 300f, 300f)), 0))
+        assertEquals(450L, g.deadline())
+        val e = grabRec { _, _ -> false }
+        e.onTouch(listOf(down(0, 995f, 400f)), 0)
+        assertEquals(listOf<Op>(Op.EdgeSwipe(Edge.Right)), e.onTouch(listOf(mv(0, 900f, 400f)), 10))
+    }
+
+    @Test fun aSecondFingerDuringAGrabReleasesTheButtonAndIsIgnored() {
+        val g = grabRec { x, _ -> x < 100f }
+        g.onTouch(listOf(down(0, 50f, 50f)), 0)
+        assertEquals(listOf<Op>(Op.Button(Btn.LEFT, false)), g.onTouch(listOf(down(1, 400f, 400f)), 10))
+        assertTrue(g.onTouch(listOf(mv(0, 60f, 60f)), 20).isEmpty())
+    }
+
+    @Test fun cancelReleasesAGrab() {
+        val g = grabRec { _, _ -> true }
+        g.onTouch(listOf(down(0, 50f, 50f)), 0)
+        assertEquals(listOf<Op>(Op.Button(Btn.LEFT, false)), g.cancel())
+    }
 }
